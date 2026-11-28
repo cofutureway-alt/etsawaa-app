@@ -9,6 +9,7 @@ import { getLegalDoc, kindFromSlug } from "~/features/legal/legal.server";
 import { LegalDocument } from "~/features/legal/LegalDocument";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { LegalSkeleton } from "~/skeletons/legal";
+import { BusinessIdentity } from "~/components/legal/BusinessIdentity";
 
 /**
  * /:lang/legal/terms and /:lang/legal/seller-agreement — the current version
@@ -53,6 +54,7 @@ export default function LegalPage({ loaderData }: Route.ComponentProps) {
       <div className="rounded-lg border border-border bg-surface p-5 shadow-1 sm:p-8">
         <LegalDocument doc={doc} lang={lang} />
       </div>
+      <BusinessIdentity className="mt-4" />
       <p className="mt-3 text-center">
         <button type="button" onClick={() => window.print()} className="text-sm font-bold text-action hover:underline">{t("legal.print")}</button>
       </p>

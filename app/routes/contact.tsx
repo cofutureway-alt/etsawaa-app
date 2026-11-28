@@ -16,6 +16,7 @@ import { CheckIcon, MailIcon, StoreIcon, UserIcon, XIcon } from "~/components/ui
 import { SocialLinks } from "~/components/layout/SocialLinks";
 import type { RootLoaderData } from "~/features/settings/api";
 import { ContactSkeleton } from "~/skeletons/contact";
+import { BusinessIdentity } from "~/components/legal/BusinessIdentity";
 import {
   CONTACT_LIMITS, CUSTOMER_TOPICS, VENDOR_TOPICS, contactFileKind, CONTACT_IMAGE_TYPES, CONTACT_VIDEO_TYPES,
   type ContactAttachment,
@@ -425,6 +426,7 @@ export default function ContactPage({ loaderData }: Route.ComponentProps) {
           <SocialLinks links={root?.social ?? {}} tone="page" />
         </section>
       ) : null}
+      <BusinessIdentity className="mx-auto w-full max-w-3xl" />
     </div>
   );
 }

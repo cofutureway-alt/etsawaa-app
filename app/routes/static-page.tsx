@@ -9,6 +9,7 @@ import { publicMeta } from "~/lib/seo";
 import { getStaticPage, type StaticPage } from "~/features/storefront/api";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { StaticPageSkeleton } from "~/skeletons/static-page";
+import { BusinessIdentity } from "~/components/legal/BusinessIdentity";
 
 
 /**
@@ -115,6 +116,7 @@ export default function StaticPageRoute({ loaderData }: Route.ComponentProps) {
         </div>
         {/* one visible action on every static page — the DB content points at
             the contact page in words, this makes it a button */}
+        <BusinessIdentity className="mt-6" />
         <div className="mt-6 border-t border-border pt-5">
           <Link
             to={`/${lang}/contact`}
