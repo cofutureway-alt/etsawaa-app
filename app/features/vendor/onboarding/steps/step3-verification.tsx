@@ -16,6 +16,7 @@ export function Step3Verification({
   config,
   documents,
   graceLabel,
+  deadline,
   onSkip,
   onDocumentUploaded,
 }: {
@@ -23,6 +24,7 @@ export function Step3Verification({
   config: VendorConfig;
   documents: VendorDocumentRow[];
   graceLabel: string;
+  deadline: string;
   /** kept for the route's wiring; the step has no skip button any more */
   onSkip: () => void;
   onDocumentUploaded: () => void;
@@ -38,7 +40,7 @@ export function Step3Verification({
         </div>
       </div>
       {vendorId ? (
-        <DocumentsPanel config={config} documents={documents} onChanged={onDocumentUploaded} />
+        <DocumentsPanel config={config} documents={documents} onChanged={onDocumentUploaded} deadline={deadline} />
       ) : (
         <EmptyState title={t("vendorOnboarding.docs.needStore")} body={t("vendorOnboarding.docs.needStoreBody")} />
       )}

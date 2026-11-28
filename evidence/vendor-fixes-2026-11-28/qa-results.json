@@ -1,0 +1,16 @@
+{
+  "screenshots": 16,
+  "overflow": false,
+  "modeSaveToast": true,
+  "compression": {
+    "before": 14688868,
+    "after": 606925,
+    "mime": "image/jpeg"
+  },
+  "heic": {
+    "before": 718114,
+    "after": 447412,
+    "mime": "image/jpeg"
+  },
+  "errors": []
+}

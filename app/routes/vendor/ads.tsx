@@ -399,7 +399,7 @@ function BuyDialog({ pkg, onClose, data: d }: { pkg: PackageRow; onClose: () => 
   const productOpts = d.products.map((p) => ({ value: p.id, label: p.name }));
   const linkOpts = [
     { value: "", label: t("va.linkNone") },
-    ...(d.storeSlug ? [{ value: `/${d.lang}/store/${d.storeSlug}`, label: t("va.linkStore") }] : []),
+    ...(d.storeSlug ? [{ value: `/${d.lang}/store/${encodeURIComponent(d.storeSlug)}`, label: t("va.linkStore") }] : []),
   ];
   const err = fetcher.data && !fetcher.data.ok ? fetcher.data.reason : null;
   useEffect(() => { if (fetcher.state === "idle" && fetcher.data?.ok) onClose(); }, [fetcher.state, fetcher.data]); // eslint-disable-line react-hooks/exhaustive-deps

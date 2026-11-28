@@ -123,7 +123,7 @@ export default function VendorDashboard({ loaderData }: Route.ComponentProps) {
                 ) : null}
               </div>
               <p className="mt-1 text-xs text-text-muted">
-                {t("vendor.dash.slug")}: <span className="num font-bold text-text">@{vendor.slug}</span>
+                {t("vendor.dash.slug")}: <Link to={`/${lang}/store/${encodeURIComponent(vendor.slug)}`} className="num font-bold text-action hover:underline">@{vendor.slug}</Link>
               </p>
             </div>
           </div>

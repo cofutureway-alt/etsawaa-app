@@ -56,6 +56,9 @@ export function uploadVendorDocument(
       }
     };
     xhr.onerror = () => resolve({ ok: false, reason: "network" });
+    xhr.onabort = () => resolve({ ok: false, reason: "network" });
+    xhr.timeout = 180000;
+    xhr.ontimeout = () => resolve({ ok: false, reason: "network" });
     xhr.send(form);
   });
 }

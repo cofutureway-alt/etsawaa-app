@@ -1,3 +1,5 @@
+import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
+import { loadVendorCommission, saveVendorCommission } from "~/features/admin/commission.server";
 import { data } from "react-router";
 import type { Route } from "./+types/vendors_.$id.edit";
 import { useState } from "react";
@@ -52,8 +54,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (error) throw new Error(error.message);
   if (!v) throw new Response("Not found", { status: 404 });
 
-  const overrides = await client.from("vendor_commission_overrides")
-    .select("category_id, percent").eq("vendor_id", id);
+  const commissions = await loadVendorCommission(client, id);
   const pen = await client.from("vendor_penalties")
     .select("id, amount_piastres, reason, status, created_at").eq("vendor_id", id)
     .order("created_at", { ascending: false }).limit(20);
@@ -84,7 +85,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     canCommission: viewerForTabs.profile.role === "admin",
     lang, vendor,
-    overrides: JSON.parse(JSON.stringify(overrides.data ?? [])) as Array<{ category_id: string; percent: number }>,
+    commissions,
     penalties: JSON.parse(JSON.stringify(pen.data ?? [])) as Array<{ id: string; amount_piastres: number; reason: string; status: string; created_at: string }>,
     wallet: JSON.parse(JSON.stringify(wallet.data ?? null)) as { available_piastres: number; pending_piastres: number } | null,
     ads: JSON.parse(JSON.stringify(ads.data ?? [])) as Array<{ id: string; source: string; status: string; started_at: string; ends_at: string; ad_packages: { name_ar: string; name_en: string } | null }>,
@@ -96,7 +97,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const vendorId = String(params.id ?? "");
   const intent = String(form.get("intent") ?? "");
@@ -123,17 +124,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
 
   if (intent === "commission") {
-    const mode = String(form.get("mode") ?? "inherit");
-    const fixed = form.get("fixed_percent");
-    const res = await client.rpc("fn_admin_set_commission", {
-      p_vendor_id: vendorId,
-      p_mode: mode,
-      p_fixed_percent: fixed === "" || fixed === null ? null : Number(fixed),
-      p_overrides: null,
-    });
-    const r = res.data as { ok: boolean; reason?: string } | null;
-    if (!r?.ok) return data({ ok: false, reason: r?.reason ?? "rpc" }, { status: 400 });
-    return { ok: true as const };
+    const result = await saveVendorCommission(client, vendorId, form, viewer.profile.role === "admin");
+    return data(result, { status: result.ok ? 200 : 400 });
   }
 
   if (intent === "social") {
@@ -187,9 +179,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
   const en = i18n.language?.startsWith("en");
   const v = loaderData.vendor;
   const [tab, setTab] = useState<TabKey>("general");
-  const [mode, setMode] = useState<TabKey extends never ? never : EditorVendor["commission_mode"]>(v.commission_mode);
   const genFetcher = useFetcher<typeof action>();
-  const comFetcher = useFetcher<typeof action>();
   const socFetcher = useFetcher<typeof action>();
   const adjFetcher = useFetcher<typeof action>();
 
@@ -200,7 +190,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
   ];
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <div className="flex flex-wrap items-center gap-2">
         <a href={`/${lang}/admin/vendors?status=all`} className="text-sm font-bold text-primary hover:underline">
           {t("ve.back")}
@@ -262,71 +252,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
       ) : null}
 
       {/* ── TAB 2: COMMISSIONS ─────────────────────────────────────────── */}
-      {tab === "commissions" ? (
-        <Card className="mt-3">
-          <CardHeader title={t("ve.tabCommissions")} />
-          <CardBody>
-            <comFetcher.Form method="post" className="flex flex-col gap-3">
-              <input type="hidden" name="intent" value="commission" />
-              <input type="hidden" name="mode" value={mode} />
-              <fieldset className="flex flex-col gap-2">
-                <legend className="text-sm font-bold text-text">{t("ve.commissionMode")}</legend>
-                {([
-                  { key: "inherit", label: t("ve.inherit") },
-                  { key: "fixed", label: t("ve.fixed") },
-                  { key: "category", label: t("ve.category") },
-                ] as const).map((opt) => (
-                  <label key={opt.key} className="flex cursor-pointer items-center gap-2.5 text-sm text-text">
-                    <input type="radio" name="mode-radio" checked={mode === opt.key}
-                      onChange={() => setMode(opt.key)} className="size-4 accent-[var(--color-action)]" />
-                    {opt.label}
-                  </label>
-                ))}
-              </fieldset>
-              {mode === "fixed" ? (
-                <label htmlFor="f-fixed" className="flex flex-col gap-1.5 text-sm font-bold text-text">
-                  {t("ve.fixedPercent")}
-                  <input id="f-fixed" name="fixed_percent" type="number" min={0} max={100} step="0.01" dir="ltr"
-                    defaultValue={v.commission_fixed_percent ?? ""}
-                    className="w-28 rounded-md border border-border bg-surface p-2.5 text-sm text-text" />
-                </label>
-              ) : null}
-              {mode === "category" ? (
-                <p className="text-sm text-text-muted">{t("ve.categoryHint")}</p>
-              ) : null}
-              {/* preview: next-order commission at the current selection */}
-              <p className="text-sm text-text-muted">
-                {t("ve.preview")}:{" "}
-                <strong className="text-text" dir="ltr">
-                  {mode === "fixed"
-                    ? `${v.commission_fixed_percent ?? 0}%`
-                    : mode === "category"
-                      ? t("ve.previewCategory")
-                      : t("ve.previewLevel", { level: v.level_name ?? "—" })}
-                </strong>
-              </p>
-              <div className="flex items-center gap-3">
-                <Button type="submit" disabled={comFetcher.state !== "idle"}>{t("ve.save")}</Button>
-                {comFetcher.state === "idle" && comFetcher.data?.ok ? (
-                  <span className="text-sm font-bold text-success">{t("ve.saved")}</span>
-                ) : null}
-                {comFetcher.state === "idle" && comFetcher.data && !comFetcher.data.ok ? (
-                  <span className="text-sm font-bold text-danger">{comFetcher.data.reason}</span>
-                ) : null}
-              </div>
-            </comFetcher.Form>
-            {loaderData.overrides.length > 0 ? (
-              <ul className="mt-3 flex flex-wrap gap-1.5">
-                {loaderData.overrides.map((o) => (
-                  <li key={o.category_id} className="rounded-md border border-border px-2 py-1 text-xs text-text" dir="ltr">
-                    {o.category_id.slice(0, 8)} · {o.percent}%
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </CardBody>
-        </Card>
-      ) : null}
+      {tab === "commissions" ? <div className="mt-3 min-w-0"><VendorCommissionEditor data={loaderData.commissions} canEdit={loaderData.canCommission} /></div> : null}
 
       {/* ── TAB 3: DETAILS (social + wallet + penalties + ads + docs) ──── */}
       {tab === "details" ? (

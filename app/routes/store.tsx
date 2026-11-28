@@ -5,7 +5,7 @@ import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { breadcrumbLd, jsonLd, ogMedia, publicMeta, siteUrl } from "~/lib/seo";
 import {
-  effectivePrice, getStoreBySlug, getStoreProducts, type ProductCard as ProductCardRow, type StoreCard,
+  effectivePrice, getStoreProducts, type ProductCard as ProductCardRow, type StoreCard,
 } from "~/features/storefront/api";
 import {
   applyStoreFilters, buildStoreQuery, parseStoreFilters, storeCategories, storeFilterCount, STORE_PAGE_SIZE,
@@ -21,7 +21,9 @@ import { MediaImg } from "~/components/catalog/MediaImg";
 import { StoreIcon } from "~/components/ui/icons";
 import { AchievementIcon } from "~/components/achievements/AchievementIcon";
 import { BadgeStrip, type EarnedBadge } from "~/components/achievements/BadgeStrip";
-import { Link } from "react-router";
+import { Link, data } from "react-router";
+import { getAccessibleStore } from "~/features/storefront/store-access.server";
+import { StoreAccessNotice, StoreUnavailable } from "~/features/storefront/StoreAccessNotice";
 import { StoreSkeleton } from "~/skeletons/store";
 
 
@@ -33,11 +35,13 @@ import { StoreSkeleton } from "~/skeletons/store";
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
-  const { client } = createSupabaseServerClient(request);
-  if (!client) throw new Response("Not Found", { status: 404 });
+  const { client, headers } = createSupabaseServerClient(request);
+  headers.set("Cache-Control", "private, no-store");
+  if (!client) return data({ lang, store: null }, { status: 404, headers });
   const slug = decodeURIComponent(params.slug ?? "");
-  const store = await getStoreBySlug(client, slug);
-  if (!store) throw new Response("Not Found", { status: 404 });
+  const accessible = await getAccessibleStore(client, slug);
+  if (!accessible) return data({ lang, store: null }, { status: 404, headers });
+  const { store, privatePreview } = accessible;
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   const [products, wishedRes, badgeRes] = await Promise.all([
     getStoreProducts(client, store.id).catch(() => [] as ProductCardRow[]),
@@ -61,9 +65,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const categories = storeCategories(products);
   const prices = products.map(effectivePrice).filter((n) => n > 0);
   const { rows, total } = applyStoreFilters(products, filters);
-  return {
+  return data({
     lang,
     store,
+    privatePreview,
     products: rows,
     total,
     // unfiltered size: "this store has no products" must not fire just
@@ -78,13 +83,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     wishedIds,
     viewerId: viewer?.user.id ?? null,
     badges,
-  };
+  }, { headers });
 }
 
 export const meta = ({ data }: Route.MetaArgs) => {
   const lang = (data?.lang as "ar" | "en") ?? "ar";
   const t = getI18n(lang).t;
   const store = data?.store as StoreCard | undefined;
+  if (!store) return [{ title: t("storeAccess.title") }, { name: "robots", content: "noindex, nofollow" }];
+  // the owner/admin preview of a non-public store: its own name, never indexed
+  if (data && "privatePreview" in data && data.privatePreview) {
+    return [{ title: lang === "ar" ? store.store_name_ar || store.store_name_en : store.store_name_en || store.store_name_ar }, { name: "robots", content: "noindex, nofollow" }];
+  }
   const name = store ? (lang === "ar" ? store.store_name_ar || store.store_name_en : store.store_name_en || store.store_name_ar) : "";
   return publicMeta({
     lang,
@@ -99,6 +109,11 @@ export const meta = ({ data }: Route.MetaArgs) => {
 };
 
 export default function StorePage({ loaderData }: Route.ComponentProps) {
+  if (!loaderData.store) return <StoreUnavailable lang={loaderData.lang} />;
+  return <AvailableStore loaderData={loaderData as Extract<typeof loaderData, { products: unknown }>} />;
+}
+
+function AvailableStore({ loaderData }: { loaderData: Extract<Route.ComponentProps["loaderData"], { products: unknown }> }) {
   const { t } = useTranslation();
   const lang = loaderData.lang;
   const store = loaderData.store;
@@ -112,6 +127,7 @@ export default function StorePage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="flex flex-col gap-5">
+      {loaderData.privatePreview ? <StoreAccessNotice status={store.status} /> : null}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd([

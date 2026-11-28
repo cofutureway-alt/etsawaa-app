@@ -126,6 +126,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
                 config={config}
                 documents={loaderData.documents}
                 graceLabel={graceLabel}
+                deadline={new Date(loaderData.documentDeadline).toLocaleDateString(isAr ? "ar-EG" : "en-GB", { dateStyle: "long" })}
                 onSkip={wizard.goNext}
                 onDocumentUploaded={wizard.handleDocumentUploaded}
               />

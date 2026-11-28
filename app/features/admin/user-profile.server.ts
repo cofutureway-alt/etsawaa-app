@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadVendorCommission } from "./commission.server";
+import type { CommissionData } from "./commission.shared";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 
 /**
@@ -20,7 +22,7 @@ export interface ProfileData {
   vendor: Record<string, unknown> | null;
   tab: ProfileTab;
   overview: Record<string, unknown> | null;
-  categories: Array<{ id: string; name_ar: string; name_en: string; depth: number; category_rate: number | null; override: number | null; effective: number | null }>;
+  commissions: CommissionData | null;
   levels: Array<{ id: string; name_ar: string; name_en: string; icon: string; color: string; sort: number }>;
   badges: Array<{ id: string; name_ar: string; name_en: string; icon: string; color: string; description_ar: string; description_en: string }>;
   orders: Array<Record<string, unknown>>;
@@ -60,7 +62,7 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
     profile: profile as ProfileData["profile"],
     auth: authUser ? { last_sign_in_at: authUser.last_sign_in_at ?? null, email_confirmed_at: authUser.email_confirmed_at ?? null } : null,
     vendor: (vendor as Record<string, unknown> | null) ?? null,
-    tab, overview: null, categories: [], levels: [], badges: [], orders: [], ordersTotal: 0, page, perPage: PAGE,
+    tab, overview: null, commissions: null, levels: [], badges: [], orders: [], ordersTotal: 0, page, perPage: PAGE,
     withdrawals: [], transactions: [], addresses: [], documents: [], statusHistory: [],
   };
 
@@ -71,30 +73,12 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
   out.overview = (overview.data as Record<string, unknown> | null) ?? null;
 
   if (vendorId && tab === "store") {
-    const categoryIds = ((vendor!.category_ids as string[] | null) ?? []);
-    const [{ data: overrides }, { data: levels }, { data: badges }] = await Promise.all([
-      client.from("vendor_commission_overrides").select("category_id, percent").eq("vendor_id", vendorId),
+    const [commissions, { data: levels }, { data: badges }] = await Promise.all([
+      loadVendorCommission(client, vendorId),
       client.from("vendor_levels").select("id, name_ar, name_en, icon, color, sort").eq("is_active", true).order("sort"),
       client.from("vendor_badges").select("badges(id, name_ar, name_en, icon, color, description_ar, description_en)").eq("vendor_id", vendorId),
     ]);
-    const overrideMap = new Map(((overrides ?? []) as Array<{ category_id: string; percent: number }>).map((o) => [o.category_id, Number(o.percent)]));
-    // the store's chosen categories plus any category that already has an override
-    const ids = [...new Set([...categoryIds, ...overrideMap.keys()])];
-    const { data: cats } = ids.length
-      ? await client.from("categories").select("id, name_ar, name_en, depth").in("id", ids)
-      : { data: [] };
-    out.categories = await Promise.all(((cats ?? []) as Array<{ id: string; name_ar: string; name_en: string; depth: number }>).map(async (c) => {
-      const [rate, effective] = await Promise.all([
-        client.rpc("fn_effective_commission", { p_category: c.id }),
-        client.rpc("fn_vendor_line_commission", { p_vendor: vendorId, p_leaf: c.id }),
-      ]);
-      return {
-        ...c,
-        category_rate: rate.data == null ? null : Number(rate.data),
-        override: overrideMap.get(c.id) ?? null,
-        effective: effective.data == null ? null : Number(effective.data),
-      };
-    }));
+    out.commissions = commissions;
     out.levels = (levels ?? []) as ProfileData["levels"];
     out.badges = ((badges ?? []) as unknown as Array<{ badges: ProfileData["badges"][number] | null }>).map((b) => b.badges).filter((b): b is ProfileData["badges"][number] => b !== null);
   }

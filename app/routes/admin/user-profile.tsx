@@ -1,3 +1,5 @@
+import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
+import { saveVendorCommission } from "~/features/admin/commission.server";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Route } from "./+types/user-profile";
 import { Link, data, useFetcher } from "react-router";
@@ -70,6 +72,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     permissions: privileged && profile.profile.id !== viewer.user.id,
     // the admin can change any account's name, email, phone, password and picture
     account: privileged,
+    commission: privileged,
   };
   return { lang, viewerId: viewer.user.id, ...profile, staffPerms, allow, customRoles };
 }
@@ -91,22 +94,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     return editAccount(client, params.id ?? "", form);
   }
   if (intent === "commission") {
-    // empty = back to the category's own rate
-    const vendorId = String(form.get("vendor_id") ?? "");
-    const categoryId = String(form.get("category_id") ?? "");
-    const raw = String(form.get("percent") ?? "").trim();
-    if (raw === "") {
-      const { error } = await client.from("vendor_commission_overrides").delete().eq("vendor_id", vendorId).eq("category_id", categoryId);
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
-    } else {
-      const percent = Number(raw);
-      if (!Number.isFinite(percent) || percent < 0 || percent > 100) return data({ ok: false, reason: "bad_percent" }, { status: 400 });
-      const { error } = await client.from("vendor_commission_overrides")
-        .upsert({ vendor_id: vendorId, category_id: categoryId, percent: Math.round(percent * 100) / 100 }, { onConflict: "vendor_id,category_id" });
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
-    }
-    await client.rpc("fn_audit", { p_action: "vendor.commission_override", p_entity: "vendors", p_entity_id: vendorId, p_before: null, p_after: { category_id: categoryId, percent: raw || null } });
-    return { ok: true as const };
+    const { data: store } = await client.from("vendors").select("id").eq("owner_id", params.id ?? "").maybeSingle();
+    if (!store) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    const result = await saveVendorCommission(client, store.id, form, viewer.profile.role === "admin");
+    return data(result, { status: result.ok ? 200 : 400 });
   }
   if (intent === "level") {
     const res = await client.rpc("fn_promote_vendor_level", {
@@ -339,7 +330,7 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
   const d = loaderData as unknown as ProfileData & {
     lang: string; viewerId: string;
     staffPerms: { defaults: string[]; overrides: Array<{ permission: string; granted: boolean }> } | null;
-    allow: { block: boolean; suspend: boolean; role: boolean; roles: string[]; permissions: boolean; account: boolean };
+    allow: { block: boolean; suspend: boolean; role: boolean; roles: string[]; permissions: boolean; account: boolean; commission: boolean };
     customRoles?: CustomRole[];
   };
   const allow = d.allow;
@@ -375,7 +366,7 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
   const date = (v: unknown) => (v ? new Date(String(v)).toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { year: "numeric", month: "short", day: "numeric" }) : "—");
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 max-w-full flex-col gap-5">
       <Link to={`/${lang}/admin/users`} className="inline-flex items-center gap-1 self-start text-sm font-bold text-action hover:underline">
         <ChevronRightIcon className="size-4 rotate-180 mirr" />{t("users.backToList")}
       </Link>
@@ -457,7 +448,7 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
         ))}
       </nav>
 
-      <section className="rounded-lg border border-border bg-surface p-5 shadow-1">
+      <section className="min-w-0 rounded-lg border border-border bg-surface p-5 shadow-1">
         {tab === "permissions" && d.staffPerms && allow.permissions ? (
           <StaffPermissions
             key={JSON.stringify(d.staffPerms)}
@@ -523,10 +514,10 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
         ) : null}
 
         {tab === "store" && vendor ? (
-          <div className="flex flex-col gap-6">
+          <div className="flex min-w-0 flex-col gap-6">
             <Facts rows={[
               [t("users.storeName"), storeName],
-              [t("users.slug"), <Link to={`/${lang}/store/${String(vendor.slug)}`} className="text-action hover:underline" dir="ltr">@{String(vendor.slug)}</Link>],
+              [t("users.slug"), <Link to={`/${lang}/store/${encodeURIComponent(String(vendor.slug))}`} className="text-action hover:underline" dir="ltr">@{String(vendor.slug)}</Link>],
               [t("users.storeStatus"), t(`vendorStates.status.${String(vendor.status)}`)],
               [t("users.verification"), t(`users.verify_${String(vendor.verification_status)}`)],
               [t("users.address"), [vendor.address1, en ? (vendor.areas as { name_en: string } | null)?.name_en : (vendor.areas as { name_ar: string } | null)?.name_ar,
@@ -559,50 +550,7 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
               </div>
             </div>
 
-            {/* categories + commission */}
-            <div className="border-t border-border pt-5">
-              <h2 className="text-sm font-extrabold text-text">{t("users.categories")}</h2>
-              <p className="mb-3 text-xs text-text-muted">
-                {t("users.commissionHint", { reduction: Number(ov.commission_reduction ?? 0) })}
-              </p>
-              {d.categories.length === 0 ? (
-                <p className="text-sm text-text-muted">{t("users.noCategories")}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-sm">
-                    <thead>
-                      <tr className="text-start text-xs text-text-muted">
-                        <th className="py-2 text-start font-bold">{t("users.category")}</th>
-                        <th className="py-2 text-start font-bold">{t("users.categoryRate")}</th>
-                        <th className="py-2 text-start font-bold">{t("users.storeRate")}</th>
-                        <th className="py-2 text-start font-bold">{t("users.effectiveRate")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.categories.map((c) => (
-                        <tr key={c.id} className="border-t border-border">
-                          <td className="py-2.5 font-bold text-text">{en ? c.name_en : c.name_ar}</td>
-                          <td className="num py-2.5 text-text-muted">{c.category_rate == null ? "—" : `${c.category_rate}%`}</td>
-                          <td className="py-2.5">
-                            <fetcher.Form method="post" className="flex items-center gap-1.5">
-                              <input type="hidden" name="intent" value="commission" />
-                              <input type="hidden" name="vendor_id" value={String(vendor.id)} />
-                              <input type="hidden" name="category_id" value={c.id} />
-                              <input name="percent" type="number" min={0} max={100} step="0.01" dir="ltr" defaultValue={c.override ?? ""}
-                                placeholder={t("users.inherit")} aria-label={t("users.storeRate")}
-                                className="w-24 rounded-md border border-border bg-surface px-2 py-1.5 text-sm" />
-                              <span className="text-text-muted">%</span>
-                              <Button type="submit" size="sm" variant="outline" disabled={busy}>{t("ve.save")}</Button>
-                            </fetcher.Form>
-                          </td>
-                          <td className="num py-2.5 font-black text-action">{c.effective == null ? "—" : `${c.effective}%`}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            {d.commissions ? <VendorCommissionEditor data={d.commissions} canEdit={allow.commission} /> : null}
           </div>
         ) : null}
 

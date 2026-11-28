@@ -7,6 +7,7 @@ import { processUpload, processedObjectPath, UploadRejected } from "~/lib/media-
 import { loadMediaSettings } from "~/features/media/server-api";
 import { DOCUMENT_TYPES, type DocumentType } from "~/features/vendor/config";
 import { fetchVendorConfig, fetchVendorRow } from "~/features/vendor/api";
+import { documentMime, PHONE_DOCUMENT_MAX_BYTES } from "~/features/vendor/documents";
 
 /**
  * POST /api/upload — uploads that are NOT part of the media library.
@@ -34,7 +35,6 @@ import { fetchVendorConfig, fetchVendorRow } from "~/features/vendor/api";
 // every raster type the pipeline turns into WebP (avatars, refund evidence)
 const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-const DOC_MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
 export async function action({ request }: ActionFunctionArgs) {
   const { client, headers } = createSupabaseServerClient(request);
@@ -101,23 +101,33 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     const [vendor, config] = await Promise.all([fetchVendorRow(client, uid), fetchVendorConfig(client)]);
     if (!vendor) return data({ ok: false, reason: "no_vendor" }, { status: 403, headers });
+    if (vendor.status === "suspended") return data({ ok: false, reason: "store_suspended" }, { status: 403, headers });
     const maxMb = Math.min(config.max_document_mb, DOCUMENTS_BUCKET_MAX_MB);
-    if (!DOC_MIMES.includes(file.type)) {
+    const mime = documentMime(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
+    if (!mime) {
       return data({ ok: false, reason: "bad_mime" }, { status: 400, headers });
     }
-    if (file.size > maxMb * 1024 * 1024) {
+    if (file.size > (mime === "application/pdf" ? maxMb * 1024 * 1024 : PHONE_DOCUMENT_MAX_BYTES)) {
       return data({ ok: false, reason: "too_large", max: maxMb }, { status: 400, headers });
     }
-    const stored = await store(client, "documents", uid, file);
-    if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
-    const path = stored;
+    let out;
+    try {
+      out = await processUpload(new Uint8Array(await file.arrayBuffer()), mime, mime === "application/pdf" ? "document.pdf" : file.name);
+    } catch (error) {
+      const reason = error instanceof UploadRejected ? error.reason : "upload_failed";
+      return data({ ok: false, reason }, { status: reason === "scan_unavailable" ? 503 : 422, headers });
+    }
+    if (out.bytes.length > maxMb * 1024 * 1024) return data({ ok: false, reason: "too_large", max: maxMb }, { status: 400, headers });
+    const path = processedObjectPath(uid, out.ext);
+    const stored = await client.storage.from("documents").upload(path, out.bytes, { contentType: out.mime, upsert: false });
+    if (stored.error) return data({ ok: false, reason: "upload_failed" }, { status: 502, headers });
     // every image is its own row (a document type may have several pages);
     // `replaceId` swaps out one rejected/pending image of this store
     const { data: row, error } = await client.from("vendor_documents").insert({
       vendor_id: vendor.id,
       type: docType as DocumentType,
       bucket: "documents",
-      path, original_name: file.name, mime: path.endsWith(".webp") ? "image/webp" : file.type, size_bytes: file.size,
+      path, original_name: file.name, mime: out.mime, size_bytes: out.bytes.length,
     }).select("id").single();
     if (error || !row) {
       // no row points at the object — don't leave it orphaned

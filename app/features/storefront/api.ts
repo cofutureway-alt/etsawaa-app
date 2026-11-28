@@ -124,7 +124,7 @@ export interface StoreCard {
   short_desc_en: string;
   logo_path: string | null;
   banner_path: string | null;
-  status: "active" | "suspended";
+  status: "draft" | "pending" | "active" | "rejected" | "suspended";
   is_featured: boolean;
   is_listable: boolean;
   category_ids: string[];
@@ -456,7 +456,8 @@ export async function listStores(client: SupabaseClient, opts: { featuredOnly?: 
 }
 
 export async function getStoreBySlug(client: SupabaseClient, slug: string): Promise<StoreCard | null> {
-  const { data, error } = await client.from("v_storefront_stores").select(STORE_COLUMNS).eq("slug", slug).limit(1);
+  const { data, error } = await client.from("v_storefront_stores").select(STORE_COLUMNS)
+    .eq("slug", slug).in("status", ["active", "suspended"]).eq("is_listable", true).limit(1);
   if (error) throw new Error(error.message);
   const store = (data?.[0] as StoreCard | undefined) ?? null;
   // A store hidden from listings must not be reachable by direct URL either.

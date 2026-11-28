@@ -10,7 +10,7 @@ import {
   fetchVendorRow,
   type VendorDocumentRow,
 } from "~/features/vendor/api";
-import type { VendorConfig, VendorRow } from "~/features/vendor/config";
+import { documentDeadline, type VendorConfig, type VendorRow } from "~/features/vendor/config";
 import { getViewer } from "~/lib/auth/guards";
 
 /**
@@ -38,6 +38,7 @@ export interface OnboardingLoaderData {
   categories: CatRow[];
   media: MediaSettings;
   supabaseUrl: string;
+  documentDeadline: string;
 }
 
 /** Shape of both fetcher responses the wizard client reads (autosave + submit). */
@@ -101,6 +102,7 @@ export async function loadOnboardingData(request: Request, params: { lang?: stri
     categories: (cats.data ?? []) as CatRow[],
     media: parseMediaSettings(mediaRow?.value),
     supabaseUrl: process.env.SUPABASE_URL ?? "",
+    documentDeadline: vendor?.grace_until ?? documentDeadline(config, new Date().toISOString()),
   };
   return data(payload);
 }
@@ -134,6 +136,11 @@ export async function handleOnboardingAction(request: Request, params: { lang?: 
   }
 
   if (intent === "submit") {
+    const vendor = await fetchVendorRow(client, userId);
+    const documents = vendor ? await fetchVendorDocuments(client, vendor.id) : [];
+    if (!documents.some((doc) => doc.type === "national_id")) {
+      return data<ActionData>({ ok: false, error: "national_id_required" }, { status: 400 });
+    }
     let payload: Record<string, unknown>;
     try {
       payload = JSON.parse(String(form.get("payload") ?? "{}")) as Record<string, unknown>;

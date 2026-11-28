@@ -8,9 +8,9 @@ import { z } from "zod";
 
 /** Verification documents; each type accepts several images (front/back, pages). */
 export const DOCUMENT_TYPES = [
+  "national_id",
   "commercial_register",
   "tax_card",
-  "national_id",
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -24,9 +24,9 @@ const requiredDocumentsSchema = z
     id_back: z.boolean().optional(),
   })
   .transform((r) => ({
-    commercial_register: r.commercial_register ?? true,
-    tax_card: r.tax_card ?? true,
-    national_id: r.national_id ?? (r.id_front || r.id_back || true),
+    commercial_register: r.commercial_register ?? false,
+    tax_card: r.tax_card ?? false,
+    national_id: r.national_id ?? true,
   }));
 
 export const vendorConfigSchema = z.object({
@@ -35,7 +35,7 @@ export const vendorConfigSchema = z.object({
   force_onboarding: z.boolean(),
   review_required: z.boolean(),
   allow_clone: z.boolean(),
-  required_documents: requiredDocumentsSchema,
+  required_documents: requiredDocumentsSchema.default({ commercial_register: false, tax_card: false, national_id: true }),
   grace_value: z.number().int().positive(),
   grace_unit: z.enum(["hours", "days", "months"]),
   max_document_mb: z.number().int().positive(),
@@ -57,8 +57,8 @@ export function parseVendorConfig(raw: unknown): VendorConfig {
     review_required: true,
     allow_clone: true,
     required_documents: {
-      commercial_register: true,
-      tax_card: true,
+      commercial_register: false,
+      tax_card: false,
       national_id: true,
     },
     grace_value: 7,
@@ -71,6 +71,19 @@ export function parseVendorConfig(raw: unknown): VendorConfig {
 }
 
 export type VendorStatus = "draft" | "pending" | "active" | "rejected" | "suspended";
+
+/** Calendar months, clamped like PostgreSQL intervals (Jan 31 + 1 month = Feb 28). */
+export function documentDeadline(config: Pick<VendorConfig, "grace_value" | "grace_unit">, start: string): string {
+  const date = new Date(start);
+  if (config.grace_unit === "months") {
+    const day = date.getUTCDate();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + config.grace_value);
+    const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    date.setUTCDate(Math.min(day, last));
+  } else date.setTime(date.getTime() + config.grace_value * (config.grace_unit === "hours" ? 3600000 : 86400000));
+  return date.toISOString();
+}
 export type VerificationStatus =
   | "unverified"
   | "submitted"

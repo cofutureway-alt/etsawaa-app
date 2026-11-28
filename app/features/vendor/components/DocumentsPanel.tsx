@@ -6,6 +6,8 @@ import { deleteVendorDocument, uploadVendorDocument } from "~/features/account/c
 import { DOCUMENT_TYPES, type VendorConfig } from "~/features/vendor/config";
 import type { VendorDocumentRow } from "~/features/vendor/api";
 import { DOCUMENTS_BUCKET_MAX_MB } from "~/lib/media.shared";
+import { DOCUMENT_ACCEPT, documentErrorKey } from "~/features/vendor/documents";
+import { prepareVendorDocument, DocumentPreparationError } from "~/features/vendor/document-upload.client";
 
 /**
  * Seller verification documents — one section per type (commercial register,
@@ -14,28 +16,28 @@ import { DOCUMENTS_BUCKET_MAX_MB } from "~/lib/media.shared";
  * be replaced on its own. Verified images stay on file and can't be removed.
  */
 
-const DOC_MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-
-export function DocumentsPanel({ config, documents, onChanged, readOnly = false }: {
+export function DocumentsPanel({ config, documents, onChanged, readOnly = false, deadline }: {
   config: VendorConfig;
   documents: VendorDocumentRow[];
   onChanged: () => void;
   readOnly?: boolean;
+  deadline?: string;
 }) {
-  const types = DOCUMENT_TYPES.filter((type) => config.required_documents[type]);
+  const types = DOCUMENT_TYPES;
   const maxMb = Math.min(config.max_document_mb, DOCUMENTS_BUCKET_MAX_MB);
   return (
     <div className="flex flex-col gap-4">
       {types.map((type) => (
         <DocTypeSection key={type} type={type} docs={documents.filter((d) => d.type === type)}
-          maxMb={maxMb} onChanged={onChanged} readOnly={readOnly} />
+          maxMb={maxMb} onChanged={onChanged} readOnly={readOnly} deadline={deadline} />
       ))}
     </div>
   );
 }
 
-function DocTypeSection({ type, docs, maxMb, onChanged, readOnly }: {
+function DocTypeSection({ type, docs, maxMb, onChanged, readOnly, deadline }: {
   type: string; docs: VendorDocumentRow[]; maxMb: number; onChanged: () => void; readOnly: boolean;
+  deadline?: string;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -47,25 +49,32 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly }: {
   const tone = { missing: "neutral", rejected: "danger", verified: "success", pending: "warning" }[state] as "neutral" | "danger" | "success" | "warning";
 
   async function upload(files: FileList) {
-    for (const file of Array.from(files)) {
-      if (!DOC_MIMES.includes(file.type)) { toast.showToast("error", t("vendorOnboarding.docs.badType")); continue; }
-      if (file.size > maxMb * 1024 * 1024) { toast.showToast("error", t("vendorOnboarding.docs.tooLarge", { max: maxMb })); continue; }
-      setPct(0);
-      const res = await uploadVendorDocument(file, type, setPct, replacing ?? undefined);
-      setPct(null);
-      if (!res.ok) {
-        toast.showToast("error", res.reason === "store_suspended" ? t("verify.suspendedAction") : t("errors.generic"));
-        break;
+    let uploaded = false;
+    let failed = false;
+    setPct(0);
+    try {
+      for (const file of Array.from(files)) {
+        try {
+          const prepared = await prepareVendorDocument(file, maxMb);
+          const res = await uploadVendorDocument(prepared, type, setPct, replacing ?? undefined);
+          if (!res.ok) { failed = true; toast.showToast("error", t(documentErrorKey(res.reason))); break; }
+          uploaded = true;
+        } catch (error) {
+          failed = true;
+          toast.showToast("error", t(documentErrorKey(error instanceof DocumentPreparationError ? error.message : "network")));
+          break;
+        }
       }
+    } finally {
+      setPct(null);
+      setReplacing(null);
     }
-    setReplacing(null);
-    toast.showToast("success", t("vendorOnboarding.docs.uploaded"));
-    onChanged();
+    if (uploaded) { if (!failed) toast.showToast("success", t("vendorOnboarding.docs.uploaded")); onChanged(); }
   }
 
   async function remove(id: string) {
     const res = await deleteVendorDocument(id);
-    if (!res.ok) toast.showToast("error", t("errors.generic"));
+    if (!res.ok) toast.showToast("error", t(documentErrorKey(res.reason)));
     onChanged();
   }
 
@@ -73,16 +82,17 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly }: {
     <section className={`rounded-xl border bg-surface p-4 ${state === "rejected" ? "border-danger/50" : "border-border"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-text">
-          {t(`verify.doc.${type}`)}<span className="text-danger">*</span>
+          {t(`verify.doc.${type}`)}{type === "national_id" ? <span className="text-danger">*</span> : null}
           <Badge tone={tone}>{t(`verify.docState.${state}`)}</Badge>
         </h3>
         {!readOnly ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => { setReplacing(null); input.current?.click(); }}>
+          <Button type="button" size="sm" variant="outline" disabled={pct !== null} onClick={() => { setReplacing(null); input.current?.click(); }}>
             <PlusIcon className="size-4" />{t("verify.addImages")}
           </Button>
         ) : null}
       </div>
       <p className="mt-1 text-xs text-text-muted">{t(`verify.docHint.${type}`)}</p>
+      {deadline ? <p className="mt-2 text-sm font-bold text-text">{type === "national_id" ? t("vendorDocs.requiredNow") : t("vendorDocs.optionalUntil", { date: deadline })}</p> : null}
 
       {docs.length ? (
         <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -98,7 +108,7 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly }: {
               </div>
               {d.status === "rejected" ? (
                 <div className="text-xs">
-                  <p className="font-extrabold text-danger">{t(`verify.reason.${d.reject_reason ?? "other"}`)}</p>
+                  <p className="font-extrabold text-danger">{t(`verify.reason.${["blurry", "unreadable", "expired", "mismatch", "incomplete", "wrong_document"].includes(d.reject_reason ?? "") ? d.reject_reason : "other"}`)}</p>
                   {d.review_note ? <p className="mt-0.5 text-text">{d.review_note}</p> : null}
                 </div>
               ) : null}
@@ -127,7 +137,7 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly }: {
           <span className="num text-xs font-bold text-text-muted">{pct}%</span>
         </div>
       ) : null}
-      <input ref={input} type="file" multiple={!replacing} accept={DOC_MIMES.join(",")} className="hidden"
+      <input ref={input} type="file" multiple={!replacing} accept={DOCUMENT_ACCEPT} disabled={pct !== null} className="hidden"
         onChange={(e) => { const files = e.target.files; e.target.value = ""; if (files?.length) void upload(files); }} />
       <p className="mt-2 text-2xs text-text-faint">{t("vendorOnboarding.docs.limits", { max: maxMb })}</p>
     </section>

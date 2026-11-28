@@ -68,8 +68,7 @@ const CONVERTIBLE = new Set([
   "image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/gif", "image/avif",
   "image/tiff", "image/heic", "image/heif", "image/bmp",
 ]);
-// HEIC/HEIF decoding needs libheif's HEVC codec, which sharp's prebuilt binary
-// may lack: such a photo is refused as bad_image rather than stored unconverted
+// HEIC uses a bundled libheif decoder: sharp's prebuilt binaries lack HEVC.
 const MAX_SIDE = 2560;
 
 export interface ProcessedFile {
@@ -91,7 +90,14 @@ export async function toWebp(bytes: Uint8Array, mime: string, fallbackExt: strin
       return { bytes, mime, ext: "webp", width: meta.width ?? null, height: meta.height ?? null };
     }
     const animated = mime === "image/gif";
-    const { data, info } = await sharp(bytes, { animated, limitInputPixels: 80_000_000 })
+    let image = sharp(bytes, { animated, limitInputPixels: 80_000_000 });
+    if (mime === "image/heic" || mime === "image/heif") {
+      const decode = (await import("heic-decode")).default;
+      const decoded = await decode({ buffer: bytes });
+      if (decoded.width * decoded.height > 80_000_000) throw new UploadRejected("bad_image");
+      image = sharp(new Uint8Array(decoded.data), { raw: { width: decoded.width, height: decoded.height, channels: 4 } });
+    }
+    const { data, info } = await image
       .rotate()
       .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82, effort: 4 })
