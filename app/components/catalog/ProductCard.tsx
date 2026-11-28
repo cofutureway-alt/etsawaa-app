@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Rating } from "~/components/ui/Rating";
 import { PriceTag } from "~/components/ui/PriceTag";
-import { CompareArrowsIcon } from "~/components/ui/icons";
+import { CompareArrowsIcon, MinusIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { useToast } from "~/components/ui/Toast";
 // Layering exception: effectivePrice (pricing) and toggleCompare (compare
 // staging) are feature-owned logic; the card calls them in place rather than
@@ -59,6 +59,7 @@ export function ProductCard({
   // nothing to choose (one plain variant) → "Add to cart" straight from the card
   const directVariant = card.single_variant_id ?? null;
   const soldOut = card.stock_total <= 0;
+  const inCart = directVariant ? cart.qtyOf(directVariant) : 0;
   const onAddToCart = async () => {
     if (!directVariant || adding) return;
     setAdding(true);
@@ -69,6 +70,13 @@ export function ProductCard({
       return;
     }
     toast.showToast(res.capped ? "info" : "success", t(res.capped ? "cart.cappedNotice" : "cart.added"));
+  };
+  // the stepper writes through the cart store, which updates the number at
+  // once and keeps only the newest server reply
+  const changeQty = (next: number) => {
+    if (!directVariant) return;
+    if (next < 1) void cart.remove(directVariant);
+    else void cart.setQty(directVariant, Math.min(next, card.stock_total, 99));
   };
   const shownImage = colors.find((c) => c.id === colorPick)?.image ?? card.main_image_path;
 
@@ -197,15 +205,42 @@ export function ProductCard({
             ) : null}
           </div>
         </div>
-        {directVariant ? (
+        {directVariant && inCart > 0 && !soldOut ? (
+          <div
+            key="stepper"
+            className="cart-pop mt-1 flex min-h-9 w-full items-center justify-between overflow-hidden rounded-md border border-action bg-surface"
+            role="group"
+            aria-label={t("store.card.inCart", { count: inCart })}
+          >
+            <button
+              type="button"
+              onClick={() => changeQty(inCart - 1)}
+              aria-label={inCart <= 1 ? t("cart.remove") : t("cart.decrease")}
+              className="flex h-9 w-10 cursor-pointer items-center justify-center text-action transition-colors duration-150 hover:bg-surface-tint"
+            >
+              {inCart <= 1 ? <TrashIcon className="size-4" /> : <MinusIcon className="size-3.5" />}
+            </button>
+            <span className="num min-w-8 text-center text-sm font-extrabold text-text" aria-live="polite">{inCart}</span>
+            <button
+              type="button"
+              onClick={() => changeQty(inCart + 1)}
+              disabled={inCart >= Math.min(card.stock_total, 99)}
+              aria-label={t("cart.increase")}
+              className="flex h-9 w-10 cursor-pointer items-center justify-center text-action transition-colors duration-150 hover:bg-surface-tint disabled:cursor-not-allowed disabled:text-text-faint"
+            >
+              <PlusIcon className="size-3.5" />
+            </button>
+          </div>
+        ) : directVariant ? (
           <button
+            key="add"
             type="button"
             onClick={() => void onAddToCart()}
             disabled={soldOut || adding}
             aria-busy={adding}
-            className="mt-1 flex min-h-9 w-full cursor-pointer items-center justify-center rounded-md border border-action bg-action text-xs font-extrabold text-on-action transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-tint disabled:text-text-muted"
+            className="cart-pop mt-1 flex min-h-9 w-full cursor-pointer items-center justify-center rounded-md border border-action bg-action text-xs font-extrabold text-on-action transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-tint disabled:text-text-muted"
           >
-            {soldOut ? t("store.product.outOfStock") : adding ? t("store.card.adding") : t("store.product.addToCart")}
+            {soldOut ? t("store.product.outOfStock") : t("store.product.addToCart")}
           </button>
         ) : (
           <button

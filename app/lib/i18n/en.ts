@@ -2583,6 +2583,7 @@ export const en = {
   "store.product.shippedByPlatform": "Etsawaa",
   "store.product.fragileYes": "Fragile — packed with extra care",
   "store.card.adding": "Adding…",
+  "store.card.inCart": "In cart: {{count}}",
   "store.card.chooseOptions": "Choose options",
   "store.card.colors": "Available colours",
   "store.card.fullDetails": "View full details",

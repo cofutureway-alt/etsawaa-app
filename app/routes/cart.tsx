@@ -55,7 +55,6 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState<string | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
-  const [working, setWorking] = useState<string | null>(null);
 
   // guest lines need live display data; signed-in lines arrive complete
   useEffect(() => {
@@ -89,17 +88,10 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
     return [...map.entries()];
   }, [lines]);
 
-  const changeQty = async (line: CartLine, qty: number) => {
-    setWorking(line.variant_id);
-    await cart.setQty(line.variant_id, qty);
-    setWorking(null);
-  };
-
-  const removeLine = async (line: CartLine) => {
-    setWorking(line.variant_id);
-    await cart.remove(line.variant_id);
-    setWorking(null);
-  };
+  // the store updates the line at once and keeps only the newest server
+  // reply, so the buttons stay usable while a change is being saved
+  const changeQty = (line: CartLine, qty: number) => cart.setQty(line.variant_id, qty);
+  const removeLine = (line: CartLine) => cart.remove(line.variant_id);
 
   const applyCouponCode = async () => {
     const code = couponInput.trim();
@@ -230,7 +222,6 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
                             <button
                               type="button"
                               aria-label={t("cart.remove")}
-                              disabled={working === line.variant_id}
                               onClick={() => void removeLine(line)}
                               className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-tint hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
                             >
@@ -252,8 +243,7 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
                               <button
                                 type="button"
                                 aria-label={t("cart.decrease")}
-                                disabled={working === line.variant_id}
-                                onClick={() => void changeQty(line, line.qty - 1)}
+                                  onClick={() => void changeQty(line, line.qty - 1)}
                                 className="flex size-9 cursor-pointer items-center justify-center text-text transition-colors duration-150 hover:bg-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 <MinusIcon className="size-3.5" />
@@ -262,7 +252,7 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
                               <button
                                 type="button"
                                 aria-label={t("cart.increase")}
-                                disabled={working === line.variant_id || (line.stock != null && line.qty >= line.stock)}
+                                disabled={line.stock != null && line.qty >= line.stock}
                                 onClick={() => void changeQty(line, line.qty + 1)}
                                 className="flex size-9 cursor-pointer items-center justify-center text-text transition-colors duration-150 hover:bg-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                                 title={line.stock != null && line.qty >= line.stock ? t("cart.stockMax") : undefined}

@@ -2582,6 +2582,7 @@ export const ar = {
   "store.product.shippedByPlatform": "إتسوء",
   "store.product.fragileYes": "قابل للكسر — يُغلَّف بعناية إضافية",
   "store.card.adding": "جارٍ الإضافة…",
+  "store.card.inCart": "في السلة: {{count}}",
   "store.card.chooseOptions": "اختر الخيارات",
   "store.card.colors": "الألوان المتاحة",
   "store.card.fullDetails": "عرض كل التفاصيل",

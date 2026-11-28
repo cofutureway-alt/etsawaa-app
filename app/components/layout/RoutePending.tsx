@@ -1,7 +1,10 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigation } from "react-router";
-import { SkeletonForm, SkeletonPage, SkeletonProductCard, SkeletonTable } from "~/components/ui/Skeleton";
-
+import { SkeletonForm } from "~/components/ui/Skeleton";
+import {
+  SkeletonAccount, SkeletonCartPage, SkeletonCheckout, SkeletonHome, SkeletonListing,
+  SkeletonPanelForm, SkeletonPanelList, SkeletonProduct,
+} from "./PageSkeletons";
 /**
  * Renders a page-shaped skeleton while a client-side navigation is in flight.
  *
@@ -28,25 +31,38 @@ export function RoutePending({ children }: { children: ReactNode }) {
     nav.location !== undefined &&
     nav.location.pathname !== loc.pathname;
 
-  if (!pending) return <>{children}</>;
+  // A fast page change keeps the current page on screen; the skeleton only
+  // appears when loading takes long enough to notice (no flash).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), 220);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
+  if (!pending || !slow) return <>{children}</>;
   return <PendingFor path={nav.location?.pathname ?? ""} />;
 }
 
-/** Pick the shape that matches the destination, so the swap is not a jump. */
+/** Pick the skeleton that copies the destination page's real layout. */
 function PendingFor({ path }: { path: string }) {
-  if (path.includes("/oauth") || path.includes("/auth/")) return <SkeletonForm fields={4} />;
-  if (/\/(admin|vendor)\b/.test(path)) {
-    if (/\/(orders|customers|users|products|vendors|logs|reports|withdrawals|refunds)\b/.test(path)) {
-      return <SkeletonTable rows={8} />;
+  const rest = path.replace(/^\/(ar|en)(?=\/|$)/, "") || "/";
+  if (rest.includes("/oauth") || rest.startsWith("/auth/")) return <SkeletonForm fields={4} />;
+  if (/^\/(admin|vendor)\b/.test(rest)) {
+    if (/\/(settings|sections|profile|document-settings|media-settings)\b/.test(rest) || /\/(new|edit)\b/.test(rest)) {
+      return <SkeletonPanelForm />;
     }
-    if (/\/(settings|sections|profile|document-settings|media-settings)\b/.test(path)) {
-      return <SkeletonForm fields={6} />;
-    }
-    return <SkeletonTable rows={6} />;
+    return <SkeletonPanelList />;
   }
-  if (/\/product\//.test(path)) return <SkeletonProductCard />;
-  if (/\/(products|category|search|brand|store|vendors|brands)\b/.test(path)) {
-    return <SkeletonTable rows={6} />;
-  }
-  return <SkeletonPage />;
+  if (rest.startsWith("/account")) return <SkeletonAccount />;
+  if (rest === "/") return <SkeletonHome />;
+  if (rest.startsWith("/product/")) return <SkeletonProduct />;
+  if (rest.startsWith("/cart")) return <SkeletonCartPage />;
+  if (rest.startsWith("/checkout")) return <SkeletonCheckout />;
+  if (/^\/(products|category|search|brand|store)\b/.test(rest)) return <SkeletonListing />;
+  if (/^\/(vendors|brands)\b/.test(rest)) return <SkeletonListing />;
+  return <SkeletonAccount />;
 }

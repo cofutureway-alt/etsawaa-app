@@ -33,6 +33,11 @@ export function MediaImg({
   sizes?: string;
 }) {
   const loadEager = eager || priority;
+  // no stored image: a same-size tinted box instead of a broken request
+  // (`/api/media?path=` answers 400 and the browser shows the alt text)
+  if (!path) {
+    return <span role="img" aria-label={alt} className={`block bg-surface-tint ${className}`} style={{ aspectRatio: `${width} / ${height}` }} />;
+  }
   return (
     <img
       src={mediaUrl(path)}

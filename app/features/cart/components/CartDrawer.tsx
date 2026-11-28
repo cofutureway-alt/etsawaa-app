@@ -20,7 +20,6 @@ export function CartDrawer() {
   const lang = params.lang === "en" ? "en" : "ar";
   const cart = useCart();
   const [detailed, setDetailed] = useState<CartLine[]>([]);
-  const [working, setWorking] = useState<string | null>(null);
 
   useEffect(() => {
     if (!cart.drawerOpen) return;
@@ -34,25 +33,28 @@ export function CartDrawer() {
     }
   }, [cart.drawerOpen, cart.lines]);
 
-  const lines = detailed.length > 0 || cart.lines.every((l) => l.name_ar) ? cart.lines : detailed;
-  const subtotal = lines.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0);
+  // every cart line, with the guest display data (name/price/image) merged in
+  // when it has arrived; a line still without it renders as a same-size
+  // skeleton row instead of an empty one
+  const byId = new Map(detailed.map((d) => [d.variant_id, d]));
+  const lines = cart.lines.map((l) => {
+    const d = byId.get(l.variant_id);
+    return d && !l.name_ar ? { ...d, qty: l.qty } : l;
+  });
+  const loading = !cart.ready;
+  const skeletonRows = (loading ? 2 : 0) + cart.pendingIds.filter((id) => !lines.some((l) => l.variant_id === id)).length;
+  const shown = lines.filter((l) => l.name_ar);
+  const subtotal = shown.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0);
   const anyCapped = lines.some((l) => l.capped);
 
-  const changeQty = async (line: CartLine, qty: number) => {
-    setWorking(line.variant_id);
-    await cart.setQty(line.variant_id, qty);
-    setWorking(null);
-  };
-
-  const removeLine = async (line: CartLine) => {
-    setWorking(line.variant_id);
-    await cart.remove(line.variant_id);
-    setWorking(null);
-  };
+  // the store updates the line at once and keeps only the newest server
+  // reply, so the buttons stay usable while a change is being saved
+  const changeQty = (line: CartLine, qty: number) => cart.setQty(line.variant_id, qty);
+  const removeLine = (line: CartLine) => cart.remove(line.variant_id);
 
   return (
     <Drawer open={cart.drawerOpen} onClose={cart.closeDrawer} title={t("cart.drawer.title")}>
-      {lines.length === 0 ? (
+      {lines.length === 0 && skeletonRows === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <p className="text-sm font-extrabold text-text">{t("cart.empty.title")}</p>
           <p className="text-sm text-text-muted">{t("cart.empty.body")}</p>
@@ -62,8 +64,10 @@ export function CartDrawer() {
         </div>
       ) : (
         <>
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-3" aria-busy={skeletonRows > 0 || shown.length < lines.length}>
+            {Array.from({ length: skeletonRows }, (_, i) => <CartLineSkeleton key={`s${i}`} />)}
             {lines.map((line) => {
+              if (!line.name_ar) return <CartLineSkeleton key={line.variant_id} />;
               const name = lang === "ar" ? line.name_ar || line.name_en : line.name_en || line.name_ar;
               const option = lang === "ar"
                 ? line.option_label_ar || line.option_label_en
@@ -104,7 +108,6 @@ export function CartDrawer() {
                         <button
                           type="button"
                           aria-label={t("cart.decrease")}
-                          disabled={working === line.variant_id}
                           onClick={() => void changeQty(line, line.qty - 1)}
                           className="flex size-8 cursor-pointer items-center justify-center text-text transition-colors duration-150 hover:bg-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -114,7 +117,7 @@ export function CartDrawer() {
                         <button
                           type="button"
                           aria-label={t("cart.increase")}
-                          disabled={working === line.variant_id || (line.stock != null && line.qty >= line.stock)}
+                          disabled={line.stock != null && line.qty >= line.stock}
                           onClick={() => void changeQty(line, line.qty + 1)}
                           className="flex size-8 cursor-pointer items-center justify-center text-text transition-colors duration-150 hover:bg-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                           title={line.stock != null && line.qty >= line.stock ? t("cart.stockMax") : undefined}
@@ -125,7 +128,6 @@ export function CartDrawer() {
                       <button
                         type="button"
                         aria-label={t("cart.remove")}
-                        disabled={working === line.variant_id}
                         onClick={() => void removeLine(line)}
                         className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-tint hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -172,5 +174,24 @@ export function CartDrawer() {
         </>
       )}
     </Drawer>
+  );
+}
+
+/** One cart line while its details load: the same boxes as a real line
+ *  (64px image, name, store, price, 32px controls) so nothing jumps. */
+function CartLineSkeleton() {
+  return (
+    <li className="flex gap-2.5 border-b border-border pb-3 last:border-none" aria-hidden="true">
+      <span className="block size-16 shrink-0 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="block h-5 w-11/12 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+        <span className="block h-4 w-24 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+        <span className="block h-5 w-20 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+        <span className="flex items-center gap-2">
+          <span className="block h-8 w-[98px] animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+          <span className="block size-8 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+        </span>
+      </span>
+    </li>
   );
 }

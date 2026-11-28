@@ -12,10 +12,11 @@ export interface SkeletonProps {
  * aria-busy; pass `label` when nothing else describes what is loading.
  */
 export function Skeleton({ className = "h-4 w-full", label }: SkeletonProps) {
+  // the sizing classes go on the block itself: a width like w-1/3 or w-full
+  // is then measured against the real container, not a shrink-wrapped span
   return (
-    <span className="inline-flex flex-col gap-1" aria-busy="true">
+    <span aria-busy="true" className={`block animate-pulse rounded-md bg-border motion-reduce:animate-none ${className}`}>
       {label ? <span className="sr-only">{label}</span> : null}
-      <span aria-hidden="true" className={`block animate-pulse rounded-md bg-border motion-reduce:animate-none ${className}`} />
     </span>
   );
 }
@@ -59,15 +60,24 @@ export function SkeletonCard() {
   );
 }
 
-/** Product-card tile: fixed aspect-ratio image + two text lines. */
+/** Product-card tile: the same boxes as ProductCard (square image, swatch
+ *  row, two-line name, rating, store, price, 36px button) so the grid keeps
+ *  its exact size when the real cards arrive. */
 export function SkeletonProductCard() {
   return (
-    <div className="rounded-lg border border-border bg-surface p-3" aria-busy="true">
-      <div aria-hidden="true" className="aspect-square w-full animate-pulse rounded-md bg-border motion-reduce:animate-none" />
-      <div className="mt-2.5">
-        <SkeletonText lines={2} />
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-surface" aria-busy="true">
+      <div aria-hidden="true" className="aspect-square w-full animate-pulse bg-border motion-reduce:animate-none" />
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5">
+        <Skeleton className="h-6 w-20" />
+        <div className="flex min-h-[2.75em] flex-col gap-1.5 text-sm">
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-2/3" />
+        </div>
+        <Skeleton className="h-3.5 w-24" />
+        <Skeleton className="h-3.5 w-28" />
+        <Skeleton className="mt-auto h-5 w-20" />
+        <Skeleton className="mt-1 h-9 w-full" />
       </div>
-      <Skeleton className="mt-2 h-4 w-1/3" />
     </div>
   );
 }
@@ -145,24 +155,24 @@ export function SkeletonChart({ height = 220 }: { height?: number }) {
   );
 }
 
-/** Whole-route fallback (HydrateFallback default): banner + content blocks. */
+/** Whole-route fallback: breadcrumb, title and content blocks. It renders
+ *  inside the page's own <main> container, so it adds no extra padding. */
 export function SkeletonPage() {
   return (
-    <div className="mx-auto w-full max-w-page px-4 py-6" aria-busy="true">
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-4 w-40" />
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center gap-3">
-            <SkeletonCircle size={56} />
-            <div className="flex-1">
-              <Skeleton className="h-4 w-2/5" />
-              <Skeleton className="mt-2 h-3 w-1/4" />
-            </div>
+    <div className="flex flex-col gap-4" aria-busy="true">
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-7 w-56" />
+      <div className="rounded-lg border border-border bg-surface p-5">
+        <div className="flex items-center gap-3">
+          <SkeletonCircle size={56} />
+          <div className="flex-1">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="mt-2 h-3 w-1/4" />
           </div>
         </div>
-        <SkeletonCard />
-        <SkeletonCard />
       </div>
+      <SkeletonCard />
+      <SkeletonCard />
     </div>
   );
 }

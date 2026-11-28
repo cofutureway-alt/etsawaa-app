@@ -55,11 +55,15 @@ export function OrderSummary({
               <ul className="mt-1.5 flex flex-col gap-2">
                 {lines.map((l) => (
                   <li key={l.variant_id} className="flex items-center gap-2.5">
-                    <MediaImg
-                      path={l.image_path ?? ""}
-                      alt={i18n.language?.startsWith("en") ? l.name_en : l.name_ar}
-                      className="size-11 shrink-0 rounded-md border border-border object-cover"
-                    />
+                    {l.image_path ? (
+                      <MediaImg
+                        path={l.image_path}
+                        alt={i18n.language?.startsWith("en") ? l.name_en : l.name_ar}
+                        className="size-11 shrink-0 rounded-md border border-border object-cover"
+                      />
+                    ) : (
+                      <span aria-hidden="true" className="size-11 shrink-0 rounded-md border border-border bg-surface-tint" />
+                    )}
                     <span className="min-w-0 flex-1">
                       <Link to={`/${lang}/product/${encodeURIComponent(i18n.language?.startsWith("en") ? l.slug_en : l.slug_ar)}`} className="block truncate text-sm font-bold text-text hover:text-action">
                         {i18n.language?.startsWith("en") ? l.name_en : l.name_ar}

@@ -88,6 +88,12 @@ export function categoryWithin(leafId: string, leafPath: string | null | undefin
 }
 
 /** Live cart rows + the same pricing rules fn_create_order applies. */
+/** the option's own photo when it has one, else the product's first image */
+function firstImage(media: Array<{ path: string; kind: string; position: number }> | null): string | null {
+  const img = (media ?? []).filter((m) => m.kind === "image").sort((a, b) => a.position - b.position)[0];
+  return img?.path ?? null;
+}
+
 export async function loadCheckoutQuote(
   client: SupabaseClient,
   userId: string,
@@ -100,6 +106,7 @@ export async function loadCheckoutQuote(
              variants!inner(id, sku, option_key, option_label_ar, option_label_en, price_piastres, sale_price_piastres, stock, image_path,
                products!inner(id, name_ar, name_en, slug_ar, slug_en, leaf_category_id, brand_id, vendor_id, leaf:categories(path),
                  shipping_mode, is_fragile, status, deleted_at, sale_starts_at, sale_ends_at, event_hidden,
+                 product_media(path, kind, position),
                  vendors!inner(id, status, verification_status, hidden_from_listings)))`)
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
@@ -116,6 +123,7 @@ export async function loadCheckoutQuote(
         shipping_mode: "platform" | "vendor"; is_fragile: boolean; status: string;
         deleted_at: string | null; sale_starts_at: string | null; sale_ends_at: string | null;
         event_hidden: boolean;
+        product_media: Array<{ path: string; kind: string; position: number }> | null;
         vendors: { id: string; status: string; verification_status: string; hidden_from_listings: boolean };
       };
     };
@@ -185,7 +193,7 @@ export async function loadCheckoutQuote(
       variant_id: v.id, product_id: p.id, vendor_id: p.vendor_id,
       leaf_category_id: p.leaf_category_id, brand_id: p.brand_id,
       name_ar: p.name_ar, name_en: p.name_en, slug_ar: p.slug_ar, slug_en: p.slug_en,
-      option_key: v.option_key, option_label_ar: v.option_label_ar, option_label_en: v.option_label_en, image_path: v.image_path,
+      option_key: v.option_key, option_label_ar: v.option_label_ar, option_label_en: v.option_label_en, image_path: v.image_path ?? firstImage(p.product_media),
       store_name_ar: "", store_name_en: "",
       qty: Math.min(r.qty, v.stock, 99), stock: v.stock,
       unit_piastres: unit, regular_piastres: v.price_piastres ?? 0,

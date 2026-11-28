@@ -46,6 +46,10 @@ export interface CartContextValue {
   add: (variantId: string, productId: string, qty: number) => Promise<{ ok: boolean; capped?: boolean; reason?: string }>;
   setQty: (variantId: string, qty: number) => Promise<void>;
   remove: (variantId: string) => Promise<void>;
+  /** quantity in the cart (including adds still being saved), 0 when absent */
+  qtyOf: (variantId: string) => number;
+  /** variants just added whose line details are still on their way */
+  pendingIds: string[];
   clearLocal: () => void;
 }
 
@@ -141,26 +145,53 @@ export function CartProvider({
     void refresh();
   }, [viewerId, refresh, onMerged]);
 
+  // Signed-in mutations update the screen at once (optimistic) and only the
+  // reply to the LATEST request may replace the lines, so a slow reply never
+  // undoes a newer change. `pending` holds new lines that are still on their
+  // way to the server, so buttons and the badge react immediately.
+  const linesRef = useRef<CartLine[]>(lines);
+  linesRef.current = lines;
+  const seqRef = useRef(0);
+  const [pending, setPending] = useState<Record<string, number>>({});
+  const settle = useCallback((seq: number, next: CartLine[] | undefined, fallback: CartLine[]) => {
+    if (seq !== seqRef.current) return; // a newer change is in flight
+    setLines(next ?? fallback);
+  }, []);
+
   const add = useCallback(
     async (variantId: string, productId: string, qty: number): Promise<{ ok: boolean; capped?: boolean; reason?: string }> => {
       if (viewerId) {
+        const before = linesRef.current;
+        const seq = ++seqRef.current;
+        const existing = before.some((l) => l.variant_id === variantId);
+        if (existing) {
+          setLines((cur) => cur.map((l) => (l.variant_id === variantId ? { ...l, qty: Math.min(l.qty + qty, 99) } : l)));
+        } else {
+          setPending((p) => ({ ...p, [variantId]: Math.min((p[variantId] ?? 0) + qty, 99) }));
+        }
         const res = await apiAdd(variantId, productId, qty).catch(() => ({ ok: false, reason: "network", lines: undefined, capped: undefined }));
-        if (res.ok && res.lines) setLines(res.lines);
+        if (res.ok) settle(seq, res.lines, linesRef.current);
+        else settle(seq, undefined, before);
+        setPending((p) => {
+          if (!(variantId in p)) return p;
+          const { [variantId]: _drop, ...rest } = p;
+          return rest;
+        });
         return { ok: res.ok, capped: res.capped, reason: res.reason };
       }
       const guest = readGuestLines();
-      const existing = guest.find((l) => l.variant_id === variantId);
-      if (existing) existing.qty = Math.min(existing.qty + qty, 99);
+      const found = guest.find((l) => l.variant_id === variantId);
+      if (found) found.qty = Math.min(found.qty + qty, 99);
       else guest.push({ variant_id: variantId, product_id: productId, qty });
       writeGuestLines(guest);
       // display data resolves lazily; keep the line minimal until peek
-      setLines(guest.map((g) => {
-        const known = lines.find((l) => l.variant_id === g.variant_id);
-        return known ?? { ...g };
+      setLines((cur) => guest.map((g) => {
+        const known = cur.find((l) => l.variant_id === g.variant_id);
+        return known ? { ...known, qty: g.qty } : { ...g };
       }));
       return { ok: true };
     },
-    [viewerId, lines],
+    [viewerId, settle],
   );
 
   const setQty = useCallback(
@@ -168,10 +199,13 @@ export function CartProvider({
       if (viewerId) {
         // optimistic: show the new quantity now; the server's (stock-capped)
         // lines replace it, or the previous lines come back on failure
-        const before = lines;
-        setLines(qty < 1 ? lines.filter((l) => l.variant_id !== variantId) : lines.map((l) => (l.variant_id === variantId ? { ...l, qty: Math.min(qty, 99) } : l)));
+        const before = linesRef.current;
+        const seq = ++seqRef.current;
+        setLines((cur) => (qty < 1
+          ? cur.filter((l) => l.variant_id !== variantId)
+          : cur.map((l) => (l.variant_id === variantId ? { ...l, qty: Math.min(qty, 99) } : l))));
         const res = await apiSetQty(variantId, qty).catch(() => ({ ok: false, lines: undefined }));
-        setLines(res.lines ?? before);
+        settle(seq, res.ok ? res.lines : undefined, res.ok ? linesRef.current : before);
         return;
       }
       const guest = readGuestLines();
@@ -180,34 +214,38 @@ export function CartProvider({
       if (qty < 1) {
         const next = guest.filter((l) => l.variant_id !== variantId);
         writeGuestLines(next);
-        setLines(next.map((g) => ({ ...g })));
+        setLines((cur) => cur.filter((l) => l.variant_id !== variantId));
       } else {
         line.qty = Math.min(qty, 99);
         writeGuestLines(guest);
-        setLines(guest.map((g) => {
-          const known = lines.find((l) => l.variant_id === g.variant_id);
-          return known ?? { ...g };
-        }));
+        setLines((cur) => cur.map((l) => (l.variant_id === variantId ? { ...l, qty: line.qty } : l)));
       }
     },
-    [viewerId, lines],
+    [viewerId, settle],
   );
 
   const remove = useCallback(
     async (variantId: string) => {
       if (viewerId) {
-        // optimistic removal, restored if the server refuses
-        const before = lines;
-        setLines(lines.filter((l) => l.variant_id !== variantId));
+        // optimistic removal of THIS line only; restored if the server refuses
+        const before = linesRef.current;
+        const seq = ++seqRef.current;
+        setLines((cur) => cur.filter((l) => l.variant_id !== variantId));
         const res = await apiRemove(variantId).catch(() => ({ ok: false, lines: undefined }));
-        setLines(res.lines ?? before);
+        settle(seq, res.ok ? res.lines : undefined, res.ok ? linesRef.current : before);
         return;
       }
       const next = readGuestLines().filter((l) => l.variant_id !== variantId);
       writeGuestLines(next);
-      setLines(next.map((g) => ({ ...g })));
+      setLines((cur) => cur.filter((l) => l.variant_id !== variantId));
     },
-    [viewerId],
+    [viewerId, settle],
+  );
+
+  /** quantity of a variant in the cart, counting adds still on their way */
+  const qtyOf = useCallback(
+    (variantId: string) => lines.find((l) => l.variant_id === variantId)?.qty ?? pending[variantId] ?? 0,
+    [lines, pending],
   );
 
   const clearLocal = useCallback(() => {
@@ -215,7 +253,11 @@ export function CartProvider({
     setLines([]);
   }, []);
 
-  const count = useMemo(() => lines.reduce((sum, l) => sum + l.qty, 0), [lines]);
+  const pendingIds = useMemo(() => Object.keys(pending), [pending]);
+  const count = useMemo(
+    () => lines.reduce((sum, l) => sum + l.qty, 0) + Object.values(pending).reduce((a, b) => a + b, 0),
+    [lines, pending],
+  );
 
   const value = useMemo<CartContextValue>(
     () => ({
@@ -228,9 +270,11 @@ export function CartProvider({
       add,
       setQty,
       remove,
+      qtyOf,
+      pendingIds,
       clearLocal,
     }),
-    [lines, ready, count, drawerOpen, add, setQty, remove, clearLocal],
+    [lines, ready, count, drawerOpen, add, setQty, remove, qtyOf, pendingIds, clearLocal],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
