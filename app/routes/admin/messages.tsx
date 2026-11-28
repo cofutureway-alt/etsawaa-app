@@ -13,7 +13,7 @@ import { forgetRouting, sendText } from "~/lib/messaging/dispatch.server";
 import { DEFAULT_API_BASE, forgetRasvioSecrets, rasvio, rasvioSecrets } from "~/lib/messaging/rasvio.server";
 import { MessagesPage, type MessagesData, type MessagesResult } from "~/features/messages/MessagesPage";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
+import { AdminMessagesSkeleton } from "~/skeletons/admin/messages";
 
 /**
  * Admin → Messages and notifications. One tab per audience decides which
@@ -240,4 +240,6 @@ export default function AdminMessages({ loaderData }: Route.ComponentProps) {
   return <MessagesPage {...loaderData} />;
 }
 export function ErrorBoundary() { return <RouteErrorBoundary />; }
-export function HydrateFallback() { return <SkeletonTable />; }
+export function HydrateFallback() {
+  return <AdminMessagesSkeleton />;
+}

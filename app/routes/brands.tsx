@@ -13,7 +13,7 @@ import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { CategoryIcon } from "~/components/catalog/CategoryIcon";
 import { SearchIcon } from "~/components/ui/icons";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { BrandsSkeleton } from "~/skeletons/brands";
 
 /**
  * Brands directory (S-08): ~1,500 brands — search by Arabic/English name,
@@ -312,5 +312,5 @@ export default function BrandsPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <BrandsSkeleton />;
 }

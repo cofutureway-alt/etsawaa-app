@@ -7,8 +7,8 @@ import { requireLang } from "~/lib/lang.server";
 import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { VendorPrintHistorySkeleton } from "~/skeletons/vendor/print-history";
 
 /**
  * VO-20 print history — every render of a vendor document writes an
@@ -112,5 +112,5 @@ export function ErrorBoundary() {
 
 /** H-24: stable skeleton while the loader streams. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorPrintHistorySkeleton />;
 }

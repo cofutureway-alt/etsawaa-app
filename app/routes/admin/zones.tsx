@@ -11,9 +11,9 @@ import { Badge } from "~/components/ui/Badge";
 import { Dialog } from "~/components/ui/Overlay";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminZonesSkeleton } from "~/skeletons/admin/zones";
 
 
 /**
@@ -266,7 +266,7 @@ export default function AdminZones({ loaderData }: Route.ComponentProps) {
       {selected ? (
         <section className="mt-5" aria-label={t("z.areasOf", { name: en ? selected.name_en : selected.name_ar })}>
           <h2 className="text-sm font-extrabold text-text">{t("z.areasOf", { name: en ? selected.name_en : selected.name_ar })}</h2>
-          {listLoading ? <ListSkeleton /> : loaderData.areas.length === 0 ? (
+          {listLoading ? <ListSkeleton chrome="plain" /> : loaderData.areas.length === 0 ? (
             <div className="mt-2"><EmptyState title={t("z.noAreas")} body={t("z.importHint")} /></div>
           ) : (
             <ul className="mt-2 flex flex-col divide-y divide-border rounded-md border border-border bg-surface">
@@ -339,5 +339,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminZonesSkeleton />;
 }

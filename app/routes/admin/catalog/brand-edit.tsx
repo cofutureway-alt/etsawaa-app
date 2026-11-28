@@ -12,9 +12,9 @@ import { parseMediaSettings, publicMediaUrl } from "~/lib/media.shared";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminCatalogBrandEditSkeleton } from "~/skeletons/admin/catalog-brand-edit";
 
 /**
  * Brand details — add (/catalog/brands/new) or view & edit (/catalog/brands/:id):
@@ -279,7 +279,7 @@ export default function BrandEdit({ loaderData }: Route.ComponentProps) {
 }
 
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <AdminCatalogBrandEditSkeleton />;
 }
 
 export function ErrorBoundary() {

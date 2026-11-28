@@ -11,8 +11,8 @@ import { Input } from "~/components/ui/Input";
 import { Button } from "~/components/ui/Button";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 import { GoogleMark } from "~/components/auth/GoogleButton";
+import { AccountProfileSkeleton } from "~/skeletons/account/profile";
 
 
 /**
@@ -273,7 +273,7 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <AccountProfileSkeleton />;
 }
 
 const GOOGLE_RESULT: Record<string, { key: string; ok: boolean }> = {

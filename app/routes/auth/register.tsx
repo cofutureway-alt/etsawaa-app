@@ -10,10 +10,10 @@ import type { z } from "zod";
 import { registerSchema, passwordStrengthScore } from "~/features/auth/schemas";
 import { Button, Card, CardBody, Input, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { GoogleButton, OrDivider } from "~/components/auth/GoogleButton";
 import { acceptanceEvidence, getLegalDoc } from "~/features/legal/legal.server";
 import { getViewerContext } from "~/lib/auth/guards";
+import { RegisterSkeleton } from "~/skeletons/auth/register";
 
 
 export async function loader({ params, request }: Route.LoaderArgs) {
@@ -312,5 +312,5 @@ export default function RegisterPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <RegisterSkeleton />;
 }

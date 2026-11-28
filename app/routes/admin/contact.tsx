@@ -7,7 +7,7 @@ import { requireLang } from "~/lib/lang.server";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
+import { AdminContactSkeleton } from "~/skeletons/admin/contact";
 
 /**
  * Contact inbox (admin + staff holding contact.manage): every message from the
@@ -111,4 +111,6 @@ export default function AdminContactInbox({ loaderData }: Route.ComponentProps) 
 }
 
 export function ErrorBoundary() { return <RouteErrorBoundary />; }
-export function HydrateFallback() { return <SkeletonTable />; }
+export function HydrateFallback() {
+  return <AdminContactSkeleton />;
+}

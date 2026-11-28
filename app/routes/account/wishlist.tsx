@@ -11,8 +11,8 @@ import { formatPiastres } from "~/lib/money";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { AddToCartButton } from "~/features/account/AddToCartButton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
+import { AccountWishlistSkeleton } from "~/skeletons/account/wishlist";
 
 
 /**
@@ -124,5 +124,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountWishlistSkeleton />;
 }

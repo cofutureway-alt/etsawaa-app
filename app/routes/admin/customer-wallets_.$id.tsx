@@ -11,10 +11,10 @@ import { Input } from "~/components/ui/Input";
 import { Dialog } from "~/components/ui/Overlay";
 import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { SYSTEM_REASONS, nearestExpiry, walletAvailable } from "~/features/wallet/split";
+import { AdminCustomerWalletDetailSkeleton } from "~/skeletons/admin/customer-wallet-detail";
 
 /**
  * Admin → Customer wallets → one customer (Phase A): balances, gift lots and
@@ -314,5 +314,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminCustomerWalletDetailSkeleton />;
 }

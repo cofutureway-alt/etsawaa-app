@@ -113,7 +113,7 @@ export default function AccountLayout({ loaderData }: Route.ComponentProps) {
               keeps the persistent sidebar untouched. */}
           <MobileTabsDropdown nav={nav} />
 
-          <RoutePending>
+          <RoutePending layout="account-shell">
             <Outlet />
           </RoutePending>
         </div>

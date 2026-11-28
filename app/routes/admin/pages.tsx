@@ -9,8 +9,8 @@ import { Button } from "~/components/ui/Button";
 import { Badge } from "~/components/ui/Badge";
 import { Dialog } from "~/components/ui/Overlay";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminPagesSkeleton } from "~/skeletons/admin/pages";
 
 
 /**
@@ -163,5 +163,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminPagesSkeleton />;
 }

@@ -3,7 +3,7 @@ import type { Route } from "./+types/ui-preview";
 import { useTranslation } from "react-i18next";
 import { requireLang } from "~/lib/lang.server";
 import { LanguageSwitch } from "~/components/layout/LanguageSwitch";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { UiPreviewSkeleton } from "~/skeletons/ui-preview";
 import {
   Badge,
   Breadcrumbs,
@@ -288,5 +288,5 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** H-24: stable hydrate fallback. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <UiPreviewSkeleton />;
 }

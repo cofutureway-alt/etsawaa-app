@@ -8,7 +8,7 @@ import { listNotifications } from "~/features/notifications/api";
 import { formatNotification } from "~/features/notifications/format";
 import { Button } from "~/components/ui/Button";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountNotificationsSkeleton } from "~/skeletons/account/notifications";
 
 
 /**
@@ -135,5 +135,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountNotificationsSkeleton />;
 }

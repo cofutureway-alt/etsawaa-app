@@ -9,10 +9,10 @@ import { egpToPiastres, piastresToEgp } from "~/lib/money";
 import { Button, Dialog } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { getPackagingOrder } from "~/features/packaging/api.server";
 import { DocLinks, PackagingOrderView, PackagingStatusBadges } from "~/features/packaging/components/PackagingOrderView";
+import { AdminPackagingOrderSkeleton } from "~/skeletons/admin/packaging-order";
 
 /**
  * Admin → one packaging order: fulfil it (process → ship with tracking →
@@ -215,5 +215,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminPackagingOrderSkeleton />;
 }

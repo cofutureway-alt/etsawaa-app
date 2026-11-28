@@ -7,7 +7,7 @@ import { requireLang } from "~/lib/lang.server";
 import { publicMeta } from "~/lib/seo";
 import { getI18n } from "~/lib/i18n/config";
 import { getOwnOrder, getOrderParts, type GroupRow } from "~/features/orders/api";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { OrderTrackSkeleton } from "~/skeletons/order-track";
 
 
 /**
@@ -132,5 +132,5 @@ export default function TrackPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <OrderTrackSkeleton />;
 }

@@ -11,9 +11,9 @@ import { getOwnOrder, getOrderParts, getGeoNames, type OrderRow, type GroupRow, 
 import { formatPiastres } from "~/lib/money";
 import { Button } from "~/components/ui/Button";
 import { MediaImg } from "~/components/catalog/MediaImg";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { RotateIcon } from "~/components/ui/icons";
 import { walletAvailable } from "~/features/wallet/split";
+import { OrderSkeleton } from "~/skeletons/order";
 
 /** an order whose money is settled: nothing is left to pay */
 const SETTLED = new Set(["paid", "cod_collected", "partially_refunded", "refunded"]);
@@ -495,5 +495,5 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <OrderSkeleton />;
 }

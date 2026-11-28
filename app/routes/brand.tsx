@@ -7,9 +7,9 @@ import { ogMedia, publicMeta } from "~/lib/seo";
 import { loadListing } from "~/features/storefront/server-listing";
 import { Listing } from "~/components/catalog/Listing";
 import { MediaImg } from "~/components/catalog/MediaImg";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { Link } from "react-router";
 import { getCategoriesByIds } from "~/features/storefront/api";
+import { BrandSkeleton } from "~/skeletons/listing";
 
 
 /** /brand/:slug — one brand's products (S-08; empty brand → friendly state). */
@@ -115,5 +115,5 @@ export default function BrandPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <BrandSkeleton />;
 }

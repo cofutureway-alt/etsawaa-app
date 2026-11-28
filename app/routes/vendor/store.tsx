@@ -18,8 +18,8 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { fetchVendorRow, type VendorDocumentRow } from "~/features/vendor/api";
 import { parseMediaSettings } from "~/lib/media.shared";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { ChangeDiff, type ChangeRequest } from "~/features/vendor/components/ChangeDiff";
+import { VendorStoreSkeleton } from "~/skeletons/vendor/store";
 
 
 /**
@@ -458,5 +458,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorStoreSkeleton />;
 }

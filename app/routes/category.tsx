@@ -11,10 +11,10 @@ import { Listing } from "~/components/catalog/Listing";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { CategoryIcon } from "~/components/catalog/CategoryIcon";
 import { Carousel } from "~/components/ui/Carousel";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { CATEGORY_COLUMNS, getCategoryBySlug } from "~/features/storefront/api";
 import { getActiveAds, getAdProductCards, pinAds } from "~/features/ads/ads.server";
 import { sendAdEvent, useAdImpressions } from "~/features/ads/ad-tracking";
+import { CategorySkeleton } from "~/skeletons/listing";
 
 
 /** Old slug → the product type it was merged into (catalog clean-ups). */
@@ -181,5 +181,5 @@ export default function CategoryPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <CategorySkeleton />;
 }

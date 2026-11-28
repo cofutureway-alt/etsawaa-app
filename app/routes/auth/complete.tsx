@@ -12,10 +12,10 @@ import { completeProfileSchema } from "~/features/auth/schemas";
 import { Button, Card, CardBody, Input } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
 import { safeNext } from "~/lib/auth/next";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { profileIsComplete } from "~/lib/profile-complete";
 import { acceptanceEvidence, getLegalStatus } from "~/features/legal/legal.server";
+import { CompleteSkeleton } from "~/skeletons/auth/complete";
 
 /**
  * Complete your profile (F-12). Reached after a Google sign-in (name + photo
@@ -214,5 +214,5 @@ export default function CompletePage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <CompleteSkeleton />;
 }

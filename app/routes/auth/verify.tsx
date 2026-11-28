@@ -12,7 +12,7 @@ import { requireLang } from "~/lib/lang.server";
 import { safeNext } from "~/lib/auth/next";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
 import { finishVerifiedSignup } from "~/features/auth/verified-signup.server";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { VerifySkeleton } from "~/skeletons/auth/verify";
 
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -299,5 +299,5 @@ type ResendActionData = { ok: true } | { ok: false; reason: "rate_limited" | "fa
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VerifySkeleton />;
 }

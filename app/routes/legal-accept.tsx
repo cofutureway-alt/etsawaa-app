@@ -10,8 +10,8 @@ import { acceptanceEvidence, getLegalDoc, getLegalStatus } from "~/features/lega
 import { LegalDocument } from "~/features/legal/LegalDocument";
 import { Button, Input } from "~/components/ui";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { LegalAcceptSkeleton } from "~/skeletons/legal-accept";
 
 /**
  * /:lang/legal/accept?next=… — the mandatory acceptance step. A signed-in
@@ -117,5 +117,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <LegalAcceptSkeleton />;
 }

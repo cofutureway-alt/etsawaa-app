@@ -12,10 +12,10 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { MediaImage, MediaPickerDialog } from "~/features/media/components/media-ui";
 import { parseMediaSettings } from "~/lib/media.shared";
 import type { MediaFileRow } from "~/features/media/api";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { CategoryIcon } from "~/components/catalog/CategoryIcon";
+import { AdminMegaMenuSkeleton } from "~/skeletons/admin/mega-menu";
 
 /**
  * Home hero mega menu art (owner request): for any top-level category, an
@@ -196,5 +196,5 @@ export function ErrorBoundary() {
 }
 
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminMegaMenuSkeleton />;
 }

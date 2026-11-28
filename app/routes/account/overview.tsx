@@ -8,7 +8,7 @@ import { formatPiastres } from "~/lib/money";
 import { listOwnOrders, listRefundRequests } from "~/features/orders/api";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ChevronLeftIcon } from "~/components/ui/icons";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountOverviewSkeleton } from "~/skeletons/account/overview";
 
 
 /**
@@ -159,5 +159,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountOverviewSkeleton />;
 }

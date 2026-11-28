@@ -10,8 +10,8 @@ import { Button } from "~/components/ui/Button";
 import { Card, CardBody } from "~/components/ui";
 import { ReceiptIcon, CashIcon, TruckIcon, StoreIcon, FilterIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { VendorReportsSkeleton } from "~/skeletons/vendor/reports";
 
 
 /**
@@ -239,5 +239,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorReportsSkeleton />;
 }

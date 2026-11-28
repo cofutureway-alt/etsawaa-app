@@ -7,11 +7,11 @@ import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import type { ReactNode } from "react";
 import { SYSTEM_REASONS, nearestExpiry, walletAvailable } from "~/features/wallet/split";
 import { Tabs } from "~/components/ui/Tabs";
 import { CartIcon, ClockIcon, GiftIcon, HistoryIcon, InfoIcon, WalletIcon } from "~/components/ui/icons";
+import { AccountWalletSkeleton } from "~/skeletons/account/wallet";
 
 /**
  * Customer wallet (Phase A): refund balance (own money, never expires) and
@@ -222,5 +222,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountWalletSkeleton />;
 }

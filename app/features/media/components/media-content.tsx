@@ -145,9 +145,16 @@ export function MediaContent({ loading, loadError, childFolders, files, select, 
   return (
     <>
       {loading ? (
+        /* H-24: tiles copy the real tile (square thumb on phones, h-24 box +
+           meta line on sm+) so the grid keeps its exact size while loading. */
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-5" aria-busy="true">
           {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="h-36 animate-pulse rounded-md bg-surface-tint" />
+            <div key={i} className="overflow-hidden rounded-md border border-border bg-surface">
+              <div className="aspect-square w-full animate-pulse bg-border motion-reduce:animate-none sm:aspect-auto sm:h-24" />
+              <div className="px-2 py-1.5">
+                <span className="block h-3 w-4/5 animate-pulse rounded-md bg-border motion-reduce:animate-none" />
+              </div>
+            </div>
           ))}
         </div>
       ) : loadError ? (

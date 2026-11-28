@@ -7,8 +7,8 @@ import { requireLang } from "~/lib/lang.server";
 import { Button } from "~/components/ui/Button";
 import { Card, CardBody, CardHeader } from "~/components/ui";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminDocumentSettingsSkeleton } from "~/skeletons/admin/document-settings";
 
 
 /**
@@ -169,5 +169,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminDocumentSettingsSkeleton />;
 }

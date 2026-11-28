@@ -9,7 +9,7 @@ import { LegalDocument } from "~/features/legal/LegalDocument";
 import { Badge, Button, Card, CardBody, CardHeader } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { VendorAgreementSkeleton } from "~/skeletons/vendor/agreement";
 
 /**
  * Vendor → My agreement: the contract filled with this store's data (second
@@ -156,5 +156,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorAgreementSkeleton />;
 }

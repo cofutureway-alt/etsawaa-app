@@ -23,7 +23,6 @@ import { parseMediaSettings } from "~/lib/media.shared";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { LeafPicker } from "~/components/admin/catalog/LeafPicker";
@@ -32,6 +31,7 @@ import { AttributesList } from "~/components/admin/catalog/AttributesList";
 import { AttributeDialogs } from "~/components/admin/catalog/AttributeDialogs";
 import { slugifyCode } from "~/components/admin/catalog/attributes.shared";
 import { fetchAll } from "~/lib/supabase/fetch-all";
+import { AdminCatalogAttributesSkeleton } from "~/skeletons/admin/catalog-attributes";
 import type {
   DefDialogState, DefRow, LeafCategory, LinkRow, OptionDialogState, OptionRow, PickerImageState, UsageRow,
 } from "~/components/admin/catalog/attributes.shared";
@@ -440,7 +440,7 @@ function AttributeEditor({ data: loaderData }: { data: EditorData }) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCatalogAttributesSkeleton />;
 }
 
 /**

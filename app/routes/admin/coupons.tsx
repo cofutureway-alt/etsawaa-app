@@ -13,9 +13,9 @@ import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { DataTable } from "~/components/ui/DataTable";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { parseScopes, scopeConflict, type CouponScope } from "~/features/settings/coupon-scopes";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminCouponsSkeleton } from "~/skeletons/admin/coupons";
 
 
 /**
@@ -483,5 +483,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCouponsSkeleton />;
 }

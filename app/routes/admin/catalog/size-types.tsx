@@ -9,9 +9,9 @@ import { Button, Dialog, EmptyState, Input } from "~/components/ui";
 import { PlusIcon, TrashIcon, XIcon } from "~/components/ui/icons";
 import { SelectMenu } from "~/components/ui/SelectMenu";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { AdminCatalogSizeTypesSkeleton } from "~/skeletons/admin/catalog-size-types";
 
 /**
  * Admin → Catalog → Size types. Sizes are grouped into types (clothing,
@@ -236,5 +236,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCatalogSizeTypesSkeleton />;
 }

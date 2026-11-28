@@ -7,8 +7,8 @@ import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { Button } from "~/components/ui/Button";
 import { EmptyState } from "~/components/ui/EmptyState";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
+import { AdminCustomerWalletsSkeleton } from "~/skeletons/admin/customer-wallets";
 
 /**
  * Admin → Customer wallets (Phase A): the totals the platform owes customers
@@ -159,5 +159,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCustomerWalletsSkeleton />;
 }

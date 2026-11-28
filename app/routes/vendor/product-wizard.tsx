@@ -25,7 +25,7 @@ import {
   saveChildrenRpc,
 } from "~/features/products/wizard-loader.server";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
+import { VendorProductWizardSkeleton } from "~/skeletons/vendor/product-wizard";
 
 
 /**
@@ -318,5 +318,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <VendorProductWizardSkeleton />;
 }

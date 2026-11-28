@@ -9,8 +9,8 @@ import { recipientLocale } from "~/lib/locale-preference.server";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Button } from "~/components/ui/Button";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import type { ContactAttachment } from "~/features/contact/limits";
+import { AdminContactThreadSkeleton } from "~/skeletons/admin/contact-thread";
 
 /**
  * One contact message as a thread: sender, source form, topic, order/store,
@@ -192,4 +192,6 @@ export default function ContactThread({ loaderData }: Route.ComponentProps) {
 }
 
 export function ErrorBoundary() { return <RouteErrorBoundary backHref="../contact" />; }
-export function HydrateFallback() { return <SkeletonPage />; }
+export function HydrateFallback() {
+  return <AdminContactThreadSkeleton />;
+}

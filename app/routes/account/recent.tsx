@@ -8,8 +8,8 @@ import { effectivePrice, type ProductCard } from "~/features/storefront/api";
 import { formatPiastres } from "~/lib/money";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
+import { AccountRecentSkeleton } from "~/skeletons/account/recent";
 
 
 /**
@@ -108,5 +108,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountRecentSkeleton />;
 }

@@ -9,8 +9,8 @@ import { categoryHref } from "~/components/layout/public/shared";
 import { CategoryIcon } from "~/components/catalog/CategoryIcon";
 import { SearchIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { publicMeta } from "~/lib/seo";
+import { SiteMapSkeleton } from "~/skeletons/site-map";
 
 /**
  * /:lang/site-map — the site map as a page (owner request; it used to be a
@@ -131,5 +131,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <SiteMapSkeleton />;
 }

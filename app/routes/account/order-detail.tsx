@@ -14,7 +14,7 @@ import {
 } from "~/features/orders/api";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { afterSaleKind, canCompletePayment } from "~/features/orders/customer-actions";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountOrderDetailSkeleton } from "~/skeletons/account/order-detail";
 
 
 /** Account order detail: summary + per-item return/review actions (US-11/§10). */
@@ -281,5 +281,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountOrderDetailSkeleton />;
 }

@@ -19,9 +19,9 @@ import { SelectMenu } from "~/components/ui/SelectMenu";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { ChartIcon, CheckIcon, ChevronDownIcon, CreditCardIcon, EyeIcon, MegaphoneIcon, PackageIcon, PlusIcon, StoreIcon, TrashIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { VendorAdsSkeleton } from "~/skeletons/vendor/ads";
 
 /**
  * Vendor ads (owner brief 2026-11-13): the packages the admin publishes, a
@@ -575,6 +575,6 @@ export function ErrorBoundary() {
 
 /** H-24: stable skeleton while the loader streams. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorAdsSkeleton />;
 }
 

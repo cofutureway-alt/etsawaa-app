@@ -10,7 +10,7 @@ import type { ReviewMediaItem } from "~/lib/review-media";
 import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
+import { VendorReviewsSkeleton } from "~/skeletons/vendor/reviews";
 
 /**
  * Vendor reviews (ARCHITECTURE §7 lists /vendor/reviews; the route was missing).
@@ -125,5 +125,5 @@ export function ErrorBoundary() {
 
 /** H-24: stable skeleton while the loader streams. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorReviewsSkeleton />;
 }

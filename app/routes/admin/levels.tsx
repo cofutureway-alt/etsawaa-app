@@ -12,10 +12,10 @@ import { Input } from "~/components/ui/Input";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { PencilIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { AchievementIcon, AchievementIconPicker } from "~/components/achievements/AchievementIcon";
+import { AdminLevelsSkeleton } from "~/skeletons/admin/levels";
 import {
   GoalsEditor, RewardsEditor, describeGoal, describeReward,
   type GoalDraft, type PackageOption, type RewardDraft,
@@ -337,5 +337,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminLevelsSkeleton />;
 }

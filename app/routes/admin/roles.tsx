@@ -11,12 +11,12 @@ import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { ShieldIcon, StoreIcon, UserIcon, UsersIcon, PlusIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { PermissionMatrix } from "~/components/admin/PermissionMatrix";
 import { CreateUserDialog } from "~/components/admin/CreateUserDialog";
 import { UserAvatar } from "~/components/admin/UserAvatar";
 import { Dialog } from "~/components/ui/Overlay";
+import { AdminRolesSkeleton } from "~/skeletons/admin/roles";
 
 /**
  * Roles & permissions (US-14): the staff role's default permission matrix
@@ -378,5 +378,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminRolesSkeleton />;
 }

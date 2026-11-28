@@ -26,8 +26,8 @@ import { Carousel } from "~/components/ui/Carousel";
 import { VendorCard } from "~/components/catalog/VendorCard";
 import { RecentStrip } from "~/components/catalog/RecentStrip";
 import { MediaImg } from "~/components/catalog/MediaImg";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { getViewer } from "~/lib/auth/guards";
+import { HomeSkeleton } from "~/skeletons/home";
 
 import {
   ChevronLeftIcon, ChevronRightIcon, ReceiptIcon,
@@ -624,5 +624,5 @@ function mediaPathUrl(path: string): string {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <HomeSkeleton />;
 }

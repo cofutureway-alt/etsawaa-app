@@ -9,10 +9,10 @@ import { didYouMean } from "~/features/storefront/api";
 import { Listing } from "~/components/catalog/Listing";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { SearchBox } from "~/components/catalog/SearchBox";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { getSpotlightStores } from "~/features/ads/ads.server";
 import { useAdImpressions } from "~/features/ads/ad-tracking";
 import { VendorCard } from "~/components/catalog/VendorCard";
+import { SearchSkeleton } from "~/skeletons/search";
 
 
 /**
@@ -102,5 +102,5 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <SearchSkeleton />;
 }

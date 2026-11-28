@@ -5,9 +5,9 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requireLang } from "~/lib/lang.server";
 import { rememberLocale } from "~/lib/locale-preference.server";
 import { safeNext } from "~/lib/auth/next";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { syncGoogleProfile } from "~/features/auth/google-profile.server";
 import { profileIsComplete } from "~/lib/profile-complete";
+import { GoogleCallbackSkeleton } from "~/skeletons/auth/google-callback";
 
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -87,5 +87,5 @@ export default function GoogleCallback() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <GoogleCallbackSkeleton />;
 }

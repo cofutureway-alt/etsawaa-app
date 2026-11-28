@@ -8,7 +8,7 @@ import { requireLang } from "~/lib/lang.server";
 import { safeNext } from "~/lib/auth/next";
 import { Card, CardBody } from "~/components/ui";
 import { PhoneCodeBox } from "~/components/phone/PhoneCodeBox";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { PhoneSkeleton } from "~/skeletons/auth/phone";
 
 /**
  * /auth/phone — right after sign-up: confirm the account's phone with a
@@ -54,5 +54,5 @@ export default function PhoneStep({ loaderData }: Route.ComponentProps) {
 }
 
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <PhoneSkeleton />;
 }

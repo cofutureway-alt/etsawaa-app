@@ -6,7 +6,7 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { jsonLd, publicMeta, siteUrl } from "~/lib/seo";
 import { loadListing } from "~/features/storefront/server-listing";
 import { Listing } from "~/components/catalog/Listing";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { ProductsSkeleton } from "~/skeletons/products";
 
 
 /** /products — the all-products listing (S-03). */
@@ -66,5 +66,5 @@ export default function ProductsPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <ProductsSkeleton />;
 }

@@ -25,8 +25,8 @@ import {
 import { Button, Card, CardBody, CardHeader, Input } from "~/components/ui";
 import { useToast } from "~/components/ui";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminSettingsSkeleton } from "~/skeletons/admin/settings";
 
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -261,5 +261,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminSettingsSkeleton />;
 }

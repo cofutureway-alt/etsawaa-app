@@ -48,7 +48,7 @@ export default function AuthLayout() {
         {/* "welcome back" belongs to the login screen only */}
         {pathname.endsWith("/auth/login") ? <p className="text-sm text-text-muted">{t("auth.login.subtitle")}</p> : null}
       </div>
-      <RoutePending>
+      <RoutePending layout="layouts/auth">
         <Outlet />
       </RoutePending>
       <div className="mt-5 flex items-center gap-3 text-xs text-text-muted">

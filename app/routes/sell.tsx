@@ -8,11 +8,11 @@ import { getViewerContext } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { publicMeta } from "~/lib/seo";
 import { BlogCard, type BlogCardPost } from "~/components/blog/BlogCard";
+import { SellSkeleton } from "~/skeletons/sell";
 import {
   CashIcon, ChartIcon, ChevronDownIcon, CreditCardIcon, FileIcon, PackageIcon,
   ShieldIcon, StoreIcon, TagIcon, TruckIcon, CheckIcon,
 } from "~/components/ui/icons";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 
 
 /**
@@ -324,5 +324,5 @@ function RootCard({ root, cats, lang }: { root: Cat; cats: Cat[]; lang: "ar" | "
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <SellSkeleton />;
 }

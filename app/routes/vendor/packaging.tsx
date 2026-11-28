@@ -11,12 +11,12 @@ import { Badge, Button, EmptyState } from "~/components/ui";
 import { CreditCardIcon, CashIcon, MinusIcon, PackageIcon, PlusIcon, ReceiptIcon, TrashIcon } from "~/components/ui/icons";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { PayMethodsNote } from "~/components/checkout/PayMethodsNote";
 import { loadKashierSettings, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { getSiteUrl } from "~/lib/env.server";
+import { VendorPackagingSkeleton } from "~/skeletons/vendor/packaging";
 import {
   availableQty, baseQty, lineError, orderTotals, unitPrice, unitsFor, type PackagingItem, type PackagingUnit,
 } from "~/features/packaging/pricing";
@@ -315,5 +315,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorPackagingSkeleton />;
 }

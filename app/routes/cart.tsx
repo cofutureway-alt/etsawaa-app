@@ -16,7 +16,7 @@ import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { useToast } from "~/components/ui/Toast";
 import { MinusIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { MediaImg } from "~/components/catalog/MediaImg";
-import { Skeleton, SkeletonPage } from "~/components/ui/Skeleton";
+import { CartSkeleton } from "~/skeletons/cart";
 
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -110,43 +110,10 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
   };
 
   if (!hydrated) {
-    /* H-24: skeleton matches the FINAL page shell 1:1 (breadcrumbs + title +
-       2-column grid) so hydrating never shifts the layout (CLS 0). min-h keeps
-       the sticky footer pinned — the empty/loaded cart both render at least
-       this tall, so no shift when lines arrive. */
-    return (
-      <div className="flex flex-col gap-4" aria-busy="true">
-        <Skeleton className="h-4 w-48" />
-        <Skeleton className="h-7 w-24" />
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {Array.from({ length: 2 }, (_, i) => (
-              <div key={i} className="rounded-lg border border-border bg-surface">
-                <div className="border-b border-border px-4 py-3">
-                  <Skeleton className="h-3.5 w-32" />
-                </div>
-                <div className="flex gap-3 p-4">
-                  <Skeleton className="size-20 shrink-0" />
-                  <div className="flex-1">
-                    <Skeleton className="h-3.5 w-2/3" />
-                    <Skeleton className="mt-2 h-3 w-1/3" />
-                    <Skeleton className="mt-3 h-4 w-24" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <aside className="flex h-fit flex-col gap-3 rounded-lg border border-border bg-surface p-4 lg:sticky lg:top-32">
-            <Skeleton className="h-4 w-28" />
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-3.5 w-full" />
-              <Skeleton className="h-3.5 w-full" />
-              <Skeleton className="h-5 w-1/2" />
-            </div>
-          </aside>
-        </div>
-      </div>
-    );
+    /* H-24: the same page-shaped skeleton RoutePending renders
+       (app/skeletons/cart.tsx) — one source for the hydration paint and
+       client navigation, so the layout never shifts between the two. */
+    return <CartSkeleton />;
   }
 
   if (lines.length === 0) {
@@ -351,5 +318,5 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <CartSkeleton />;
 }

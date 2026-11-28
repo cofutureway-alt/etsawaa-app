@@ -15,9 +15,9 @@ import { parseMediaSettings } from "~/lib/media.shared";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { CategoryIconPicker } from "~/components/catalog/CategoryIcon";
+import { AdminCatalogCategoriesSkeleton } from "~/skeletons/admin/catalog-categories";
 
 
 export interface CategoryRow {
@@ -647,7 +647,7 @@ export default function AdminCategories({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCatalogCategoriesSkeleton />;
 }
 
 /**

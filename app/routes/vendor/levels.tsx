@@ -6,8 +6,8 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { CheckIcon } from "~/components/ui/icons";
+import { VendorLevelsSkeleton } from "~/skeletons/vendor/levels";
 
 /**
  * Vendor → Levels & badges: every level with what it takes (successful
@@ -151,5 +151,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorLevelsSkeleton />;
 }

@@ -16,7 +16,7 @@ import { requireLang } from "~/lib/lang.server";
 import { rememberLocale } from "~/lib/locale-preference.server";
 import { getSiteUrl } from "~/lib/env.server";
 import { safeNext } from "~/lib/auth/next";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { LoginSkeleton } from "~/skeletons/auth/login";
 
 
 export async function loader({ params }: Route.LoaderArgs) {
@@ -222,5 +222,5 @@ export default function LoginPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <LoginSkeleton />;
 }

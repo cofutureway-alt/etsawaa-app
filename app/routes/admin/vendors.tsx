@@ -9,10 +9,10 @@ import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { egpToPiastres } from "~/lib/money";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminVendorsSkeleton } from "~/skeletons/admin/vendors";
 
 
 /**
@@ -273,7 +273,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
         ))}
       </div>
 
-      {listLoading ? <ListSkeleton /> : loaderData.queue.length === 0 ? (
+      {listLoading ? <ListSkeleton chrome="toolbar" /> : loaderData.queue.length === 0 ? (
         <Card>
           <CardBody>
             <EmptyState title={t("adminVendors.emptyTitle")} body={t("adminVendors.emptyBody")} />
@@ -566,5 +566,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminVendorsSkeleton />;
 }

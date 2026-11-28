@@ -9,9 +9,9 @@ import { formatPiastres } from "~/lib/money";
 import { Badge, EmptyState } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PackagingStatusBadges, RET_TONE } from "~/features/packaging/components/PackagingOrderView";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminPackagingOrdersSkeleton } from "~/skeletons/admin/packaging-orders";
 
 /**
  * Admin → Packaging operations: one page for the whole fulfilment loop —
@@ -101,7 +101,7 @@ export default function AdminPackagingOrders({ loaderData }: Route.ComponentProp
               </Link>
             ))}
           </div>
-          {listLoading ? <ListSkeleton /> : loaderData.orders.length === 0 ? <EmptyState title={t("pkg.noOrders")} /> : (
+          {listLoading ? <ListSkeleton chrome="plain" /> : loaderData.orders.length === 0 ? <EmptyState title={t("pkg.noOrders")} /> : (
             <Table head={[t("pkg.number"), t("pkg.store"), t("pkg.statusCol"), t("pkg.planCol"), t("pkg.total"), t("pkg.paid"), t("pkg.date")]}>
               {loaderData.orders.map((o) => (
                 <tr key={o.id}>
@@ -119,7 +119,7 @@ export default function AdminPackagingOrders({ loaderData }: Route.ComponentProp
         </section>
       ) : null}
 
-      {tab === "returns" ? (listLoading ? <ListSkeleton /> : loaderData.returns.length === 0 ? <EmptyState title={t("pkg.noReturns")} /> : (
+      {tab === "returns" ? (listLoading ? <ListSkeleton chrome="plain" /> : loaderData.returns.length === 0 ? <EmptyState title={t("pkg.noReturns")} /> : (
         <Table head={[t("pkg.returnNo"), t("pkg.number"), t("pkg.store"), t("pkg.statusCol"), t("pkg.refundCol"), t("pkg.date")]}>
           {loaderData.returns.map((r) => (
             <tr key={r.id}>
@@ -134,7 +134,7 @@ export default function AdminPackagingOrders({ loaderData }: Route.ComponentProp
         </Table>
       )) : null}
 
-      {tab === "payments" ? (listLoading ? <ListSkeleton /> : loaderData.payments.length === 0 ? <EmptyState title={t("pkg.noPayments")} /> : (
+      {tab === "payments" ? (listLoading ? <ListSkeleton chrome="plain" /> : loaderData.payments.length === 0 ? <EmptyState title={t("pkg.noPayments")} /> : (
         <Table head={[t("pkg.number"), t("pkg.kindCol"), t("pkg.statusCol"), t("pkg.amount"), t("pkg.reference"), t("pkg.date")]}>
           {loaderData.payments.map((p) => (
             <tr key={p.id}>
@@ -152,7 +152,7 @@ export default function AdminPackagingOrders({ loaderData }: Route.ComponentProp
         </Table>
       )) : null}
 
-      {tab === "balances" ? (listLoading ? <ListSkeleton /> : loaderData.balances.length === 0 ? <EmptyState title={t("pkg.noBalances")} /> : (
+      {tab === "balances" ? (listLoading ? <ListSkeleton chrome="plain" /> : loaderData.balances.length === 0 ? <EmptyState title={t("pkg.noBalances")} /> : (
         <Table head={[t("pkg.number"), t("pkg.store"), t("pkg.statusCol"), t("pkg.outstanding"), t("pkg.collectedWith"), t("pkg.date")]}>
           {loaderData.balances.map((b) => (
             <tr key={b.id}>
@@ -194,5 +194,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminPackagingOrdersSkeleton />;
 }

@@ -10,7 +10,7 @@ import { parseReviewMedia, type ReviewMediaItem } from "~/lib/review-media";
 import { Rating } from "~/components/ui/Rating";
 import { ReviewMediaPicker, ReviewMediaThumbs } from "~/components/catalog/ReviewMediaPicker";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountReviewsSkeleton } from "~/skeletons/account/reviews";
 
 
 /**
@@ -154,5 +154,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountReviewsSkeleton />;
 }

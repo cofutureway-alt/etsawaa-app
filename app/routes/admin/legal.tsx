@@ -9,9 +9,9 @@ import { legalToText, parseLegalText, type LegalDoc, type LegalKind } from "~/fe
 import { Badge, Button, Dialog, EmptyState } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminLegalSkeleton } from "~/skeletons/admin/legal";
 
 /**
  * Admin → Legal documents: every version of the Terms & Conditions and the
@@ -190,5 +190,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminLegalSkeleton />;
 }

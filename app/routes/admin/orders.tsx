@@ -15,7 +15,6 @@ import { Badge } from "~/components/ui/Badge";
 import { Dialog } from "~/components/ui/Overlay";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { Pagination } from "~/components/ui/Pagination";
 import {
   CopyIcon,
@@ -23,6 +22,7 @@ import {
   ChevronLeftIcon,
 } from "~/components/ui/icons";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminOrdersSkeleton } from "~/skeletons/admin/orders";
 
 
 /**
@@ -548,5 +548,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminOrdersSkeleton />;
 }

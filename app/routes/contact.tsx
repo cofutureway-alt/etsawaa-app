@@ -13,9 +13,9 @@ import { getViewer } from "~/lib/auth/guards";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { Input } from "~/components/ui/Input";
 import { CheckIcon, MailIcon, StoreIcon, UserIcon, XIcon } from "~/components/ui/icons";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 import { SocialLinks } from "~/components/layout/SocialLinks";
 import type { RootLoaderData } from "~/features/settings/api";
+import { ContactSkeleton } from "~/skeletons/contact";
 import {
   CONTACT_LIMITS, CUSTOMER_TOPICS, VENDOR_TOPICS, contactFileKind, CONTACT_IMAGE_TYPES, CONTACT_VIDEO_TYPES,
   type ContactAttachment,
@@ -431,5 +431,5 @@ export default function ContactPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <ContactSkeleton />;
 }

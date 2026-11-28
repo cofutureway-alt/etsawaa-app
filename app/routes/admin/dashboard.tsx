@@ -7,8 +7,8 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { MediaImg } from "~/components/catalog/MediaImg";
+import { AdminDashboardSkeleton } from "~/skeletons/admin/dashboard";
 import {
   AlertIcon, CashIcon, ChartIcon, MailIcon, PackageIcon, PencilIcon, ReceiptIcon, RotateIcon,
   ShieldIcon, StoreIcon, UsersIcon,
@@ -634,5 +634,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminDashboardSkeleton />;
 }

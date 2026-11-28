@@ -3,7 +3,6 @@ import type { Route } from "./+types/onboarding";
 import { useTranslation } from "react-i18next";
 import { Button, Card, CardBody, Stepper } from "~/components/ui";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 import {
   handleOnboardingAction,
   loadOnboardingData,
@@ -16,6 +15,7 @@ import { Step3Verification } from "~/features/vendor/onboarding/steps/step3-veri
 import { Step4Terms } from "~/features/vendor/onboarding/steps/step4-terms";
 import { Step5Review } from "~/features/vendor/onboarding/steps/step5-review";
 import { StepDone } from "~/features/vendor/onboarding/steps/step-done";
+import { VendorOnboardingSkeleton } from "~/skeletons/vendor/onboarding";
 
 /**
  * /vendor/onboarding — the forced 5-step wizard (V-02..V-09).
@@ -183,5 +183,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <VendorOnboardingSkeleton />;
 }

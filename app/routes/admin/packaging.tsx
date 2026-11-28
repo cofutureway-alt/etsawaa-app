@@ -11,8 +11,8 @@ import { Badge, Button, Dialog, EmptyState } from "~/components/ui";
 import { PackageIcon, PencilIcon, PlusIcon, TrashIcon, UploadIcon } from "~/components/ui/icons";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { AdminPackagingSkeleton } from "~/skeletons/admin/packaging";
 
 /**
  * Admin → Packaging catalog: the materials sellers buy from the platform.
@@ -295,5 +295,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminPackagingSkeleton />;
 }

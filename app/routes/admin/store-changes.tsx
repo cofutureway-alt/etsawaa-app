@@ -8,10 +8,10 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { Badge, Button, Dialog, EmptyState } from "~/components/ui";
 import { CheckIcon, XIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { ChangeDiff, type ChangeRequest } from "~/features/vendor/components/ChangeDiff";
+import { AdminStoreChangesSkeleton } from "~/skeletons/admin/store-changes";
 
 /**
  * Admin → Store setting changes: sellers' requested edits to an active
@@ -161,5 +161,5 @@ export function ErrorBoundary() {
 }
 
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminStoreChangesSkeleton />;
 }

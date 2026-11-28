@@ -9,7 +9,7 @@ import { listOwnOrders } from "~/features/orders/api";
 import { ReorderButton } from "~/features/account/ReorderButton";
 import { afterSaleKind, canCompletePayment, orderDate } from "~/features/orders/customer-actions";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountOrdersSkeleton } from "~/skeletons/account/orders";
 
 
 /** Account orders (JOURNEYS §12): filters + details + reorder entry. */
@@ -131,5 +131,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountOrdersSkeleton />;
 }

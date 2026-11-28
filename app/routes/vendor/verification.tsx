@@ -9,8 +9,8 @@ import { DocumentsPanel } from "~/features/vendor/components/DocumentsPanel";
 import { Button } from "~/components/ui";
 import { AlertIcon, CheckIcon, ShieldIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { VendorVerificationSkeleton } from "~/skeletons/vendor/verification";
 
 /**
  * Seller → Verification: the store's verification state, the admin's notes,
@@ -127,5 +127,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorVerificationSkeleton />;
 }

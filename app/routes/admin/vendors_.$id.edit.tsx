@@ -11,7 +11,7 @@ import { Button } from "~/components/ui/Button";
 import { Card, CardBody, CardHeader } from "~/components/ui";
 import { Badge } from "~/components/ui/Badge";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
+import { AdminVendorEditSkeleton } from "~/skeletons/admin/vendor-edit";
 
 
 /**
@@ -481,5 +481,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <AdminVendorEditSkeleton />;
 }

@@ -16,11 +16,11 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { MediaImage, MediaPickerDialog } from "~/features/media/components/media-ui";
 import { parseMediaSettings } from "~/lib/media.shared";
 import type { MediaFileRow } from "~/features/media/api";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 // Surfaces the action result: these pages used to discard {ok:false} and
 // render nothing, so a failed write looked like a dead button.
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminBannersSkeleton } from "~/skeletons/admin/banners";
 
 
 /**
@@ -359,5 +359,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminBannersSkeleton />;
 }

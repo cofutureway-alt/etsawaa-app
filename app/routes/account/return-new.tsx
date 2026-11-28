@@ -9,9 +9,9 @@ import { formatPiastres } from "~/lib/money";
 import { getOwnOrder, getOrderParts, requestedQtyByItem } from "~/features/orders/api";
 import { EvidenceUploader } from "~/features/account/EvidenceUploader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
 import { ExchangePicker, type PickedReplacement } from "~/features/account/ExchangePicker";
 import { CashIcon, PackageIcon, RotateIcon } from "~/components/ui/icons";
+import { AccountReturnNewSkeleton } from "~/skeletons/account/return-new";
 
 
 /**
@@ -327,5 +327,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <AccountReturnNewSkeleton />;
 }

@@ -11,8 +11,8 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { DocumentImage } from "~/components/account/DocumentImage";
+import { AdminRefundsSkeleton } from "~/skeletons/admin/refunds";
 
 
 /**
@@ -493,5 +493,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminRefundsSkeleton />;
 }

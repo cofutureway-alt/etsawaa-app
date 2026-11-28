@@ -8,7 +8,7 @@ import { safeSlug } from "~/lib/postgrest";
 import { publicMeta } from "~/lib/seo";
 import { getStaticPage, type StaticPage } from "~/features/storefront/api";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { StaticPageSkeleton } from "~/skeletons/static-page";
 
 
 /**
@@ -130,5 +130,5 @@ export default function StaticPageRoute({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <StaticPageSkeleton />;
 }

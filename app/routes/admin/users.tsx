@@ -13,7 +13,6 @@ import {
 } from "~/components/ui/icons";
 import { Pagination } from "~/components/ui/Pagination";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { UserAvatar } from "~/components/admin/UserAvatar";
@@ -22,6 +21,7 @@ import { createUserFromAdmin } from "~/features/admin/create-user.server";
 import { CreateUserDialog } from "~/components/admin/CreateUserDialog";
 import { DEFAULT_STAFF_PERMISSIONS, ROLES, baseRole, can, creatableRoles, type CustomRole } from "~/lib/permissions";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminUsersSkeleton } from "~/skeletons/admin/users";
 
 /**
  * Users & roles: every account (customers, sellers, staff, admins).
@@ -605,5 +605,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminUsersSkeleton />;
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Skeleton, SkeletonCard, SkeletonForm, SkeletonProductCard, SkeletonTable } from "~/components/ui/Skeleton";
 
 /**
@@ -12,7 +13,7 @@ function Crumbs() {
 }
 
 /** Category / products / search / brand / store listings (Listing.tsx). */
-export function SkeletonListing() {
+export function SkeletonListing({ intro }: { intro?: ReactNode } = {}) {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
       <Crumbs />
@@ -26,6 +27,7 @@ export function SkeletonListing() {
           <Skeleton className="h-10 w-40" />
         </div>
       </div>
+      {intro}
       <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="hidden self-start rounded-lg border border-border bg-surface p-3 lg:block" aria-hidden="true">
           <Skeleton className="mb-3 h-5 w-24" />
@@ -197,9 +199,10 @@ export function SkeletonHome() {
         <Skeleton className="hidden h-[360px] w-full rounded-lg min-[1100px]:block" />
         <Skeleton className="aspect-[16/7] w-full rounded-lg min-[1100px]:aspect-auto min-[1100px]:h-[360px]" />
       </div>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+      {/* the five service tiles show from md up only (home.tsx: hidden md:grid) */}
+      <ul className="hidden md:grid md:grid-cols-5 md:gap-2">
         {Array.from({ length: 5 }, (_, i) => (
-          <li key={i} className={`flex h-16 items-center gap-2 rounded-lg border border-border bg-surface p-3 ${i >= 4 ? "hidden md:flex" : ""}`}>
+          <li key={i} className="flex h-16 items-center gap-2 rounded-lg border border-border bg-surface p-3">
             <Skeleton className="size-8 shrink-0 rounded-full" />
             <span className="flex flex-1 flex-col gap-1.5">
               <Skeleton className="h-3.5 w-20" />

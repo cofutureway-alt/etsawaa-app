@@ -7,7 +7,7 @@ import { requireLang } from "~/lib/lang.server";
 import { listRefundRequests } from "~/features/orders/api";
 import { formatPiastres } from "~/lib/money";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountReturnsSkeleton } from "~/skeletons/account/returns";
 
 
 /** Account returns list (JOURNEYS §11): statuses + timeline + amounts. */
@@ -127,5 +127,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountReturnsSkeleton />;
 }

@@ -20,9 +20,9 @@ import { canAny } from "~/lib/permissions";
 import { formatPiastres } from "~/lib/money";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminProductsSkeleton } from "~/skeletons/admin/products";
 
 /**
  * Admin › Products (was "Product approvals"): every product on the platform
@@ -414,7 +414,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
         </div>
       </Form>
 
-      {listLoading ? <ListSkeleton /> : rows.length === 0 ? (
+      {listLoading ? <ListSkeleton chrome="toolbar" /> : rows.length === 0 ? (
         <div className="rounded-lg border border-border bg-surface p-6 shadow-1">
           <EmptyState
             title={hasFilters ? t("adminProducts.emptySearch") : t("adminProducts.emptyAll")}
@@ -735,5 +735,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminProductsSkeleton />;
 }

@@ -16,7 +16,7 @@ import { AlertIcon, CheckIcon, ChevronRightIcon, EyeIcon, PencilIcon, StoreIcon,
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { CommissionBox, type ProductCommission } from "~/components/admin/CommissionBox";
 import { HomePlacementPanel, pickFields, pickStateFrom, type HomePickRow, type HomePickState } from "~/components/admin/HomePlacementPanel";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AdminProductReviewSkeleton } from "~/skeletons/admin/product-review";
 
 /**
  * Admin → Products → one product: everything the seller submitted on one
@@ -715,7 +715,7 @@ export function ErrorBoundary() {
 }
 
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminProductReviewSkeleton />;
 }
 
 function Stat({ label, value, tone, small = false }: { label: string; value: string; tone?: "danger"; small?: boolean }) {

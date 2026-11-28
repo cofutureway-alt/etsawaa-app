@@ -28,13 +28,13 @@ import { ProductCard } from "~/components/catalog/ProductCard";
 import { MediaImg, mediaUrl } from "~/components/catalog/MediaImg";
 import { RecentStrip, useRecordView } from "~/components/catalog/RecentStrip";
 import { WishlistHeart } from "~/components/catalog/WishlistHeart";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { Carousel } from "~/components/ui/Carousel";
 import { ReviewPrompt } from "~/components/catalog/ReviewPrompt";
 import { ReviewMediaThumbs } from "~/components/catalog/ReviewMediaPicker";
 import { SizeGuideButton } from "~/components/catalog/SizeGuide";
 import { data } from "react-router";
 import { parseReviewMedia } from "~/lib/review-media";
+import { ProductSkeleton } from "~/skeletons/product";
 
 
 /**
@@ -569,5 +569,5 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <ProductSkeleton />;
 }

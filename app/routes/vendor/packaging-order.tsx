@@ -8,7 +8,6 @@ import { requireLang } from "~/lib/lang.server";
 import { Button, Dialog } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PayMethodsNote } from "~/components/checkout/PayMethodsNote";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { loadKashierSettings, reconcileKashierOrder, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
@@ -16,6 +15,7 @@ import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { getSiteUrl } from "~/lib/env.server";
 import { getPackagingOrder } from "~/features/packaging/api.server";
 import { DocLinks, PackagingOrderView, PackagingStatusBadges } from "~/features/packaging/components/PackagingOrderView";
+import { VendorPackagingOrderSkeleton } from "~/skeletons/vendor/packaging-order";
 
 /**
  * Seller → one packaging order: pay (or retry a failed card payment), cancel
@@ -159,5 +159,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorPackagingOrderSkeleton />;
 }

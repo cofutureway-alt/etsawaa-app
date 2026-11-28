@@ -13,10 +13,10 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { safeLikeTerm } from "~/lib/postgrest";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { AdminCatalogBrandsSkeleton } from "~/skeletons/admin/catalog-brands";
 
 /**
  * Admin brands list (~1,500): search by Arabic/English name, filter by
@@ -177,7 +177,7 @@ export default function AdminBrands({ loaderData }: Route.ComponentProps) {
 
       <p className="num text-xs font-bold text-text-muted">{t("ab.showing", { from: total ? (page - 1) * perPage + 1 : 0, to: Math.min(page * perPage, total), total })}</p>
 
-      {listLoading ? <ListSkeleton /> : brands.length === 0 ? (
+      {listLoading ? <ListSkeleton chrome="plain" /> : brands.length === 0 ? (
         <div className="rounded-lg border border-border bg-surface p-6 shadow-1"><EmptyState title={t("catalog.noBrands")} body={t("ab.emptyHint")} /></div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-1">
@@ -262,7 +262,7 @@ export default function AdminBrands({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCatalogBrandsSkeleton />;
 }
 
 export function ErrorBoundary() {

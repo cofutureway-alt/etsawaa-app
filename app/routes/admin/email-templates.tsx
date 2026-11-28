@@ -12,7 +12,7 @@ import { emailSampleVariables } from "~/lib/email/catalog";
 import { rateLimit } from "~/lib/rate-limit.server";
 import { EmailStudio, type TemplateRow, type StudioResult } from "~/features/email/EmailStudio";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
+import { AdminEmailTemplatesSkeleton } from "~/skeletons/admin/email-templates";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
@@ -79,4 +79,6 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 export default function AdminEmailTemplates({ loaderData }: Route.ComponentProps) { return <EmailStudio {...loaderData} />; }
 export function ErrorBoundary() { return <RouteErrorBoundary />; }
-export function HydrateFallback() { return <SkeletonTable />; }
+export function HydrateFallback() {
+  return <AdminEmailTemplatesSkeleton />;
+}

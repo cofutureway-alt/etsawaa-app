@@ -11,12 +11,12 @@ import { looksLikeEmail, normalizeEgyptianPhone } from "~/lib/phone";
 import { resolveEmailFromPhone } from "~/features/auth/phone-email.server";
 import { Button, Card, CardBody, Input, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PhoneInput } from "~/components/phone/PhoneInput";
 import { CodeCells } from "~/components/phone/PhoneCodeBox";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { checkPhoneCode, codesAvailable, markPhoneVerified, sendPhoneCode } from "~/lib/messaging/otp.server";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
+import { ForgotSkeleton } from "~/skeletons/auth/forgot";
 
 
 /** Typed code+password schema for the manual-OTP reset path. */
@@ -311,5 +311,5 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <ForgotSkeleton />;
 }

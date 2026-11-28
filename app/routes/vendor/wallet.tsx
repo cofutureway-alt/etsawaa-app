@@ -11,8 +11,8 @@ import { Dialog } from "~/components/ui/Overlay";
 import { Input } from "~/components/ui/Input";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { VendorWalletSkeleton } from "~/skeletons/vendor/wallet";
 
 
 /**
@@ -252,7 +252,7 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
               </a>
             ))}
           </div>
-          {listLoading ? <ListSkeleton /> : loaderData.txs.length === 0 ? (
+          {listLoading ? <ListSkeleton chrome="plain" /> : loaderData.txs.length === 0 ? (
             <EmptyState title={t("wallet.empty")} />
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-1">
@@ -282,7 +282,7 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
         </section>
       ) : (
         <section className="flex flex-col gap-3" aria-label={t("wallet.withdrawals")}>
-          {listLoading ? <ListSkeleton /> : withdrawals.length === 0 ? (
+          {listLoading ? <ListSkeleton chrome="plain" /> : withdrawals.length === 0 ? (
             <EmptyState title={t("wallet.noWithdrawals")} body={t("wallet.noWithdrawalsHint")} />
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-1">
@@ -357,7 +357,7 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorWalletSkeleton />;
 }
 
 /** Structured detail of a ledger row (pickup billing basis, packaging order). */

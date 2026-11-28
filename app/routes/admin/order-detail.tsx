@@ -7,7 +7,6 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { getOwnOrder, getOrderParts, getGeoNames, type ItemRow } from "~/features/orders/api";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { OrderDetailHeader } from "~/components/admin/orders/OrderDetailHeader";
 import { VendorGroupCards } from "~/components/admin/orders/VendorGroupCards";
 import { StatusTimeline } from "~/components/admin/orders/StatusTimeline";
@@ -16,6 +15,7 @@ import { FinancialSummaryCard } from "~/components/admin/orders/FinancialSummary
 import { DeliveryInfoCard } from "~/components/admin/orders/DeliveryInfoCard";
 import { PrintCenterCard } from "~/components/admin/orders/PrintCenterCard";
 import { ReturnsPanel, type Refundables, type ReturnRow } from "~/components/admin/orders/ReturnsPanel";
+import { AdminOrderDetailSkeleton } from "~/skeletons/admin/order-detail";
 
 
 /**
@@ -222,5 +222,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminOrderDetailSkeleton />;
 }

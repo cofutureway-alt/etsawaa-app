@@ -8,7 +8,7 @@ import { publicMeta } from "~/lib/seo";
 import { getLegalDoc, kindFromSlug } from "~/features/legal/legal.server";
 import { LegalDocument } from "~/features/legal/LegalDocument";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { LegalSkeleton } from "~/skeletons/legal";
 
 /**
  * /:lang/legal/terms and /:lang/legal/seller-agreement — the current version
@@ -64,5 +64,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <LegalSkeleton />;
 }

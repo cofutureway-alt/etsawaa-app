@@ -10,9 +10,9 @@ import { TrashIcon } from "~/components/ui/icons";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminCatalogTagsSkeleton } from "~/skeletons/admin/catalog-tags";
 
 
 interface TagRow {
@@ -132,7 +132,7 @@ export default function AdminTags({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminCatalogTagsSkeleton />;
 }
 
 /**

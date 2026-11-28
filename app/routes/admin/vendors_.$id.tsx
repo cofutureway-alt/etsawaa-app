@@ -9,7 +9,7 @@ import { Badge } from "~/components/ui/Badge";
 import { Rating } from "~/components/ui/Rating";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { MediaImage } from "~/features/media/components/media-ui";
-import { SkeletonTable } from "~/components/ui/Skeleton";
+import { AdminVendorDetailSkeleton } from "~/skeletons/admin/vendor-detail";
 
 /**
  * H-25 (owner) — Vendor DETAIL page: the admin clicks a store in the list and
@@ -296,5 +296,5 @@ export function ErrorBoundary() {
 
 /** H-24: stable hydrate fallback */
 export function HydrateFallback() {
-  return <SkeletonTable rows={6} cols={4} />;
+  return <AdminVendorDetailSkeleton />;
 }

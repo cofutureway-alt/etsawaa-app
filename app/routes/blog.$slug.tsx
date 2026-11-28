@@ -11,7 +11,7 @@ import { sanitizeBlogHtml } from "~/lib/sanitize";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { FallbackCover } from "~/components/blog/FallbackCover";
 import { BlogCard } from "~/components/blog/BlogCard";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { BlogPostSkeleton } from "~/skeletons/blog.$slug";
 
 
 /**
@@ -337,5 +337,5 @@ export default function BlogArticle({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <BlogPostSkeleton />;
 }

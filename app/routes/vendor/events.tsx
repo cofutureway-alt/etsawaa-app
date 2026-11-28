@@ -12,9 +12,9 @@ import { Dialog } from "~/components/ui";
 import { TagIcon } from "~/components/ui/icons";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { VendorEventsSkeleton } from "~/skeletons/vendor/events";
 
 /**
  * Vendor events (ARCHITECTURE §7 lists /vendor/events; the route was missing).
@@ -175,5 +175,5 @@ export function ErrorBoundary() {
 
 /** H-24: stable skeleton while the loader streams. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorEventsSkeleton />;
 }

@@ -11,8 +11,8 @@ import { DataTable } from "~/components/ui/DataTable";
 import { Badge } from "~/components/ui/Badge";
 import { ChartIcon, ReceiptIcon, UsersIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminReportsSkeleton } from "~/skeletons/admin/reports";
 
 
 /**
@@ -340,5 +340,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminReportsSkeleton />;
 }

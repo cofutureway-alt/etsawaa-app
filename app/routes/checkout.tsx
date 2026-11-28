@@ -18,9 +18,9 @@ import { OrderSummary } from "~/components/checkout/OrderSummary";
 import { WalletStep } from "~/components/checkout/WalletStep";
 import { walletAvailable, walletCap, walletCoversAll, walletRemainder } from "~/features/wallet/split";
 import type { StepViewState } from "~/components/checkout/StepHeader";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { Dialog } from "~/components/ui/Overlay";
 import { PhoneCodeBox } from "~/components/phone/PhoneCodeBox";
+import { CheckoutSkeleton } from "~/skeletons/checkout";
 
 
 /**
@@ -358,5 +358,5 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <CheckoutSkeleton />;
 }

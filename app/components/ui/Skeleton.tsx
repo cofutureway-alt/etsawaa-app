@@ -155,6 +155,89 @@ export function SkeletonChart({ height = 220 }: { height?: number }) {
   );
 }
 
+/** Input box at the real field height (Input.tsx renders 46px fields). */
+export function SkeletonInput({ className = "" }: { className?: string }) {
+  return <Skeleton className={`h-[46px] w-full ${className}`} />;
+}
+
+/** Button box matching the Button sizes (px-3/5/7 py-1.5/2.5/3.5 with
+ *  leading-tight text → 30 / 38 / 50 px tall). */
+export function SkeletonButton({
+  size = "md",
+  className = "",
+}: {
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const height = size === "sm" ? "h-[30px]" : size === "lg" ? "h-[50px]" : "h-[38px]";
+  return <Skeleton className={`${height} ${className}`} />;
+}
+
+/** Image placeholder that keeps the real media aspect ratio. */
+export function SkeletonImage({
+  aspect = "aspect-square",
+  className = "",
+}: {
+  aspect?: string;
+  className?: string;
+}) {
+  return <Skeleton className={`${aspect} w-full ${className}`} />;
+}
+
+/** Column spec for SkeletonTableRows: width classes for the header line and
+ *  the cell line of one column (a plain <table> so distribution behaves like
+ *  the real table it stands in for). */
+export interface SkeletonTableColumn {
+  /** width class for the header line, e.g. "w-24" */
+  head: string;
+  /** width class for the cell line (defaults to the header width) */
+  cell?: string;
+  /** center the column's blocks (actions columns) */
+  center?: boolean;
+}
+
+/** Table skeleton with REAL column widths: an actual <table> whose header and
+ *  body lines copy the page's columns, so nothing shifts when rows arrive. */
+export function SkeletonTableRows({
+  columns,
+  rows = 8,
+  minWidth = "",
+  className = "",
+}: {
+  columns: SkeletonTableColumn[];
+  rows?: number;
+  /** e.g. "min-w-[860px]" — copy the real table's min-width */
+  minWidth?: string;
+  className?: string;
+}) {
+  return (
+    <div className={`w-full overflow-x-auto ${className}`} aria-busy="true">
+      <table className={`w-full text-start text-sm ${minWidth}`}>
+        <thead className="border-b border-border bg-surface-alt text-start text-xs">
+          <tr>
+            {columns.map((c, i) => (
+              <th key={i} className={`px-3.5 py-3 text-start ${c.center ? "text-center" : ""}`}>
+                <Skeleton className={`h-3 ${c.head}`} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {Array.from({ length: rows }, (_, r) => (
+            <tr key={r}>
+              {columns.map((c, j) => (
+                <td key={j} className={`px-3.5 py-3 ${c.center ? "text-center" : ""}`}>
+                  <Skeleton className={`h-3.5 ${c.cell ?? c.head}`} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Whole-route fallback: breadcrumb, title and content blocks. It renders
  *  inside the page's own <main> container, so it adds no extra padding. */
 export function SkeletonPage() {

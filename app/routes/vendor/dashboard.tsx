@@ -8,10 +8,10 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { fetchVendorRow } from "~/features/vendor/api";
 import { PackageIcon, PlusIcon, StoreIcon, UploadIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { SellerAchievements, type MyAchievements } from "~/components/achievements/SellerAchievements";
 import { DashboardInsights, LiveEventNotice, type DashboardCards, type LiveEvent } from "~/features/vendor/components/DashboardInsights";
 import { VendorAnalytics, type VendorAnalyticsData } from "~/features/vendor/components/VendorAnalytics";
+import { VendorDashboardSkeleton } from "~/skeletons/vendor/dashboard";
 
 
 /**
@@ -252,5 +252,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorDashboardSkeleton />;
 }

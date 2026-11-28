@@ -12,11 +12,11 @@ import { Input } from "~/components/ui/Input";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { PencilIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { AchievementIcon, AchievementIconPicker } from "~/components/achievements/AchievementIcon";
 import { GoalsEditor, describeGoal, newGoal, type GoalDraft } from "~/components/achievements/AchievementEditor";
+import { AdminBadgesSkeleton } from "~/skeletons/admin/badges";
 
 /**
  * Badges: achievements with the same goals as levels but no rewards. Earned
@@ -234,5 +234,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminBadgesSkeleton />;
 }

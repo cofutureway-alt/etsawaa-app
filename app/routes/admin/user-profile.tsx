@@ -13,7 +13,6 @@ import { Rating } from "~/components/ui/Rating";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon } from "~/components/ui/icons";
 import { Pagination } from "~/components/ui/Pagination";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { UserAvatar } from "~/components/admin/UserAvatar";
 import { AchievementIcon } from "~/components/achievements/AchievementIcon";
@@ -25,6 +24,7 @@ import { profileTabs } from "~/features/admin/user-profile.shared";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { looksLikeEmail, normalizeEgyptianPhone } from "~/lib/phone";
 import { uploadCustomerImage } from "~/features/account/client";
+import { AdminUserProfileSkeleton } from "~/skeletons/admin/user-profile";
 
 /**
  * Admin → Users → one user. Sellers: personal, store (categories with
@@ -801,5 +801,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AdminUserProfileSkeleton />;
 }

@@ -22,7 +22,7 @@ import { StoreIcon } from "~/components/ui/icons";
 import { AchievementIcon } from "~/components/achievements/AchievementIcon";
 import { BadgeStrip, type EarnedBadge } from "~/components/achievements/BadgeStrip";
 import { Link } from "react-router";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { StoreSkeleton } from "~/skeletons/store";
 
 
 /**
@@ -265,5 +265,5 @@ export default function StorePage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <StoreSkeleton />;
 }

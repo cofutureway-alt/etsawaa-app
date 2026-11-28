@@ -25,8 +25,8 @@ import { fetchVendorRow } from "~/features/vendor/api";
 import { publicMediaUrl } from "~/lib/media.shared";
 import { PanelProductSearch } from "~/components/admin/PanelProductSearch";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { VendorProductsSkeleton } from "~/skeletons/vendor/products";
 
 
 /**
@@ -313,7 +313,7 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
         ))}
       </div>
 
-      {listLoading ? <ListSkeleton /> : rows.length === 0 ? (
+      {listLoading ? <ListSkeleton chrome="toolbar" /> : rows.length === 0 ? (
         <Card>
           <CardBody>
             <EmptyState
@@ -526,5 +526,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorProductsSkeleton />;
 }

@@ -17,7 +17,7 @@ import { PinIcon, TrashIcon, TruckIcon } from "~/components/ui/icons";
 import { GovernateAreaSelects } from "~/components/location/GovernateAreaSelects";
 import { LocationPicker } from "~/components/location/LocationPicker";
 import type { PinValue } from "~/components/checkout/MapPin";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { AccountAddressesSkeleton } from "~/skeletons/account/addresses";
 
 
 /**
@@ -397,5 +397,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <AccountAddressesSkeleton />;
 }

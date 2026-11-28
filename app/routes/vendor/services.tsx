@@ -20,9 +20,9 @@ import {
   ShieldIcon, SparklesIcon, StoreIcon, TrashIcon, VideoIcon,
 } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { VendorServicesSkeleton } from "~/skeletons/vendor/services";
 import {
   OPEN_STATUSES, PROGRESS, groupLook, pick, priceLabel, progressReached, statusTone, uploadLimit,
   type Service, type ServiceEvent, type ServiceGroup, type ServiceOrder,
@@ -678,5 +678,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorServicesSkeleton />;
 }

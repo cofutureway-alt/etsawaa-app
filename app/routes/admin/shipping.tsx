@@ -11,11 +11,11 @@ import { Dialog } from "~/components/ui/Overlay";
 import { Input } from "~/components/ui/Input";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 // Surfaces the action result: these pages used to discard {ok:false} and
 // render nothing, so a failed write looked like a dead button.
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminShippingSkeleton } from "~/skeletons/admin/shipping";
 
 
 /**
@@ -180,5 +180,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminShippingSkeleton />;
 }

@@ -11,7 +11,7 @@ import { getSpotlightStores } from "~/features/ads/ads.server";
 import { useAdImpressions } from "~/features/ads/ad-tracking";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { VendorsSkeleton } from "~/skeletons/vendors";
 
 
 /**
@@ -143,5 +143,5 @@ export default function VendorsPage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <VendorsSkeleton />;
 }

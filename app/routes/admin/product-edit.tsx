@@ -17,7 +17,7 @@ import {
   saveChildrenRpc,
 } from "~/features/products/wizard-loader.server";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonForm } from "~/components/ui/Skeleton";
+import { AdminProductEditSkeleton } from "~/skeletons/admin/product-edit";
 
 /**
  * /admin/products/:id/edit — the seller wizard in admin mode. Anyone with
@@ -169,5 +169,5 @@ export function ErrorBoundary() {
 }
 
 export function HydrateFallback() {
-  return <SkeletonForm />;
+  return <AdminProductEditSkeleton />;
 }

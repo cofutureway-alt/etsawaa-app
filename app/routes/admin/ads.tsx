@@ -17,8 +17,8 @@ import { POPUP_TEMPLATES } from "~/components/catalog/AdPopup";
 import { CheckIcon, PackageIcon, PencilIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdsSkeleton } from "~/skeletons/admin/ads";
 
 /**
  * Admin → Ads (owner brief 2026-11-13).
@@ -562,7 +562,7 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdsSkeleton />;
 }
 
 

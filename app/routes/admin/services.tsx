@@ -17,8 +17,8 @@ import {
 } from "~/components/ui/icons";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { AdminServicesSkeleton } from "~/skeletons/admin/services";
 import {
   OPEN_STATUSES, SERVICE_ICONS, groupLook, pick, priceLabel, statusTone,
   type Service, type ServiceEvent, type ServiceGroup, type ServiceLine, type ServiceOrder,
@@ -714,5 +714,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminServicesSkeleton />;
 }

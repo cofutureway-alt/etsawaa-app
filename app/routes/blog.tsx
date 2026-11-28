@@ -8,7 +8,7 @@ import { getI18n } from "~/lib/i18n/config";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { BlogCard } from "~/components/blog/BlogCard";
-import { SkeletonPage } from "~/components/ui/Skeleton";
+import { BlogSkeleton } from "~/skeletons/blog";
 
 
 /**
@@ -150,5 +150,5 @@ export default function PublicBlog({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <BlogSkeleton />;
 }

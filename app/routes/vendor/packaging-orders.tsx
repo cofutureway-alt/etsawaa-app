@@ -8,8 +8,8 @@ import { formatPiastres } from "~/lib/money";
 import { EmptyState } from "~/components/ui";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PackagingStatusBadges } from "~/features/packaging/components/PackagingOrderView";
+import { VendorPackagingOrdersSkeleton } from "~/skeletons/vendor/packaging-orders";
 
 /** Seller → my packaging orders: status, payment, what is still owed. */
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -66,5 +66,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorPackagingOrdersSkeleton />;
 }

@@ -11,9 +11,9 @@ import { EmptyState } from "~/components/ui/EmptyState";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { MediaPickerDialog } from "~/features/media/components/media-ui";
 import { parseMediaSettings, publicMediaUrl } from "~/lib/media.shared";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RichTextEditor } from "~/components/editor/RichTextEditor";
+import { AdminBlogSkeleton } from "~/skeletons/admin/blog";
 
 
 /**
@@ -414,5 +414,5 @@ export function ErrorBoundary() {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <AdminBlogSkeleton />;
 }

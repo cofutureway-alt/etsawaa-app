@@ -7,9 +7,9 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
-import { SkeletonTable } from "~/components/ui/Skeleton";
 import { CategoryIcon } from "~/components/catalog/CategoryIcon";
 import { SearchIcon } from "~/components/ui/icons";
+import { VendorCategoriesSkeleton } from "~/skeletons/vendor/categories";
 
 /**
  * Vendor → Categories & commissions: every subcategory and the commission
@@ -121,5 +121,5 @@ export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }
 export function HydrateFallback() {
-  return <SkeletonTable />;
+  return <VendorCategoriesSkeleton />;
 }

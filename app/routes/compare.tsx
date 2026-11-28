@@ -11,8 +11,8 @@ import { EmptyState } from "~/components/ui/EmptyState";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { Rating } from "~/components/ui/Rating";
 import { MediaImg } from "~/components/catalog/MediaImg";
-import { SkeletonPage } from "~/components/ui/Skeleton";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
+import { CompareSkeleton } from "~/skeletons/compare";
 
 
 /**
@@ -288,5 +288,5 @@ export default function ComparePage({ loaderData }: Route.ComponentProps) {
 
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
-  return <SkeletonPage />;
+  return <CompareSkeleton />;
 }
