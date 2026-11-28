@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { documentMime, documentErrorKey } from "../app/features/vendor/documents";
 import { documentDeadline, parseVendorConfig } from "../app/features/vendor/config";
 import { groupCommissionCategories, parseCommissionPercent } from "../app/features/admin/commission.shared";
-import { saveVendorCommission } from "../app/features/admin/commission.server";
+import { loadVendorCommission, saveVendorCommission } from "../app/features/admin/commission.server";
 import { getAccessibleStore } from "../app/features/storefront/store-access.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toWebp } from "../app/lib/media-pipeline.server";
@@ -54,21 +54,36 @@ test("commission rows contain only chosen depth 2/3 descendants, grouped under r
   for (const value of ["100.01", "-1", "1.234", "NaN", "Infinity", "1e1", "0x10"]) assert.equal(parseCommissionPercent(value), undefined);
 });
 
-test("both save paths validate first, preserve overrides on mode saves and patch rows atomically", async () => {
+test("commission saves reject mode saves and send only validated row/bulk patches", async () => {
   const calls: Array<Record<string, unknown>> = [];
   const client = { rpc: async (_fn: string, args: Record<string, unknown>) => { calls.push(args); return { data: { ok: true }, error: null }; } } as unknown as SupabaseClient;
   const form = new FormData(); form.set("mode", "fixed"); form.set("fixed_percent", "7.25");
   assert.deepEqual(await saveVendorCommission(client, "vendor", form, false), { ok: false, reason: "forbidden" });
   assert.equal(calls.length, 0);
-  assert.equal((await saveVendorCommission(client, "vendor", form, true)).ok, true);
-  assert.equal(calls[0]?.p_overrides, null);
+  assert.deepEqual(await saveVendorCommission(client, "vendor", form, true), { ok: false, reason: "bad_mode" });
+  form.set("scope", "mode");
+  assert.deepEqual(await saveVendorCommission(client, "vendor", form, true), { ok: false, reason: "bad_mode" });
+  assert.equal(calls.length, 0);
+  form.delete("mode"); form.delete("fixed_percent");
   form.set("scope", "row"); form.set("overrides", JSON.stringify([{ category_id: "00000000-0000-0000-0000-000000000001", percent: "0" }]));
   assert.equal((await saveVendorCommission(client, "vendor", form, true)).ok, true);
-  assert.equal(calls[1]?.p_mode, null);
-  assert.deepEqual(calls[1]?.p_overrides, [{ category_id: "00000000-0000-0000-0000-000000000001", percent: 0 }]);
+  assert.equal(calls[0]?.p_mode, null);
+  assert.equal(calls[0]?.p_fixed_percent, null);
+  assert.deepEqual(calls[0]?.p_overrides, [{ category_id: "00000000-0000-0000-0000-000000000001", percent: 0 }]);
   form.set("overrides", JSON.stringify([{ category_id: "00000000-0000-0000-0000-000000000001", percent: "2.333" }]));
   assert.equal((await saveVendorCommission(client, "vendor", form, true)).ok, false);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
+  form.set("scope", "bulk");
+  form.set("overrides", JSON.stringify([
+    { category_id: "00000000-0000-0000-0000-000000000001", percent: "" },
+    { category_id: "00000000-0000-0000-0000-000000000002", percent: "100.00" },
+  ]));
+  assert.deepEqual(await saveVendorCommission(client, "vendor", form, true), { ok: true });
+  assert.equal(calls[1]?.p_mode, null);
+  assert.deepEqual(calls[1]?.p_overrides, [
+    { category_id: "00000000-0000-0000-0000-000000000001", percent: null },
+    { category_id: "00000000-0000-0000-0000-000000000002", percent: 100 },
+  ]);
 });
 
 test("store lookup uses public active/suspended data or an authorized preview and fails closed", async () => {
@@ -90,7 +105,7 @@ test("store lookup uses public active/suspended data or an authorized preview an
   assert.equal(await getAccessibleStore(client, "store"), null);
 });
 
-test("migration executes locally: final override/fixed rates, inheritance, atomic saves, audit and private access", async () => {
+test("migrations execute locally: final overrides, inherited reduction, fixed-mode rejection, atomic patches and private access", async () => {
   const db = new PGlite();
   const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
   try {
@@ -132,16 +147,41 @@ test("migration executes locally: final override/fixed rates, inheritance, atomi
       set test.uid='${id(1)}';
     `);
     await db.exec(await readFile(new URL("../supabase/migrations/20261128120000_vendor_fixes.sql", import.meta.url), "utf8"));
+    // Legacy values are normalized safely without dropping columns or overrides.
+    await db.exec(`update vendors set commission_mode='fixed', commission_fixed_percent=6;
+      insert into vendors(id,commission_mode,commission_fixed_percent) values('${id(11)}','category',null),('${id(12)}','inherit',5);
+      insert into categories(id,parent_id,depth) values('${id(31)}','${id(30)}',2);
+      insert into vendor_commission_overrides values('${id(10)}','${id(31)}',17);`);
+    const migration = await readFile(new URL("../supabase/migrations/20261129100000_commission_simplify.sql", import.meta.url), "utf8");
+    await db.exec(migration);
     const scalar = async (sql: string) => (await db.query<{ value: unknown }>(`select ${sql} as value`)).rows[0]!.value;
     const rate = (leaf = id(23)) => scalar(`fn_vendor_line_commission('${id(10)}','${leaf}')`);
     const save = (mode: string | null, fixed: number | null, patch: unknown = null) => scalar(`fn_admin_set_commission('${id(10)}',${mode ? `'${mode}'` : 'null'},${fixed ?? 'null'},${patch === null ? 'null' : `'${JSON.stringify(patch)}'::jsonb`})`);
+    assert.equal(Number(await scalar("(select count(*) from vendors where commission_mode <> 'inherit' or commission_fixed_percent is not null)")), 0);
+    const definition = String(await scalar("pg_get_functiondef('fn_vendor_line_commission(uuid,uuid)'::regprocedure)"));
+    assert.doesNotMatch(definition, /commission_mode|commission_fixed_percent/);
     assert.equal(Number(await rate()), 7); // depth-4 inherits 10 minus level reduction 3
+    // Even a stale legacy value cannot reintroduce a store-wide fixed rate.
+    await db.exec(`update vendors set commission_mode='fixed', commission_fixed_percent=6 where id='${id(10)}'`);
+    assert.equal(Number(await rate()), 7);
+    await db.exec(`update vendors set commission_mode='inherit', commission_fixed_percent=null where id='${id(10)}'`);
     await db.exec(`revoke execute on function fn_vendor_line_commission(uuid,uuid), fn_vendor_commission_reduction(uuid) from public; set role authenticated;`);
-    const editor = await scalar(`fn_admin_vendor_commission_editor('${id(10)}')`) as { categories: Array<{ id: string; effective: number }> };
+    const editor = await scalar(`fn_admin_vendor_commission_editor('${id(10)}')`) as { categories: Array<{ id: string; category_rate: number; effective: number }> };
     assert.equal(Number(editor.categories.find((row) => row.id === id(22))?.effective), 7);
-    assert.deepEqual(await save("fixed", 6), { ok: true });
+    assert.deepEqual(await save("fixed", 6, [{ category_id: id(21), percent: 1 }]), { ok: false, reason: "bad_mode" });
     await db.exec('reset role');
-    assert.equal(Number(await rate()), 6); // fixed is FINAL
+    for (const row of editor.categories.filter((row) => row.id !== id(20))) {
+      const normal = await scalar(`fn_effective_commission('${row.id}')`);
+      assert.equal(row.category_rate === null ? null : Number(row.category_rate), normal === null ? null : Number(normal));
+      assert.equal(Number(row.effective), Number(await rate(row.id)));
+    }
+    const snapshotClient = { rpc: async () => ({ data: editor, error: null }) } as unknown as SupabaseClient;
+    const loaded = await loadVendorCommission(snapshotClient, id(10));
+    assert.equal(loaded.available, true);
+    assert.equal(loaded.groups[0]?.rows.find((row) => row.id === id(22))?.category_rate, 10);
+    assert.equal(loaded.groups[0]?.rows.find((row) => row.id === id(22))?.effective, 7);
+    assert.equal(Number(await rate()), 7); // rejected save changed nothing
+    assert.equal(Number(await scalar("(select count(*) from vendor_commission_overrides)")), 1);
     assert.deepEqual(await save(null, null, [{ category_id: id(21), percent: 9.25 }]), { ok: true });
     assert.equal(Number(await rate()), 9.25);
     await save(null, null, [{ category_id: id(22), percent: 4 }]);
@@ -152,9 +192,14 @@ test("migration executes locally: final override/fixed rates, inheritance, atomi
     assert.equal(Number(await rate()), 4);
     await save(null, null, [{ category_id: id(22), percent: null }]);
     assert.equal(Number(await rate()), 9.25); // other row preserved
+    assert.equal(Number(await scalar(`(select percent from vendor_commission_overrides where vendor_id='${id(10)}' and category_id='${id(31)}')`)), 17); // unselected root preserved
     const invalid = await save(null, null, [{ category_id: id(21), percent: 5 }, { category_id: id(22), percent: 101 }]);
     assert.deepEqual(invalid, { ok: false, reason: "bad_percent" });
     assert.equal(Number(await rate()), 9.25); // all-or-nothing
+    for (const percent of [-1, 100.01, 1.234]) {
+      assert.deepEqual(await save(null, null, [{ category_id: id(21), percent }]), { ok: false, reason: "bad_percent" });
+      assert.equal(Number(await rate()), 9.25);
+    }
     assert.deepEqual(await save(null, null, [{ category_id: id(20), percent: 5 }]), { ok: false, reason: "bad_category" });
     assert.deepEqual(await save(null, null, [{ category_id: id(30), percent: 5 }]), { ok: false, reason: "bad_category" });
     await save(null, null, [{ category_id: id(21), percent: 0 }]); assert.equal(Number(await rate()), 0);
@@ -164,7 +209,7 @@ test("migration executes locally: final override/fixed rates, inheritance, atomi
     await db.exec(`update vendor_levels set rewards='{}'`); assert.equal(Number(await rate(id(24))), 5);
     assert.equal(Number(await scalar(`fn_vendor_effective_commission('${id(10)}','${id(23)}')`)), 0);
     assert.deepEqual(await scalar(`fn_admin_set_commission('${id(21)}',4)`), { category_overload: true });
-    assert.equal(Number(await scalar("(select count(*) from audit_logs)")), 8);
+    assert.equal(Number(await scalar("(select count(*) from audit_logs)")), 7);
     const config = await scalar("fn_vendor_config()") as { required_documents: unknown; terms_version: string };
     assert.deepEqual(config.required_documents, { national_id: true, commercial_register: false, tax_card: false });
     assert.equal(config.terms_version, "keep-installed-legal");

@@ -1,4 +1,3 @@
-export type CommissionMode = "inherit" | "fixed" | "category";
 export interface CommissionCategory {
   id: string; parent_id: string | null; depth: number; name_ar: string; name_en: string;
 }
@@ -7,7 +6,7 @@ export interface CommissionRow extends CommissionCategory {
 }
 export interface CommissionGroup { root: CommissionCategory; rows: CommissionRow[] }
 export interface CommissionData {
-  vendorId: string; mode: CommissionMode; fixed: number | null; reduction: number;
+  vendorId: string; reduction: number;
   groups: CommissionGroup[]; available: boolean;
 }
 
@@ -41,7 +40,7 @@ export function groupCommissionCategories(categories: CommissionCategory[], chos
 }
 
 export function commissionErrorKey(reason?: string): string {
-  return ({ bad_percent: "vendorCommission.badPercent", bad_mode: "vendorCommission.badMode",
+  return ({ bad_percent: "vendorCommission.badPercent", bad_mode: "vendorCommission.failed",
     bad_category: "vendorCommission.badCategory", forbidden: "vendorCommission.forbidden",
     not_found: "vendorCommission.notFound", network: "vendorCommission.network" }[reason ?? ""] ?? "vendorCommission.failed");
 }

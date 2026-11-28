@@ -1,0 +1,19 @@
+{
+  "screenshots": 4,
+  "languages": [
+    "ar",
+    "en"
+  ],
+  "widths": [
+    390,
+    1280
+  ],
+  "groupedSingleTable": true,
+  "rowAndBulkSave": true,
+  "validationAndTranslatedToasts": true,
+  "ancestorInheritance": true,
+  "conditionalReduction": true,
+  "readOnlyUnavailableEmpty": true,
+  "pageOverflow": false,
+  "errors": []
+}

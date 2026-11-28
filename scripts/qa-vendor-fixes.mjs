@@ -50,11 +50,10 @@ try {
   }
   console.log("Rendered all 16 layout fixtures.");
   await page.goto(`http://127.0.0.1:${port}/?lang=en&screen=commission`);
-  await page.getByLabel("One fixed rate for the whole store", { exact: true }).check();
-  await page.getByRole("spinbutton", { name: "Store commission (%)" }).fill("6.25");
-  await page.getByRole("button", { name: "Save commission method", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Store rate for Women's clothing (%)", exact: true }).fill("6.25");
+  await page.getByRole("row").filter({ has: page.getByRole("spinbutton", { name: "Store rate for Women's clothing (%)", exact: true }) }).getByRole("button", { name: "Save", exact: true }).click();
   await page.getByText("Commission saved and applied rates refreshed.", { exact: true }).waitFor();
-  console.log("Verified mode save and success toast.");
+  console.log("Verified row save and success toast.");
   const compression = await page.evaluate(async () => {
     const canvas = document.createElement("canvas"); canvas.width = 4800; canvas.height = 3200;
     const ctx = canvas.getContext("2d"); const image = ctx.createImageData(canvas.width, canvas.height);
@@ -74,7 +73,7 @@ try {
   });
   assert.equal(heic.mime, "image/jpeg"); assert.ok(heic.after <= 1024 * 1024);
   assert.deepEqual(errors, []);
-  await fs.writeFile(path.join(out, "qa-results.json"), JSON.stringify({ screenshots: 16, overflow: false, modeSaveToast: true, compression, heic, errors }, null, 2));
+  await fs.writeFile(path.join(out, "qa-results.json"), JSON.stringify({ screenshots: 16, overflow: false, rowSaveToast: true, compression, heic, errors }, null, 2));
   console.log(JSON.stringify({ screenshots: 16, compression, heic, errors }));
 } finally {
   await browser.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));

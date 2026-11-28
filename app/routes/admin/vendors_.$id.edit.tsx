@@ -19,7 +19,7 @@ import { AdminVendorEditSkeleton } from "~/skeletons/admin/vendor-edit";
 /**
  * A-05/A-06/A-07 — Vendor edit · three independent tabs:
  *   General (featured, store data read-out),
- *   Commissions (inherit | fixed | category, with a next-order preview),
+ *   Commissions (store-specific category rates and applied rates),
  *   Social + verification + penalties + wallet + ads history.
  * Each tab saves independently (form-per-tab → its own fetcher call).
  */
@@ -32,8 +32,6 @@ interface EditorVendor {
   status: string; verification_status: string;
   logo_path: string | null;
   socials: Record<string, string>;
-  commission_mode: "inherit" | "fixed" | "category";
-  commission_fixed_percent: number | null;
   featured_permanent: boolean; featured_until: string | null;
   level_name: string | null;
   area_name: string | null;
@@ -47,7 +45,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const id = String(params.id ?? "");
   const { data: v, error } = await client.from("vendors").select(
     `id, slug, store_name_ar, store_name_en, status, verification_status, logo_path, socials,
-     commission_mode, commission_fixed_percent,
      featured_permanent, featured_until, level_id, area_id,
      vendor_levels(name_ar, name_en), areas(name_ar, name_en)`
   ).eq("id", id).maybeSingle();
@@ -75,8 +72,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     status: row.status as string, verification_status: row.verification_status as string,
     logo_path: (row.logo_path as string | null) ?? null,
     socials: (row.socials ?? {}) as Record<string, string>,
-    commission_mode: (row.commission_mode ?? "inherit") as EditorVendor["commission_mode"],
-    commission_fixed_percent: (row.commission_fixed_percent as number | null) ?? null,
     featured_permanent: (row.featured_permanent as boolean) ?? false,
     featured_until: (row.featured_until as string | null) ?? null,
     level_name: lvl ? (lang === "en" ? lvl.name_en : lvl.name_ar) : null,

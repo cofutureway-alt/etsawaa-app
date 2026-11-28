@@ -1,7 +1,7 @@
 {
   "screenshots": 16,
   "overflow": false,
-  "modeSaveToast": true,
+  "rowSaveToast": true,
   "compression": {
     "before": 14688868,
     "after": 606925,

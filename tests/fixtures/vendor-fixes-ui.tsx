@@ -19,23 +19,36 @@ document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 document.documentElement.lang = lang;
 Object.assign(window, { prepareVendorDocument });
 const data: CommissionData = {
-  vendorId: "offline", mode: "inherit", fixed: null, reduction: 3, available: true,
+  vendorId: "offline", reduction: new URL(location.href).searchParams.has("noReduction") ? 0 : 3,
+  available: !new URL(location.href).searchParams.has("unavailable"),
   groups: [{ root: { id: "root", parent_id: null, depth: 1, name_ar: "الأزياء", name_en: "Fashion" }, rows: [
     { id: "sub", parent_id: "root", depth: 2, name_ar: "ملابس النساء", name_en: "Women's clothing", category_rate: 12, override: null, effective: 9 },
     { id: "child", parent_id: "sub", depth: 3, name_ar: "الفساتين والملابس الرسمية", name_en: "Dresses and formal wear", category_rate: 10, override: 4, effective: 4 },
+  ] }, { root: { id: "home", parent_id: null, depth: 1, name_ar: "المنزل", name_en: "Home" }, rows: [
+    { id: "furniture", parent_id: "home", depth: 2, name_ar: "الأثاث", name_en: "Furniture", category_rate: 8, override: null, effective: 5 },
   ] }],
 };
 function Preview() {
   const screen = new URL(location.href).searchParams.get("screen") ?? "commission";
   return <I18nextProvider i18n={createI18n(lang)}><ToastProvider><main className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4">
-    {screen === "commission" ? <VendorCommissionEditor data={data} canEdit /> : screen === "documents" ? <Step3Verification vendorId="offline" config={parseVendorConfig(null)} documents={[]} graceLabel={lang === "ar" ? "7 أيام" : "7 days"} deadline={lang === "ar" ? "5 ديسمبر 2026" : "5 December 2026"} onSkip={() => {}} onDocumentUploaded={() => {}} />
+    {screen === "commission" ? <VendorCommissionEditor data={new URL(location.href).searchParams.has("empty") ? { ...data, groups: [] } : data} canEdit={!new URL(location.href).searchParams.has("readOnly")} /> : screen === "documents" ? <Step3Verification vendorId="offline" config={parseVendorConfig(null)} documents={[]} graceLabel={lang === "ar" ? "7 أيام" : "7 days"} deadline={lang === "ar" ? "5 ديسمبر 2026" : "5 December 2026"} onSkip={() => {}} onDocumentUploaded={() => {}} />
       : screen === "unavailable" ? <StoreUnavailable lang={lang} /> : <><StoreAccessNotice status="draft" /><StoreUnavailable lang={lang} /></>}
   </main></ToastProvider></I18nextProvider>;
 }
 const router = createBrowserRouter([{ path: "*", element: <Preview />, action: async ({ request }) => {
   const form = await request.formData();
   await new Promise((resolve) => setTimeout(resolve, 200));
-  if (form.get("scope") === "mode") { data.mode = String(form.get("mode")) as CommissionData["mode"]; data.fixed = Number(form.get("fixed_percent")); }
+  Object.assign(window, { commissionSubmission: Object.fromEntries(form.entries()) });
+  if (new URL(request.url).searchParams.has("saveError")) return { ok: false, reason: "bad_category" };
+  const patch = JSON.parse(String(form.get("overrides"))) as Array<{ category_id: string; percent: string }>;
+  for (const item of patch) {
+    const row = data.groups.flatMap((group) => group.rows).find((row) => row.id === item.category_id)!;
+    row.override = item.percent.trim() ? Number(item.percent) : null;
+  }
+  for (const group of data.groups) for (const row of group.rows) {
+    const parent = group.rows.find((parent) => parent.id === row.parent_id);
+    row.effective = row.override ?? parent?.override ?? Math.max(0, (row.category_rate ?? 5) - data.reduction);
+  }
   return { ok: true };
 } }]);
 createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);
