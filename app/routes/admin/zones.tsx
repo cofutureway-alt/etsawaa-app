@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/zones";
 import { useState } from "react";
@@ -93,7 +95,7 @@ export async function action({ request, params }: Route.ActionArgs) {
           name_ar: String(form.get("name_ar") ?? "").trim(),
           name_en: String(form.get("name_en") ?? "").trim(),
         });
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await audit("gov.updated", String(id ?? form.get("new_id")), payload);
     return { ok: true as const };
   }
@@ -114,7 +116,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
     if (id) {
       const { error } = await client.from("areas").update(payload).eq("id", id);
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
       await audit("area.updated", String(id), payload);
     } else {
       const { data: maxSort } = await client.from("areas").select("sort").eq("governorate_id", govId).order("sort", { ascending: false }).limit(1);
@@ -123,7 +125,7 @@ export async function action({ request, params }: Route.ActionArgs) {
         sort: (((maxSort?.[0] as { sort: number } | undefined)?.sort) ?? 0) + 1,
         ...payload,
       });
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
       await audit("area.created", String(govId), payload);
     }
     return { ok: true as const };
@@ -133,7 +135,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = Number(form.get("id") ?? 0);
     // US-17: rows referenced by vendors/orders are DISABLED, never deleted
     const { error } = await client.from("areas").update({ is_active: intent === "area_enable" }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await audit(intent === "area_disable" ? "area.disabled" : "area.enabled", String(id), {});
     return { ok: true as const };
   }
@@ -154,7 +156,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       });
     }
     const res = await client.rpc("fn_admin_import_areas", { p_rows: rows });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; created?: number; updated?: number; errors?: unknown[] };
     return { ok: true as const, created: r.created, updated: r.updated, errors: r.errors?.length ?? 0 };
   }
@@ -319,7 +321,7 @@ export default function AdminZones({ loaderData }: Route.ComponentProps) {
             </p>
           ) : null}
           {fetcher.data && !fetcher.data.ok ? (
-            <p role="alert" className="mt-1 text-xs font-bold text-danger">{String(fetcher.data.reason)}</p>
+            <p role="alert" className="mt-1 text-xs font-bold text-danger">{errorText(fetcher.data.reason, t)}</p>
           ) : null}
           <div className="mt-3 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setImportOpen(false)}>{t("common.cancel")}</Button>

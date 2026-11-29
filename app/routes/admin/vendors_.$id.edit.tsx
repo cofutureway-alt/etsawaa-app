@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
 import { loadVendorCommission, saveVendorCommission } from "~/features/admin/commission.server";
 import { data } from "react-router";
@@ -109,7 +111,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       featured_until: featuredUntil,
       updated_at: new Date().toISOString(),
     }).eq("id", vendorId);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "vendor.general.updated", p_entity: "vendors", p_entity_id: vendorId,
       p_before: null,
@@ -133,7 +135,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     };
     const { error } = await client.from("vendors").update({ socials, updated_at: new Date().toISOString() })
       .eq("id", vendorId);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "vendor.social.updated", p_entity: "vendors", p_entity_id: vendorId,
       p_before: null, p_after: socials,
@@ -150,7 +152,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_vendor_id: vendorId, p_amount_piastres: amount, p_reason: reason,
       p_reference: String(form.get("reference") ?? "") || null,
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -298,7 +300,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
                   <span className="text-sm font-bold text-success-strong">{t("ve.saved")}</span>
                 ) : null}
                 {adjFetcher.data && !adjFetcher.data.ok ? (
-                  <p role="alert" className="text-xs font-bold text-danger">{String(adjFetcher.data.reason)}</p>
+                  <p role="alert" className="text-xs font-bold text-danger">{errorText(adjFetcher.data.reason, t)}</p>
                 ) : null}
               </adjFetcher.Form>
             </CardBody>

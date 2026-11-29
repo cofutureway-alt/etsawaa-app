@@ -87,6 +87,7 @@ export const ADMIN_NAV: readonly AdminNavGroup[] = [
   ] },
   { label: "adminNav.group.platform", items: [
     { path: "settings", label: "admin.settings", icon: "settings", perms: ["settings.general"], end: true },
+    { path: "settings/errors", label: "errorLogs.title", icon: "list", perms: ["settings.view"] },
     { path: "settings/sections", label: "st.title", icon: "settings", perms: ["settings.sections"] },
     { path: "document-settings", label: "ds.title", icon: "file", perms: ["settings.documents"] },
     { path: "messages", label: "msgs.title", icon: "mail", perms: ["settings.email_templates"] },

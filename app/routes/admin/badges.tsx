@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/badges";
@@ -64,19 +65,19 @@ export async function action({ request, params }: Route.ActionArgs) {
     let payload: unknown;
     try { payload = JSON.parse(String(form.get("payload") ?? "{}")); } catch { return data({ ok: false, reason: "invalid" }, { status: 400 }); }
     const res = await client.rpc("fn_admin_save_achievement", { p_kind: "badge", p: payload });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
   if (intent === "delete") {
     // removing a badge also removes it from every store that earned it
     const { error } = await client.from("badges").delete().eq("id", String(form.get("id") ?? ""));
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     return { ok: true as const };
   }
   if (intent === "evaluate") {
     const res = await client.rpc("fn_admin_evaluate_achievements");
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; stores?: number; promoted?: number; badges?: number; reason?: string };
     return r.ok ? { ok: true as const, stores: r.stores, promoted: r.promoted, badges: r.badges } : data({ ok: false, reason: r.reason }, { status: 400 });
   }

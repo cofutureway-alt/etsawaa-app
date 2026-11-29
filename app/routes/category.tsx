@@ -1,3 +1,4 @@
+import { AdLink } from "~/features/ads/AdView";
 import { FitBanner } from "~/components/catalog/FitBanner";
 import { Link, redirect } from "react-router";
 import type { Route } from "./+types/category";
@@ -13,7 +14,6 @@ import { CategoryIcon } from "~/components/catalog/CategoryIcon";
 import { Carousel } from "~/components/ui/Carousel";
 import { CATEGORY_COLUMNS, getCategoryBySlug } from "~/features/storefront/api";
 import { getActiveAds, getAdProductCards, pinAds } from "~/features/ads/ads.server";
-import { sendAdEvent, useAdImpressions } from "~/features/ads/ad-tracking";
 import { CategorySkeleton } from "~/skeletons/listing";
 
 
@@ -54,7 +54,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // products pinned first (first page of the default order only)
   const scopeIds = new Set([data.scope.category.id, ...data.scope.chain.map((c) => c.id)]);
   const ads = (await getActiveAds(client, ["category_featured", "category_banner"])).filter((a) => a.category_id && scopeIds.has(a.category_id));
-  let adCampaigns: string[] = [];
+  let adCampaigns: Record<string, import("~/features/ads/ad-tracking").AdTracking> = {};
   const banners = ads.filter((a) => a.placement === "category_banner" && a.image_path)
     .map((a) => ({ id: a.id, image_path: a.image_path as string, link_url: a.link_url ?? "" })).slice(0, 3);
   const featured = ads.filter((a) => a.placement === "category_featured");
@@ -62,9 +62,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     const cards = await getAdProductCards(client, featured.map((a) => a.product_id ?? ""));
     const pinned = pinAds(data.result.items, featured, cards, Math.max(data.result.items.length, data.result.per_page));
     data.result.items = pinned.list;
-    adCampaigns = Object.values(pinned.campaignOf);
+    adCampaigns = Object.fromEntries(Object.entries(pinned.campaignOf).map(([product, id]) => [product, { id, placement: "category_featured" }]));
   }
-  adCampaigns = [...adCampaigns, ...banners.map((b) => b.id)];
   return { lang, data, children, adBanners: banners, adCampaigns };
 }
 
@@ -92,7 +91,6 @@ export const meta = ({ data }: Route.MetaArgs) => {
 export default function CategoryPage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const { lang, data, children } = loaderData;
-  useAdImpressions(loaderData.adCampaigns ?? []);
   const adBanners = loaderData.adBanners ?? [];
   const cat = data.scope.category!;
   const name = lang === "ar" ? cat.name_ar : cat.name_en;
@@ -137,15 +135,16 @@ export default function CategoryPage({ loaderData }: Route.ComponentProps) {
         crumbs={crumbs}
         title={name}
         hideCategoryFacet
+        adCampaigns={loaderData.adCampaigns}
         wishedIds={data.wishedIds}
         description={description || undefined}
         intro={children.length > 0 || adBanners.length > 0 ? (
           <div className="flex flex-col gap-3">
           {adBanners.map((b) => (
-            <a key={b.id} href={b.link_url || undefined} onClick={() => sendAdEvent(b.id, "click")}
+            <AdLink key={b.id} campaign={b.id} placement="category_banner" href={b.link_url || undefined}
               className="block overflow-hidden rounded-lg border border-border bg-surface" aria-label={t("ads.sponsored")}>
               <FitBanner kind="category" src={`/api/media?path=${encodeURIComponent(b.image_path)}`} alt="" />
-            </a>
+            </AdLink>
           ))}
           {children.length > 0 ? (
           <nav aria-label={t("store.category.subcategories")}>

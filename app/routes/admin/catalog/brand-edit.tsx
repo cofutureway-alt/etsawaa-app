@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/brand-edit";
 import { Link, data, redirect, useFetcher } from "react-router";
@@ -96,20 +97,20 @@ export async function action({ request, params }: Route.ActionArgs) {
   let id = params.id === "new" ? null : String(params.id);
   if (id) {
     const { error } = await client.from("brands").update(patch).eq("id", id);
-    if (error) return data({ ok: false as const, reason: /duplicate|unique/i.test(error.message) ? "slug_taken" : error.message, errors: {} }, { status: 400 });
+    if (error) return data({ ok: false as const, reason: await databaseError(error, { request, status: 400 }, /duplicate|unique/i.test(error.message) ? "slug_taken" : undefined), errors: {} }, { status: 400 });
   } else {
     const { data: row, error } = await client.from("brands").insert(patch).select("id").single();
-    if (error) return data({ ok: false as const, reason: /duplicate|unique/i.test(error.message) ? "slug_taken" : error.message, errors: {} }, { status: 400 });
+    if (error) return data({ ok: false as const, reason: await databaseError(error, { request, status: 400 }, /duplicate|unique/i.test(error.message) ? "slug_taken" : undefined), errors: {} }, { status: 400 });
     id = row.id as string;
   }
   // category links: add the chosen ones first, then drop the rest — a failure
   // part-way never leaves the brand with no categories
   const { error: insErr } = await client.from("brand_categories")
     .upsert(categoryIds.map((category_id) => ({ brand_id: id, category_id })), { onConflict: "brand_id,category_id", ignoreDuplicates: true });
-  if (insErr) return data({ ok: false as const, reason: insErr.message, errors: {} }, { status: 500 });
+  if (insErr) return data({ ok: false as const, reason: await databaseError(insErr, { request, status: 500 }), errors: {} }, { status: 500 });
   const { error: delErr } = await client.from("brand_categories").delete().eq("brand_id", id)
     .not("category_id", "in", `(${categoryIds.join(",")})`);
-  if (delErr) return data({ ok: false as const, reason: delErr.message, errors: {} }, { status: 500 });
+  if (delErr) return data({ ok: false as const, reason: await databaseError(delErr, { request, status: 500 }), errors: {} }, { status: 500 });
 
   if (params.id === "new") throw redirect(`/${lang}/admin/catalog/brands/${id}?created=1`);
   return { ok: true as const };

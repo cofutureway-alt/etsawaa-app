@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/document-settings";
 import { useTranslation } from "react-i18next";
@@ -56,7 +57,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     barcode_height_mm: num("barcode_height_mm", 12),
   };
   const res = await client.rpc("fn_admin_set_setting", { p_key: "documents", p_value: value });
-  if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+  if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
   const r = res.data as { ok: boolean };
   return r.ok ? { ok: true as const } : data({ ok: false, reason: "rpc" }, { status: 400 });
 }

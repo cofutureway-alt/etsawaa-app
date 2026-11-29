@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useMemo, useState } from "react";
 import type { Route } from "./+types/categories";
 import { useFetcher } from "react-router";
@@ -110,11 +111,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
     if (intent === "create") {
       const { error } = await client.from("categories").insert(patch);
-      if (error) return { ok: false as const, reason: error.message };
+      if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     } else {
       if (!id) return { ok: false as const, reason: "invalid" };
       const { error } = await client.from("categories").update(patch).eq("id", id);
-      if (error) return { ok: false as const, reason: error.message };
+      if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     }
     return { ok: true as const };
   }
@@ -122,13 +123,13 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "move" && id) {
     const parentId = asOptional("parent");
     const { error } = await client.from("categories").update({ parent_id: parentId }).eq("id", id);
-    if (error) return { ok: false as const, reason: error.message.includes("cycle") ? "cycle" : error.message.includes("depth") ? "depth" : error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("cycle") ? "cycle" : error.message.includes("depth") ? "depth" : undefined) };
     return { ok: true as const };
   }
 
   if (intent === "reorder" && id) {
     const { error } = await client.from("categories").update({ sort: Number(form.get("sort") ?? 0) }).eq("id", id);
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     return { ok: true as const };
   }
 
@@ -137,7 +138,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       .from("categories")
       .update({ is_active: form.get("active") === "true" })
       .eq("id", id);
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     return { ok: true as const };
   }
 
@@ -156,7 +157,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       return { ok: false as const, reason: "percent_range" };
     }
     const { error } = await client.rpc("fn_admin_set_commission", { p_category: id, p_percent: pct });
-    if (error) return { ok: false as const, reason: error.message.includes("percent_out_of_range") ? "percent_range" : error.message.includes("category_not_found") ? "invalid" : error.message.includes("root_category") ? "root_category" : "db" };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("percent_out_of_range") ? "percent_range" : error.message.includes("category_not_found") ? "invalid" : error.message.includes("root_category") ? "root_category" : "db") };
     return { ok: true as const };
   }
   if (intent === "clear_commission" && id) {

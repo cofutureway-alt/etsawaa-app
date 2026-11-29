@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { unitLabel, withUnit } from "~/lib/units";
 import type { Route } from "./+types/product-review";
@@ -200,7 +201,7 @@ export async function action({ request, params }: Route.ActionArgs) {
           p_replacement: String(form.get("replacement") ?? "") || null,
           p_note: String(form.get("note") ?? "").trim() || null,
         });
-    if (brandErr) return data({ ok: false, reason: brandErr.message }, { status: 400 });
+    if (brandErr) return data({ ok: false, reason: await databaseError(brandErr, { request, status: 400 }) }, { status: 400 });
     const r = brandRes as { ok?: boolean; reason?: string } | null;
     return r?.ok ? { ok: true as const } : data({ ok: false, reason: r?.reason ?? "failed" }, { status: 400 });
   }
@@ -212,7 +213,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { data: picked, error: pickErr } = await client.rpc("fn_admin_set_home_picks", {
       p_product: params.id ?? "", p_sections: sections, p_starts: at("home_from"), p_ends: at("home_to"),
     });
-    if (pickErr) return { ok: false, reason: pickErr.message };
+    if (pickErr) return { ok: false, reason: await databaseError(pickErr, { request, status: 200 }) };
     return (picked as { ok: boolean; reason?: string } | null) ?? { ok: false, reason: "failed" };
   };
   if (intent === "home_picks") {
@@ -228,7 +229,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     // the version the reviewer had on screen; a newer one is refused as stale
     p_expected_submitted_at: String(form.get("submitted_at") ?? "") || null,
   });
-  if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
   const r = res as { ok: boolean; reason?: string };
   if (!r.ok) return data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 });
   // the home placement chosen on the review page goes live with the approval

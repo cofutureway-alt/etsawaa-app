@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { Link, data, useFetcher } from "react-router";
 import type { Route } from "./+types/contact-thread";
 import { useEffect, useRef, useState } from "react";
@@ -68,7 +70,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const status = String(form.get("status") ?? "");
     if (!["open", "replied", "closed"].includes(status)) return data<ActionData>({ ok: false, reason: "bad_status" }, { status: 400 });
     const { error } = await client.from("contact_messages").update({ status }).eq("id", id);
-    return error ? data<ActionData>({ ok: false, reason: error.message }, { status: 400 }) : { ok: true, intent };
+    return error ? data<ActionData>({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 }) : { ok: true, intent };
   }
 
   if (intent === "reply") {
@@ -86,7 +88,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       variables: { name: msg.name, body, subject: msg.subject, site_name: locale === "ar" ? "إتسوء" : "Etsawaa" },
     });
     const { error } = await client.from("contact_replies").insert({ message_id: id, author_id: viewer.user.id, body, email_status: sent.status });
-    if (error) return data<ActionData>({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data<ActionData>({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.from("contact_messages").update({ status: "replied", last_reply_at: new Date().toISOString() }).eq("id", id);
     return sent.status === "sent" ? { ok: true, intent } : data<ActionData>({ ok: false, intent, reason: `email_${sent.status}` }, { status: 502 });
   }
@@ -163,7 +165,7 @@ export default function ContactThread({ loaderData }: Route.ComponentProps) {
               <textarea name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={5} maxLength={5000} required dir="auto"
                 className="rounded-md border border-border bg-surface px-3 py-2 text-sm font-normal" placeholder={t("inbox.replyPlaceholder")} />
             </label>
-            {reply.data && !reply.data.ok ? <p role="alert" className="text-xs font-bold text-danger">{t("inbox.replyFailed")} ({reply.data.reason})</p> : null}
+            {reply.data && !reply.data.ok ? <p role="alert" className="text-xs font-bold text-danger">{t("inbox.replyFailed")} {errorText(reply.data.reason, t)}</p> : null}
             {reply.data?.ok ? <p className="text-xs font-bold text-success-strong">{t("inbox.replySent")}</p> : null}
             <div className="flex justify-end"><Button type="submit" loading={reply.state !== "idle"} disabled={body.trim().length < 2}>{t("inbox.sendReply")}</Button></div>
           </reply.Form>

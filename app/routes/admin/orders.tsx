@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { Link, data, useFetcher } from "react-router";
 import type { Route } from "./+types/orders";
 import { useState } from "react";
@@ -93,7 +94,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const res = await client.rpc("fn_admin_bulk_order_status", {
     p_order_ids: ids, p_status: status, p_reason: reason,
   });
-  if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+  if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
   const r = res.data as { ok: boolean; reason?: string; changed?: number };
   return r.ok ? { ok: true as const, changed: r.changed } : data({ ok: false, reason: r.reason }, { status: 400 });
 }

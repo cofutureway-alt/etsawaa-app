@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/events";
@@ -61,7 +62,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     p_event_id: eventId,
     p_status: status,
   });
-  if (error) return data({ ok: false, reason: error.message.includes("store_suspended") ? "store_suspended" : "server_error" }, { status: 500 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 500 }, error.message.includes("store_suspended") ? "store_suspended" : "server_error") }, { status: 500 });
   const r = res as { ok?: boolean; reason?: string } | null;
   if (r && r.ok === false) return data({ ok: false, reason: r.reason ?? "refused" }, { status: 400 });
   return { ok: true as const };

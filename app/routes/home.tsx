@@ -1,8 +1,9 @@
+import { AdView } from "~/features/ads/AdView";
+import { sendAdEvent, type AdTracking } from "~/features/ads/ad-tracking";
 import { FitBanner } from "~/components/catalog/FitBanner";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouteLoaderData } from "react-router";
 import { getActiveAds, getAdProductCards, pinAds } from "~/features/ads/ads.server";
-import { useAdImpressions } from "~/features/ads/ad-tracking";
 import type { RootLoaderData } from "~/features/settings/api";
 import { socialHref } from "~/components/layout/SocialLinks";
 import type { Route } from "./+types/home";
@@ -50,7 +51,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     discounts: [] as ProductCardRow[],
     previewBannerId: null as string | null,
     viewerId: null as string | null,
-    adCampaigns: [] as string[],
+    productAds: {} as Record<string, Record<string, import("~/features/ads/ad-tracking").AdTracking>>,
+    storeAds: {} as Record<string, AdTracking>,
+    bannerAds: {} as Record<string, AdTracking>,
   };
   if (!client) return empty;
   // A DB failure must surface as an error page, not an empty-looking storefront
@@ -74,7 +77,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     getDiscountedProducts(client, 40).then((rows) => shuffled(rows).slice(0, 20)),
     getViewer(client),
     // paid placements: products first in a home section, stores first among stores
-    getActiveAds(client, ["home_section", "offer_campaign", "featured_store", "store_spotlight"]),
+    getActiveAds(client, ["home_section", "offer_campaign", "featured_store", "store_spotlight", "home_hero", "home_spot"]),
     // admin art drawn inside the hero mega menu panels
     client.from("mega_menu_art").select("category_id, image_path, mode, link_url").eq("is_active", true),
     // sections the admin placed products in while reviewing them (no ad package)
@@ -108,7 +111,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const storeAds = [...homeAds.filter((a) => a.placement === "store_spotlight"), ...homeAds.filter((a) => a.placement === "featured_store")];
   const paidStores = new Set(storeAds.map((a) => a.vendor_id));
   const stores = [...storesRaw.filter((s) => paidStores.has(s.id)), ...storesRaw.filter((s) => !paidStores.has(s.id))];
-  const adCampaigns = [...Object.values(pinned).flatMap((x) => Object.values(x.campaignOf)), ...storeAds.filter((a) => storesRaw.some((s) => s.id === a.vendor_id)).map((a) => a.id)];
+  const tracking = (id: string) => ({ id, placement: homeAds.find((a) => a.id === id)!.placement });
+  const productAds = Object.fromEntries(Object.entries(pinned).map(([section, x]) => [section, Object.fromEntries(Object.entries(x.campaignOf).map(([product, id]) => [product, tracking(id)]))]));
+  const storeTracking = Object.fromEntries(stores.map((store) => { const ad = storeAds.find((a) => a.vendor_id === store.id); return [store.id, ad ? tracking(ad.id) : undefined]; }).filter(([, ad]) => ad));
   // warm the same-origin media cache with the LCP banner while the HTML
   // streams — the browser's image request lands on a hot cache
   const firstBanner = banners[0]?.image_path;
@@ -138,7 +143,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     lang, banners, categories, best, brands, stores, recent, bestSelling, topRated, discounts, previewBannerId,
     viewerId: viewer?.user.id ?? null,
-    adCampaigns,
+    bannerAds: Object.fromEntries(homeAds.filter((ad) => ad.banner_id).map((ad) => [ad.banner_id!, tracking(ad.id)])),
+    productAds, storeAds: storeTracking as Record<string, import("~/features/ads/ad-tracking").AdTracking>,
     megaArts: (megaRes.data ?? []) as MegaArt[],
   };
 }
@@ -184,7 +190,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const lang = loaderData.lang;
   // count one impression per paid placement shown
-  useAdImpressions(loaderData.adCampaigns ?? []);
   // a hero banner opened in preview starts the carousel on itself; slides share
   // the tallest banner's height (h-full + object-cover) so a shorter one leaves no strip
   const initialSlide = Math.max(0, loaderData.banners.filter((b) => (b.placement ?? "hero") === "hero").findIndex((b) => b.id === loaderData.previewBannerId));
@@ -195,7 +200,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
   const dbBanners = loaderData.banners.filter((b) => (b.placement ?? "hero") === "hero");
   const placed = (spot: string) => loaderData.banners.filter((b) => b.placement === spot);
-  const slot = (spot: string) => <PlacedBanners banners={placed(spot)} lang={lang} previewId={loaderData.previewBannerId} />;
+  const slot = (spot: string) => <PlacedBanners banners={placed(spot)} lang={lang} previewId={loaderData.previewBannerId} ads={loaderData.bannerAds} />;
   const slides = dbBanners.length > 0
     ? dbBanners.map((b) => ({ src: mediaPathUrl(b.image_path), sm: undefined as string | undefined, xs: undefined as string | undefined, width: 1280, height: 720, title: lang === "ar" ? b.title_ar || b.title_en : b.title_en || b.title_ar, link: b.link_url }))
     : FALLBACK_BANNERS.map((b) => ({ ...b, title: "", link: "" }));
@@ -356,7 +361,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             >
               {slides.map((item, idx) => (
                 <li key={`${item.src}-${idx}`} className="w-full shrink-0 snap-start">
-                  <HeroLink href={item.link} label={item.title} lang={lang}>
+                  <HeroLink href={item.link} label={item.title} lang={lang} enabled={idx === slide} ad={dbBanners[idx] && dbBanners[idx]!.id !== loaderData.previewBannerId ? loaderData.bannerAds[dbBanners[idx]!.id] : undefined}>
                     <FitBanner
                       kind="hero"
                       src={item.src}
@@ -491,7 +496,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           <SectionHead title={t("home.sections.best")} action={viewAll("/products")} />
           <Carousel label={t("home.sections.best")} itemClassName={PRODUCT_ITEM} autoplay={4500}>
             {loaderData.best.map((card, index) => (
-              <ProductCard key={card.id} card={card} lang={lang} eager={index < 2} />
+              <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.best?.[card.id]} eager={index < 2} />
             ))}
           </Carousel>
         </section>
@@ -502,7 +507,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section aria-label={t("home.sections.discounts")} className="flex flex-col gap-3">
           <SectionHead title={t("home.sections.discounts")} action={viewAll("/products?sort=discount")} />
           <Carousel label={t("home.sections.discounts")} itemClassName={PRODUCT_ITEM} autoplay={4500}>
-            {loaderData.discounts.map((card) => <ProductCard key={card.id} card={card} lang={lang} />)}
+            {loaderData.discounts.map((card) => <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.discounts?.[card.id]} />)}
           </Carousel>
         </section>
       ) : null}
@@ -514,7 +519,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section aria-label={t("home.sections.bestSellers")} className="flex flex-col gap-3">
           <SectionHead title={t("home.sections.bestSellers")} action={viewAll("/products?sort=best_selling")} />
           <Carousel label={t("home.sections.bestSellers")} itemClassName={PRODUCT_ITEM} autoplay={4500}>
-            {loaderData.bestSelling.map((card) => <ProductCard key={card.id} card={card} lang={lang} />)}
+            {loaderData.bestSelling.map((card) => <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.bestSelling?.[card.id]} />)}
           </Carousel>
         </section>
       ) : null}
@@ -524,7 +529,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section aria-label={t("home.sections.topRated")} className="flex flex-col gap-3">
           <SectionHead title={t("home.sections.topRated")} action={viewAll("/products?sort=rating")} />
           <Carousel label={t("home.sections.topRated")} itemClassName={PRODUCT_ITEM} autoplay={4500}>
-            {loaderData.topRated.map((card) => <ProductCard key={card.id} card={card} lang={lang} />)}
+            {loaderData.topRated.map((card) => <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.topRated?.[card.id]} />)}
           </Carousel>
         </section>
       ) : null}
@@ -535,7 +540,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section aria-label={t("home.sections.vendors")} className="flex flex-col gap-3">
           <SectionHead title={t("home.sections.vendors")} action={viewAll("/vendors")} />
           <Carousel label={t("home.sections.vendors")} itemClassName="w-64 sm:w-72" autoplay={4500}>
-            {loaderData.stores.map((store) => <VendorCard key={store.id} store={store} lang={lang} />)}
+            {loaderData.stores.map((store) => <VendorCard key={store.id} store={store} lang={lang} ad={loaderData.storeAds[store.id]} />)}
           </Carousel>
         </section>
       ) : null}
@@ -547,7 +552,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section aria-label={t("home.sections.recent")} className="flex flex-col gap-3">
           <SectionHead title={t("home.sections.recent")} action={viewAll("/products")} />
           <Carousel label={t("home.sections.recent")} itemClassName={PRODUCT_ITEM} autoplay={4500}>
-            {loaderData.recent.map((card) => <ProductCard key={card.id} card={card} lang={lang} />)}
+            {loaderData.recent.map((card) => <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.recent?.[card.id]} />)}
           </Carousel>
         </section>
       ) : null}
@@ -586,17 +591,18 @@ function SectionHead({ title, action }: { title: string; action: ReactNode }) {
 }
 
 /** A banner's link: internal paths route client-side, absolute URLs open as plain links. */
-function HeroLink({ href, label, lang, children }: { href: string; label: string; lang?: string; children: ReactNode }) {
+function HeroLink({ href, label, lang, children, ad, enabled = true }: { href: string; label: string; lang?: string; children: ReactNode; ad?: AdTracking; enabled?: boolean }) {
   let target = href.trim();
   // an internal link saved with a language prefix follows the page language
   if (lang && /^\/(ar|en)(\/|$|\?|#)/.test(target)) target = `/${lang}${target.slice(3)}`;
-  if (target.startsWith("/")) return <Link to={target} aria-label={label || undefined} className="block h-full">{children}</Link>;
-  if (/^https?:\/\//i.test(target)) return <a href={target} aria-label={label || undefined} className="block h-full">{children}</a>;
-  return <>{children}</>;
+  return <AdView ad={ad} enabled={enabled} className="block h-full" onClickCapture={(event) => { if (ad && (event.target as Element).closest("a")) sendAdEvent(ad.id, "click", ad.placement); }}>
+    {target.startsWith("/") ? <Link to={target} aria-label={label || undefined} className="block h-full">{children}</Link>
+      : /^https?:\/\//i.test(target) ? <a href={target} aria-label={label || undefined} className="block h-full">{children}</a> : children}
+  </AdView>;
 }
 
 /** Admin banners placed between two home sections (stacked when several share a spot). */
-function PlacedBanners({ banners, lang, previewId }: { banners: BannerRow[]; lang: string; previewId: string | null }) {
+function PlacedBanners({ banners, lang, previewId, ads }: { banners: BannerRow[]; lang: string; previewId: string | null; ads: Record<string, AdTracking> }) {
   if (banners.length === 0) return null;
   return (
     <>
@@ -608,7 +614,7 @@ function PlacedBanners({ banners, lang, previewId }: { banners: BannerRow[]; lan
             {b.id === previewId ? (
               <span className="absolute start-2 top-2 z-10 rounded-full bg-action px-2.5 py-1 text-2xs font-black text-on-action">PREVIEW</span>
             ) : null}
-            <HeroLink href={b.link_url} label={title} lang={lang}>
+            <HeroLink href={b.link_url} label={title} lang={lang} ad={b.id !== previewId ? ads[b.id] : undefined}>
               <FitBanner kind="section" src={mediaPathUrl(b.image_path)} alt={title || ""} />
             </HeroLink>
           </section>

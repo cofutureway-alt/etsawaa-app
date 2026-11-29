@@ -1,3 +1,4 @@
+import { CampaignDailyDetails } from "~/features/ads/CampaignDailyDetails";
 import { BANNER_SIZES } from "~/components/catalog/FitBanner";
 import { useEffect, useState, type ReactNode } from "react";
 import { data, redirect, useFetcher, useSearchParams } from "react-router";
@@ -296,6 +297,7 @@ export default function VendorAds({ loaderData }: Route.ComponentProps) {
                     <Mini label={t("va.ctrShort")} value={c.impressions ? `${((c.clicks / c.impressions) * 100).toFixed(1)}%` : "—"} />
                     <Mini label={t("va.daysLeft")} value={isLive ? num(daysLeft) : "—"} />
                   </dl>
+                  <CampaignDailyDetails campaign={c.id} />
                 </li>
               );
             })}

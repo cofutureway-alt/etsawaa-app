@@ -31,10 +31,16 @@ export function AdPopup({ ad, lang }: { ad: PopupAd | null; lang: string }) {
     const id = window.setTimeout(() => {
       setOpen(true);
       try { sessionStorage.setItem("ad-popup-shown", "1"); } catch { /* ignore */ }
-      sendAdEvent(ad.campaign, "view");
     }, 3500);
     return () => window.clearTimeout(id);
   }, [ad, blocked]);
+  useEffect(() => {
+    if (!ad || !open || blocked) return;
+    const count = () => { if (document.visibilityState === "visible") sendAdEvent(ad.campaign, "view", "popup"); };
+    count();
+    document.addEventListener("visibilitychange", count);
+    return () => document.removeEventListener("visibilitychange", count);
+  }, [ad, open, blocked]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
@@ -51,7 +57,7 @@ export function AdPopup({ ad, lang }: { ad: PopupAd | null; lang: string }) {
   const money = (p: number) => formatPiastres(p, en ? "en" : "ar");
   const href = `/${lang}/product/${encodeURIComponent(en ? c.slug_en || c.slug_ar : c.slug_ar || c.slug_en)}`;
   const template = (POPUP_TEMPLATES as readonly string[]).includes(ad.template ?? "") ? (ad.template as PopupTemplate) : "spotlight";
-  const go = () => { sendAdEvent(ad.campaign, "click"); setOpen(false); };
+  const go = () => { sendAdEvent(ad.campaign, "click", "popup"); setOpen(false); };
   const close = (
     <button type="button" onClick={() => setOpen(false)} aria-label={t("common.close")}
       className="absolute end-3 top-3 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-black/40 text-white backdrop-blur-sm hover:bg-black/60">

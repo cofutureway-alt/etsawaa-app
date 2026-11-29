@@ -8,7 +8,6 @@ import { publicMeta } from "~/lib/seo";
 import { getCategories, getFeaturedStores, listStores, type CategoryNode, type StoreCard } from "~/features/storefront/api";
 import { VendorCard } from "~/components/catalog/VendorCard";
 import { getSpotlightStores } from "~/features/ads/ads.server";
-import { useAdImpressions } from "~/features/ads/ad-tracking";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { VendorsSkeleton } from "~/skeletons/vendors";
@@ -45,7 +44,6 @@ export const meta = ({ data }: Route.MetaArgs) => {
 };
 
 export default function VendorsPage({ loaderData }: Route.ComponentProps) {
-  useAdImpressions(Object.values(loaderData.sponsored ?? {}).filter((id) => loaderData.featured.slice(0, 4).some((st) => loaderData.sponsored?.[st.id] === id)));
   const { t } = useTranslation();
   const lang = loaderData.lang;
   const [category, setCategory] = useState<string>("");
@@ -82,7 +80,7 @@ export default function VendorsPage({ loaderData }: Route.ComponentProps) {
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             {loaderData.featured.slice(0, 4).map((store) => (
               <li key={store.id} className="relative min-w-0">
-                <VendorCard store={store} lang={lang} />
+                <VendorCard store={store} lang={lang} ad={loaderData.sponsored[store.id] ? { id: loaderData.sponsored[store.id]!, placement: "store_spotlight" } : undefined} />
                 {loaderData.sponsored?.[store.id] ? <span className="pointer-events-none absolute end-2 top-2 rounded-full border border-border bg-surface/95 px-2 py-0.5 text-2xs font-bold text-text-muted">{t("ads.sponsored")}</span> : null}
               </li>
             ))}

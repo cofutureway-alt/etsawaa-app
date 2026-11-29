@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import type { Route } from "./+types/media-settings";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
@@ -66,7 +67,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!checked.success) return { ok: false as const, reason: "invalid" };
 
   const { error } = await client.from("settings").upsert({ key: "media", value: checked.data }, { onConflict: "key" });
-  if (error) return { ok: false as const, reason: error.message };
+  if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
 
   // apply the limits to the media bucket through the service-role edge
   // function. Same as the probe above: a form POST carries cookies, not an

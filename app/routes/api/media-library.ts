@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
@@ -59,7 +60,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     }
     return data({ ok: false, reason: "bad_op" }, { status: 400 });
   } catch (error) {
-    return data({ ok: false, reason: error instanceof Error ? error.message : "error" }, { status: 500 });
+    return data({ ok: false, reason: await databaseError(error, { request, status: 500 }) }, { status: 500 });
   }
 }
 
@@ -148,7 +149,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (error instanceof UploadRejected) {
       return data({ ok: false, reason: error.reason }, { status: error.reason === "scan_unavailable" ? 503 : 422 });
     }
-    return data({ ok: false, reason: error instanceof Error ? error.message : "error" }, { status: 500 });
+    return data({ ok: false, reason: await databaseError(error, { request, status: 500 }) }, { status: 500 });
   }
 }
 

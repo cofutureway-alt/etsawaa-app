@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/pages";
 import { useState } from "react";
@@ -61,11 +63,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (slugEn) payload.slug_en = slugEn;
     if (id) {
       const { error } = await client.from("static_pages").update(payload).eq("id", id);
-      if (error) return data({ ok: false, reason: error.code === "23505" ? "dup_slug" : error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     } else {
       if (!slugAr || !slugEn || !payload.title_ar) return data({ ok: false, reason: "input" }, { status: 400 });
       const { error } = await client.from("static_pages").insert({ ...payload, slug_ar: slugAr, slug_en: slugEn });
-      if (error) return data({ ok: false, reason: error.code === "23505" ? "dup_slug" : error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     }
     await client.rpc("fn_audit", { p_action: id ? "page.updated" : "page.created", p_entity: "static_pages", p_entity_id: id || slugAr, p_before: null, p_after: payload });
     return { ok: true as const };
@@ -141,7 +143,7 @@ export default function AdminPages({ loaderData }: Route.ComponentProps) {
             </label>
             {fetcher.data && !fetcher.data.ok ? (
               <p role="alert" className="text-xs font-bold text-danger">
-                {fetcher.data.reason === "dup_slug" ? t("bl.dupSlug") : String(fetcher.data.reason)}
+                {fetcher.data.reason === "dup_slug" ? t("bl.dupSlug") : errorText(fetcher.data.reason, t)}
               </p>
             ) : null}
             <div className="flex justify-end gap-2">

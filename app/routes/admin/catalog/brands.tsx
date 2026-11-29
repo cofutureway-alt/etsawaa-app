@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/brands";
 import { Link, data, useFetcher, useNavigate, useSubmit } from "react-router";
@@ -98,11 +99,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   const id = String(form.get("id") ?? "");
   if (form.get("intent") === "delete" && id) {
     const { error } = await client.from("brands").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id);
-    return error ? data({ ok: false, reason: error.message }, { status: 400 }) : { ok: true as const };
+    return error ? data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 }) : { ok: true as const };
   }
   if (form.get("intent") === "toggle" && id) {
     const { error } = await client.from("brands").update({ is_active: form.get("active") === "true" }).eq("id", id);
-    return error ? data({ ok: false, reason: error.message }, { status: 400 }) : { ok: true as const };
+    return error ? data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 }) : { ok: true as const };
   }
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });
 }

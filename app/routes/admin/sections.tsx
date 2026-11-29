@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { Link, data } from "react-router";
 import type { Route } from "./+types/sections";
 import { clearPublicSettingsCache } from "~/features/settings/api";
@@ -175,14 +177,14 @@ export async function action({ request, params }: Route.ActionArgs) {
     const res = await client.rpc("fn_admin_set_setting", {
       p_key: "site.general", p_value: { ...((g?.value ?? {}) as Record<string, unknown>), vendor_registration_enabled: reg },
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
   }
 
   // merge: keep keys this card does not edit
   const { data: prev } = await client.from("settings").select("value").eq("key", section).maybeSingle();
   const merged = { ...((prev?.value ?? {}) as Record<string, unknown>), ...value };
   const res = await client.rpc("fn_admin_set_setting", { p_key: section, p_value: merged });
-  if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+  if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
   const r = res.data as { ok: boolean; reason?: string };
   // footer / contact page read these through the cached public settings
   if (section === "site.social" || section === "site.contact") clearPublicSettingsCache();
@@ -213,7 +215,7 @@ function SectionCard({ title, hint, section, children }: {
             <Button type="submit" size="sm" loading={busy}>{t("st.save")}</Button>
             {ok ? <span className="text-sm font-bold text-success-strong">{t("ve.saved")}</span> : null}
             {fetcher.data && fetcher.data.ok === false ? (
-              <span role="alert" className="text-xs font-bold text-danger">{String(fetcher.data.reason)}</span>
+              <span role="alert" className="text-xs font-bold text-danger">{errorText(fetcher.data.reason, t)}</span>
             ) : null}
           </div>
         </fetcher.Form>
@@ -440,7 +442,7 @@ function IntegrationsCard({ data: d, kashier, lang }: {
           <input type="hidden" name="intent" value="test_email" />
           <Button type="submit" size="sm" variant="outline" loading={fetcher.state !== "idle"}>{t("st.int.testEmail")}</Button>
           {res?.ok ? <span className="text-xs font-bold text-success-strong">{t("st.int.testSent", { to: res.to })}</span> : null}
-          {res && res.ok === false ? <span className="text-xs font-bold text-danger">{t("st.int.testFailed")}: {res.reason}</span> : null}
+          {res && res.ok === false ? <span className="text-xs font-bold text-danger">{t("st.int.testFailed")}: {errorText(res.reason, t)}</span> : null}
         </fetcher.Form>
       ) : null,
     },

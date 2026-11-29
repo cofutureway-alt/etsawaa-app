@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/tags";
 import { useFetcher } from "react-router";
@@ -52,7 +53,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!nameAr || !nameEn) return { ok: false as const, reason: "invalid" };
     const slug = `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const { error } = await client.from("tags").insert({ name_ar: nameAr, name_en: nameEn, slug });
-    if (error) return { ok: false as const, reason: error.message.includes("duplicate") ? "duplicate" : error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("duplicate") ? "duplicate" : undefined) };
     return { ok: true as const };
   }
   if (intent === "delete") {

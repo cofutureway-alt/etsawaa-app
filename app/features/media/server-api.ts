@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { processUpload, processedObjectPath } from "~/lib/media-pipeline.server";
 import {
   detectKind,
@@ -121,7 +122,9 @@ export async function updateFile(
 }
 
 export async function fileUsage(db: SupabaseClient, path: string): Promise<MediaUsageRef[]> {
-  const { data, error } = await db.rpc("fn_media_usage", { p_path: path });
+  const service = getSupabaseAdminClient();
+  if (!service) throw new Error("Media usage service unavailable");
+  const { data, error } = await service.rpc("fn_media_usage", { p_path: path });
   if (error) throw new Error(error.message);
   return (data ?? []) as MediaUsageRef[];
 }

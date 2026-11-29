@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/coupons";
 import { useState } from "react";
@@ -160,7 +162,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       created_by: (await getViewer(client))?.viewer?.user.id ?? null,
     }).select("id").single();
     if (error) {
-      return data({ ok: false, reason: error.code === "23505" ? "dup_code" : error.message }, { status: 400 });
+      return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_code" : undefined) }, { status: 400 });
     }
     const newId = (res as { id: string }).id;
     await writeScopes(newId, parsedScopes);
@@ -194,7 +196,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       ends_at: f.endsAt ? new Date(f.endsAt).toISOString() : null,
     }).eq("id", id);
     if (error) {
-      return data({ ok: false, reason: error.code === "23505" ? "dup_code" : error.message }, { status: 400 });
+      return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_code" : undefined) }, { status: 400 });
     }
     await writeScopes(id, parsedScopes);
     await client.rpc("fn_audit", {
@@ -209,7 +211,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     const status = String(form.get("status") ?? "") === "active" ? "disabled" : "active";
     const { error } = await client.from("coupons").update({ status }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "coupon.status", p_entity: "coupons", p_entity_id: id, p_before: null, p_after: { status },
     });
@@ -221,7 +223,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!id) return data({ ok: false, reason: "bad_id" }, { status: 400 });
     // Soft delete: coupons are referenced by coupon_redemptions and orders.
     const { error } = await client.from("coupons").update({ status: "disabled" }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "coupon.deleted", p_entity: "coupons", p_entity_id: id, p_before: null, p_after: { status: "disabled" },
     });
@@ -419,7 +421,7 @@ export default function AdminCoupons({ loaderData }: Route.ComponentProps) {
 
           {fetcher.data && !fetcher.data.ok ? (
             <p role="alert" className="mt-2 text-xs font-bold text-danger">
-              {fetcher.data.reason === "dup_code" ? t("cp.dupCode") : String(fetcher.data.reason)}
+              {fetcher.data.reason === "dup_code" ? t("cp.dupCode") : errorText(fetcher.data.reason, t)}
             </p>
           ) : null}
           <div className="mt-3 flex justify-end gap-2">

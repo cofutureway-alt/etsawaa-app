@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/customer-wallets_.$id";
 import { useState } from "react";
@@ -94,7 +96,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const res = await client.rpc("fn_admin_wallet_adjust", {
       p_user: userId, p_amount: amount, p_reason: String(form.get("reason") ?? ""), p_op: op,
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -110,7 +112,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_user: userId, p_amount: amount, p_expires_at: expiresAt,
       p_reason: String(form.get("reason") ?? ""), p_op: op,
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -119,7 +121,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const res = await client.rpc("fn_admin_wallet_gift_cancel", {
       p_gift_id: String(form.get("gift_id") ?? ""), p_reason: String(form.get("reason") ?? ""),
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -298,7 +300,7 @@ export default function AdminCustomerWallet({ loaderData }: Route.ComponentProps
       </Dialog>
 
       {fetcher.data && !fetcher.data.ok ? (
-        <p role="alert" className="text-xs font-bold text-danger">{String(fetcher.data.reason)}</p>
+        <p role="alert" className="text-xs font-bold text-danger">{errorText(fetcher.data.reason, t)}</p>
       ) : null}
       <p className="text-2xs text-text-faint">
         {activeGifts.length > 0 ? t("cw.activeGifts", { count: activeGifts.length }) : null}

@@ -51,7 +51,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.rpc("fn_admin_vendor_summary", { p_vendor: vendorId }),
     client.from("vendor_penalties").select("id, amount_piastres, reason, status, created_at")
       .eq("vendor_id", vendorId).order("created_at", { ascending: false }).limit(10),
-    client.from("ad_campaigns").select("id, source, status, started_at, ends_at, ad_packages(name_ar, name_en)")
+    client.from("ad_campaigns").select("id, source, status, started_at, ends_at, impressions, clicks, ad_packages(name_ar, name_en)")
       .eq("vendor_id", vendorId)
       .order("started_at", { ascending: false }).limit(10),
     client.from("order_vendor_groups")
@@ -237,11 +237,12 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
             <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>
           ) : (
             <ul className="mt-2 flex flex-col divide-y divide-border/60">
-              {loaderData.ads.map((a: { id: string; source: string; status: string; started_at: string; ad_packages?: { name_ar: string; name_en: string } | null }) => (
+              {loaderData.ads.map((a: { id: string; source: string; status: string; started_at: string; impressions: number; clicks: number; ad_packages?: { name_ar: string; name_en: string } | null }) => (
                 <li key={a.id} className="py-1.5 text-sm">
                   <span className="font-bold text-text">{a.ad_packages ? (en ? a.ad_packages.name_en : a.ad_packages.name_ar) : "—"}</span>
                   <span className="ms-2 rounded-md bg-surface-tint px-1.5 py-0.5 text-2xs font-bold text-text-muted">{t(`ads.source_${a.source}`)}</span>
-                  <span className="block text-xs text-text-muted" dir="ltr">{a.started_at?.slice(0, 10)} · {a.status}</span>
+                  <p className="text-sm text-text-muted">{t("adStats.totals", { views: a.impressions, clicks: a.clicks })}</p>
+                  <span className="block text-xs text-text-muted">{a.started_at?.slice(0, 10)} · {t(`va.status_${a.status}`, { defaultValue: t("va.status_expired") })}</span>
                 </li>
               ))}
             </ul>

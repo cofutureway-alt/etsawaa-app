@@ -10,7 +10,6 @@ import { Listing } from "~/components/catalog/Listing";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { SearchBox } from "~/components/catalog/SearchBox";
 import { getSpotlightStores } from "~/features/ads/ads.server";
-import { useAdImpressions } from "~/features/ads/ad-tracking";
 import { VendorCard } from "~/components/catalog/VendorCard";
 import { SearchSkeleton } from "~/skeletons/search";
 
@@ -54,7 +53,6 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const { lang, q, data, suggestion } = loaderData;
   const spotlight = loaderData.spotlight ?? { stores: [], campaignOf: {} };
-  useAdImpressions(Object.values(spotlight.campaignOf));
 
   if (!q) {
     return (
@@ -81,7 +79,7 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
           <span className="rounded-full border border-border px-2 py-0.5 text-2xs font-bold text-text-muted">{t("ads.sponsored")}</span>
         </h2>
         <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {spotlight.stores.map((store) => <li key={store.id} className="min-w-0"><VendorCard store={store} lang={lang} /></li>)}
+          {spotlight.stores.map((store) => <li key={store.id} className="min-w-0"><VendorCard store={store} lang={lang} ad={spotlight.campaignOf[store.id] ? { id: spotlight.campaignOf[store.id]!, placement: "store_spotlight" } : undefined} /></li>)}
         </ul>
       </section>
     ) : null}

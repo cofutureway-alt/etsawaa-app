@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import { Link, data, useFetcher } from "react-router";
 import type { Route } from "./+types/packaging";
@@ -58,7 +59,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "delete") {
     const { data: res, error } = await client.rpc("fn_admin_delete_packaging_item", { p_item_id: str(form, "id") });
-    if (error) return data({ ok: false, reason: error.message }, { status: 500 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 500 }) }, { status: 500 });
     const r = res as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -67,7 +68,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = str(form, "id");
     const active = form.get("active") === "true";
     const { error } = await client.from("packaging_items").update({ is_active: active, updated_at: new Date().toISOString() }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "packaging.item_active", p_entity: "packaging_items", p_entity_id: id, p_before: null, p_after: { is_active: active } });
     return { ok: true as const };
   }
@@ -112,7 +113,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       ? await client.from("packaging_items").update(row).eq("id", id).select("id").single()
       : await client.from("packaging_items").insert({ ...row, created_by: viewer.user.id }).select("id").single();
     if (res.error) {
-      return data({ ok: false, reason: /duplicate|unique/i.test(res.error.message) ? "sku_taken" : res.error.message }, { status: 400 });
+      return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }, /duplicate|unique/i.test(res.error.message) ? "sku_taken" : undefined) }, { status: 400 });
     }
     await client.rpc("fn_audit", {
       p_action: id ? "packaging.item_updated" : "packaging.item_created", p_entity: "packaging_items",

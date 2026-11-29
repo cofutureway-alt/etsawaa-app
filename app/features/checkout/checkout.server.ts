@@ -221,7 +221,7 @@ export async function checkoutAction(request: Request, params: { lang?: string }
         address,
       },
     });
-    if (error) return data({ ok: false, reason: "server_error", detail: error.message }, { status: 500 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 500 }) }, { status: 500 });
     const r = res as { ok: boolean; reason?: string; number?: string; cap_piastres?: number; names?: string; payment_method?: string };
     if (!r.ok) {
       return data({ ok: false, reason: r.reason ?? "server_error", cap_piastres: r.cap_piastres, names: r.names }, { status: 400 });
@@ -267,3 +267,4 @@ export async function checkoutAction(request: Request, params: { lang?: string }
 
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });
 }
+import { databaseError } from "~/lib/error-log.server";

@@ -35,6 +35,7 @@ export function Listing({
   zeroSuggestion,
   /** extra content under the title row (brand intro, sub-category carousel) */
   intro,
+  adCampaigns,
 }: {
   lang: string;
   result: SearchResult | null;
@@ -49,6 +50,7 @@ export function Listing({
   description?: string;
   zeroSuggestion?: string | null;
   intro?: ReactNode;
+  adCampaigns?: Record<string, import("~/features/ads/ad-tracking").AdTracking>;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -185,7 +187,7 @@ export function Listing({
             )
           ) : (
             <>
-              <ProductGrid cards={result.items} lang={lang} wishedIds={wishedIds} eagerFirst={4} />
+              <ProductGrid cards={result.items} lang={lang} wishedIds={wishedIds} eagerFirst={4} adCampaigns={adCampaigns} />
               <Pagination
                 page={result.page}
                 perPage={result.per_page}

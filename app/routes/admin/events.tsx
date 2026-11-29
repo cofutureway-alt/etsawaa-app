@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/events";
 import { useTranslation } from "react-i18next";
@@ -88,7 +89,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       ends_at: new Date(`${year}-11-30T23:59:59Z`).toISOString(),
       status: "active",
     });
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "event.created", p_entity: "events", p_entity_id: null, p_before: null, p_after: { bf: true } });
     return { ok: true as const };
   }
@@ -98,7 +99,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const status = String(form.get("status") ?? "");
     if (!["draft", "active", "ended"].includes(status)) return data({ ok: false, reason: "bad_status" }, { status: 400 });
     const { error } = await client.from("events").update({ status }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "event.status", p_entity: "events", p_entity_id: id, p_before: null, p_after: { status } });
     return { ok: true as const };
   }
@@ -110,13 +111,13 @@ export async function action({ request, params }: Route.ActionArgs) {
       ref_id: String(form.get("category_id") ?? ""),
       percent: Math.min(90, Math.max(1, Math.trunc(Number(form.get("percent") ?? 0)))),
     });
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     return { ok: true as const };
   }
 
   if (intent === "discount_del") {
     const { error } = await client.from("event_discounts").delete().eq("id", String(form.get("id") ?? ""));
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     return { ok: true as const };
   }
 
@@ -128,7 +129,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_status: String(form.get("status") ?? ""),
       p_reason: String(form.get("reason") ?? ""),
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }

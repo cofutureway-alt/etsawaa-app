@@ -11,7 +11,6 @@ import { formatPiastres } from "~/lib/money";
 import { getProductPage, getStoreProducts } from "~/features/storefront/api";
 import { getRelatedProductsWide } from "~/features/storefront/related";
 import { getActiveAds, getAdProductCards, pickRandom } from "~/features/ads/ads.server";
-import { sendAdEvent, useAdImpressions } from "~/features/ads/ad-tracking";
 import { ProductAdCarousel, type ProductPageBanner } from "~/components/catalog/ProductAdCarousel";
 import { toggleCompare } from "~/features/discovery/compare";
 import { getViewer } from "~/lib/auth/guards";
@@ -111,7 +110,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   ]);
   const pageBanners: ProductPageBanner[] = ((bannerRows ?? []) as Array<Omit<ProductPageBanner, "campaign"> & { vendor_id: string | null }>)
     .filter((b) => b.image_path)
-    .map(({ vendor_id, ...b }) => ({ ...b, campaign: vendor_id ? bannerAds.find((a) => a.vendor_id === vendor_id)?.id ?? null : null }));
+    .map(({ vendor_id: _vendor, ...b }) => ({ ...b, campaign: bannerAds.find((a) => a.banner_id === b.id)?.id ?? null }));
   return { lang, page, related, moreFromStore, wishedIds, requestedKey, viewerId: viewer?.user.id ?? null, slug, reviewItemId, sponsored, pageBanners };
 }
 
@@ -179,8 +178,6 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
   const toast = useToast();
   const navigate = useNavigate();
   const lang = loaderData.lang;
-  useAdImpressions([...(loaderData.sponsored ?? []).map((s) => s.campaign),
-    ...(loaderData.pageBanners ?? []).map((b) => b.campaign).filter((c): c is string => Boolean(c))]);
   const page = loaderData.page;
   const card = page.card;
   const name = lang === "ar" ? card.name_ar || card.name_en : card.name_en || card.name_ar;
@@ -492,8 +489,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           </h2>
           <ul className="grid grid-cols-2 gap-3 sm:max-w-xl">
             {(loaderData.sponsored ?? []).map((s) => (
-              <li key={s.campaign} onClickCapture={() => sendAdEvent(s.campaign, "click")}>
-                <ProductCard card={s.card} lang={lang} wished={loaderData.wishedIds.has(s.card.id)} />
+              <li key={s.campaign}>
+                <ProductCard ad={{ id: s.campaign, placement: "product_page" }} card={s.card} lang={lang} wished={loaderData.wishedIds.has(s.card.id)} />
               </li>
             ))}
           </ul>

@@ -4,6 +4,7 @@ import { Rating } from "~/components/ui/Rating";
 import { ChevronRightIcon } from "~/components/ui/icons";
 import type { StoreCard } from "~/features/storefront/api";
 import { MediaImg } from "./MediaImg";
+import { sendAdEvent, useAdVisibility, type AdTracking } from "~/features/ads/ad-tracking";
 
 /**
  * Store card for the vendors page / featured-vendors strip (S-07).
@@ -13,8 +14,9 @@ import { MediaImg } from "./MediaImg";
  * (rating, catalogue size) share a single footer rule. Centering everything
  * left the card with no anchor and no way in; the whole card is the link.
  */
-export function VendorCard({ store, lang }: { store: StoreCard; lang: string }) {
+export function VendorCard({ store, lang, ad }: { store: StoreCard; lang: string; ad?: AdTracking }) {
   const { t } = useTranslation();
+  const adRef = useAdVisibility<HTMLElement>(ad);
   const name = lang === "ar" ? store.store_name_ar || store.store_name_en : store.store_name_en || store.store_name_ar;
   const level = lang === "ar" ? store.level_name_ar : store.level_name_en;
   // the bio stays on the store page; the card names the store's main categories
@@ -34,6 +36,8 @@ export function VendorCard({ store, lang }: { store: StoreCard; lang: string }) 
 
   return (
     <article
+      ref={adRef}
+      onClickCapture={(event) => { if (ad && (event.target as Element).closest("a")) sendAdEvent(ad.id, "click", ad.placement); }}
       className={`group relative flex h-full flex-col rounded-lg border bg-surface transition-colors duration-200 hover:border-border-strong ${
         store.is_featured ? "border-featured" : "border-border"
       }`}

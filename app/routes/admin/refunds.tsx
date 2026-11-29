@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/refunds";
 import { useState } from "react";
@@ -165,14 +166,14 @@ export async function action({ request, params }: Route.ActionArgs) {
         ...(form.get("credit_destination") ? { credit_destination: String(form.get("credit_destination")) } : {}),
       },
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
 
   if (intent === "received") {
     const res = await client.rpc("fn_admin_return_received", { p_request_id: requestId, p_note: null });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -183,7 +184,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_method: String(form.get("method") ?? "original"),
       p_reference: String(form.get("reference") ?? ""),
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }
@@ -335,7 +336,7 @@ export default function AdminRefunds({ loaderData }: Route.ComponentProps) {
                       <Button type="submit" disabled={busy}>{t("rf.submit")}</Button>
                     </div>
                     {fetcher.data && !fetcher.data.ok ? (
-                      <p role="alert" className="text-xs font-bold text-danger">{decisionError(String(fetcher.data.reason ?? ""), t)}</p>
+          <p role="alert" className="text-xs font-bold text-danger">{decisionError(fetcher.data.reason ?? "", t)}</p>
                     ) : null}
                   </fetcher.Form>
                 ) : r.status === "approved" && r.logistics_status === "awaiting_return" ? (

@@ -4,6 +4,7 @@ import { PRODUCT_CARD_COLUMNS, STORE_COLUMNS, type ProductCard, type StoreCard }
 /** One live paid placement (v_active_ads). */
 export interface ActiveAd {
   id: string;
+  banner_id: string | null;
   placement: string;
   section: string | null;
   spot: string | null;
@@ -20,7 +21,7 @@ export interface ActiveAd {
 export async function getActiveAds(client: SupabaseClient, placements: string[]): Promise<ActiveAd[]> {
   const { data, error } = await client
     .from("v_active_ads")
-    .select("id, placement, section, spot, category_id, template, product_id, vendor_id, image_path, link_url, position")
+    .select("id, placement, section, spot, category_id, template, product_id, vendor_id, image_path, link_url, position, banner_id")
     .in("placement", placements)
     .order("position");
   if (error) return []; // ads never break a page

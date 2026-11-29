@@ -49,7 +49,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   { id: "reports", perms: ["reports.view", "logs.view"] },
   { id: "content", perms: ["blog.manage", "pages.manage", "legal.manage", "media.manage"] },
   { id: "support", perms: ["contact.manage"] },
-  { id: "platform", perms: ["zones.manage", "settings.general", "settings.sections", "settings.documents", "settings.email_templates", "staff.manage"] },
+  { id: "platform", perms: ["zones.manage", "settings.view", "settings.general", "settings.sections", "settings.documents", "settings.email_templates", "staff.manage"] },
 ];
 
 export const ALL_PERMISSIONS: readonly string[] = PERMISSION_GROUPS.flatMap((g) => g.perms);

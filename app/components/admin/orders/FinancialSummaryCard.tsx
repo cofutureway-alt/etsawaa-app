@@ -9,7 +9,9 @@ import { makeMoneyFormatter, type OrderActionData } from "./shared";
 export function FinancialSummaryCard({
   order,
   en,
+  allDelivered,
 }: {
+  allDelivered: boolean;
   order: OrderRow;
   en: boolean | undefined;
 }) {
@@ -94,10 +96,13 @@ export function FinancialSummaryCard({
           <input type="hidden" name="intent" value="cod_collect" />
           <button
             type="submit"
-            className="w-full cursor-pointer rounded-lg bg-action px-4 py-2.5 text-xs font-extrabold text-on-action hover:bg-action-hover transition-colors shadow-1"
+            disabled={!allDelivered || codFetcher.state !== "idle"}
+            title={!allDelivered ? t("order.codNotDelivered") : undefined}
+            className="w-full cursor-pointer rounded-lg bg-action px-4 py-2.5 text-xs font-extrabold text-on-action hover:bg-action-hover transition-colors shadow-1 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t("order.codCollect")}
           </button>
+          {!allDelivered ? <p className="mt-2 text-sm text-text-muted">{t("order.codNotDelivered")}</p> : null}
         </codFetcher.Form>
       ) : null}
 
@@ -105,7 +110,7 @@ export function FinancialSummaryCard({
         <p role="alert" className="text-xs font-semibold text-danger">
           {codFetcher.data.reason === "already_collected"
             ? t("order.codAlreadyCollected")
-            : t("order.updateFailed")}
+            : codFetcher.data.reason === "not_delivered" ? t("order.codNotDelivered") : t("order.updateFailed")}
         </p>
       ) : null}
     </section>

@@ -11,17 +11,19 @@ export function ProductGrid({
   lang,
   wishedIds = new Set<string>(),
   eagerFirst = 0,
+  adCampaigns,
 }: {
   cards: ProductCardRow[];
   lang: string;
   wishedIds?: Set<string>;
   eagerFirst?: number;
+  adCampaigns?: Record<string, import("~/features/ads/ad-tracking").AdTracking>;
 }) {
   return (
     <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" aria-busy="false">
       {cards.map((card, index) => (
         <li key={card.id} className="min-w-0">
-          <ProductCard card={card} lang={lang} wished={wishedIds.has(card.id)} eager={index < eagerFirst} />
+          <ProductCard card={card} lang={lang} wished={wishedIds.has(card.id)} eager={index < eagerFirst} ad={adCampaigns?.[card.id]} />
         </li>
       ))}
     </ul>

@@ -14,6 +14,8 @@ import { GoogleButton, OrDivider } from "~/components/auth/GoogleButton";
 import { acceptanceEvidence, getLegalDoc } from "~/features/legal/legal.server";
 import { getViewerContext } from "~/lib/auth/guards";
 import { RegisterSkeleton } from "~/skeletons/auth/register";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { checkSignupPhone } from "~/features/auth/signup-phone.server";
 
 
 export async function loader({ params, request }: Route.LoaderArgs) {
@@ -84,8 +86,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const input = parsed.data;
   // a number on a CONFIRMED account can't be reused (unconfirmed holders are released by the sign-up trigger)
-  const taken = await client.rpc("fn_signup_phone_taken", { p_phone: input.phone });
-  if (taken.data === true) {
+  const phoneCheck = await checkSignupPhone(request, input.phone, getSupabaseAdminClient());
+  if (phoneCheck === "rate_limited") return data<RegisterActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
+  if (phoneCheck === "unavailable") return data<RegisterActionData>({ ok: false, formError: "db_not_connected" }, { status: 503 });
+  if (phoneCheck === "taken") {
     return data<RegisterActionData>({ ok: false, fieldErrors: { phone: "phone:taken" } });
   }
   const siteUrl = process.env.SITE_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;

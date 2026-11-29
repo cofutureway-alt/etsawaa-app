@@ -739,6 +739,7 @@ function SenderRow({ s, c }: { s: SenderView; c: MsgCopy }) {
 
 function TestPanel(props: MessagesData & { c: MsgCopy }) {
   const { c } = props;
+  const { t } = useTranslation();
   const fetcher = useFetcher<MessagesResult>();
   const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [sender, setSender] = useState("");
@@ -766,7 +767,7 @@ function TestPanel(props: MessagesData & { c: MsgCopy }) {
           </label>
         ) : null}
         <PhoneInput label={c.phone} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
-        {fetcher.data && !fetcher.data.ok ? <ErrorNote text={c.reasons[fetcher.data.reason] ?? fetcher.data.reason} /> : null}
+        {fetcher.data && !fetcher.data.ok ? <ErrorNote text={c.reasons[fetcher.data.reason] ?? t("admin.err_failed")} /> : null}
         <Button type="submit" disabled={phone.replace(/\D/g, "").length < 10} loading={fetcher.state !== "idle"}>{c.send}</Button>
       </form>
     </Panel>

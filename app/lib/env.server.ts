@@ -6,6 +6,11 @@
 
 import { readFileSync } from "node:fs";
 
+/** Host-provided only; never exposed to clients. */
+export function getAdEventSalt(): string | null {
+  return process.env.AD_EVENT_SALT?.trim() || null;
+}
+
 /**
  * `node --env-file=.env` only covers `npm start`. Any other entry point
  * (`node build/server/index.js`, a preview server, a host that injects nothing)

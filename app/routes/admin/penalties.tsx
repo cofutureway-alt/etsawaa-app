@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/penalties";
@@ -100,7 +101,7 @@ export async function action({ request, params }: Route.ActionArgs) {
           key: `rule_${Date.now().toString(36)}`,
         });
     if (error) {
-      return data({ ok: false, reason: error.message.includes("responsible_not_staff") ? "responsible_not_staff" : error.message }, { status: 400 });
+      return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.message.includes("responsible_not_staff") ? "responsible_not_staff" : undefined) }, { status: 400 });
     }
     await client.rpc("fn_audit", {
       p_action: id ? "penalty_rule.updated" : "penalty_rule.created",
@@ -113,7 +114,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     // SOFT delete — history preserved (AGENT §18)
     const { error } = await client.from("penalty_rules").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "penalty_rule.deleted", p_entity: "penalty_rules", p_entity_id: id, p_before: null, p_after: { soft: true } });
     return { ok: true as const };
   }
@@ -123,7 +124,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_penalty_id: String(form.get("id") ?? ""),
       p_reason: String(form.get("reason") ?? ""),
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 500 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 500 }) }, { status: 500 });
     const r = res.data as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
   }

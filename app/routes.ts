@@ -130,6 +130,7 @@ export default [
       route("users", "routes/admin/users.tsx"),
       route("users/:id", "routes/admin/user-profile.tsx", { id: "admin-user-profile" }),
       route("settings", "routes/admin/settings.tsx"),
+      route("settings/errors", "routes/admin/error-logs.tsx"),
       route("logs", "routes/admin/logs.tsx"),
       // Phase 02 — media library + limits + catalog setup
       route("media", "routes/admin/media.tsx"),
@@ -230,6 +231,7 @@ export default [
   route("api/panel-product-suggest", "routes/api/panel-product-suggest.ts"),
   // paid placement impressions / clicks
   route("api/ad-event", "routes/api/ad-event.ts"),
+  route("api/ad-stats", "routes/api/ad-stats.ts"),
   // product-card "Choose options" popup payload
   route("api/product-quick", "routes/api/product-quick.ts"),
   route("api/exchange-options", "routes/api/exchange-options.ts"),

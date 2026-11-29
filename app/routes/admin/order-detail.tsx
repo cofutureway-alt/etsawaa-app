@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data } from "react-router";
 import type { Route } from "./+types/order-detail";
 import { useTranslation } from "react-i18next";
@@ -150,7 +151,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { error } = await client.from("order_notes").insert({
       order_id: order.id, body, is_internal: isInternal, author: viewer.user.id,
     });
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "order.note.added", p_entity: "orders", p_entity_id: order.id,
       p_before: null, p_after: { internal: isInternal },
@@ -196,7 +197,7 @@ export default function AdminOrderDetail({ loaderData }: Route.ComponentProps) {
 
         {/* Right Column (4 cols): Order Financial Summary, Delivery Info, Print Center */}
         <aside className="space-y-6 lg:col-span-4">
-          <FinancialSummaryCard order={order} en={en} />
+          <FinancialSummaryCard order={order} en={en} allDelivered={groups.length > 0 && groups.every((group: { status: string }) => group.status === "delivered")} />
           <DeliveryInfoCard order={order} geo={loaderData.geo} en={en} />
           <PrintCenterCard
             groups={groups}

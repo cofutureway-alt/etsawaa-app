@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/mega-menu";
 import { useTranslation } from "react-i18next";
@@ -58,7 +59,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return data({ ok: false, reason: "bad_category" }, { status: 400 });
   if (intent === "delete") {
     const { error } = await client.from("mega_menu_art").delete().eq("category_id", id);
-    return error ? data({ ok: false, reason: error.message }, { status: 400 }) : { ok: true };
+    return error ? data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 }) : { ok: true };
   }
   const image = String(form.get("image_path") ?? "").trim();
   const link = String(form.get("link_url") ?? "").trim();
@@ -72,7 +73,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     is_active: form.get("is_active") === "on",
     updated_at: new Date().toISOString(),
   });
-  return error ? data({ ok: false, reason: error.message }, { status: 400 }) : { ok: true };
+  return error ? data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 }) : { ok: true };
 }
 
 export default function AdminMegaMenu({ loaderData }: Route.ComponentProps) {

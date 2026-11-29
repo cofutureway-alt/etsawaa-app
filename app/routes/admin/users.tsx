@@ -124,7 +124,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const siteUrl = process.env.SITE_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;
     return createUserFromAdmin(client, viewer, form, { lang, siteUrl });
   }
-  return handleUserAction(client, form);
+  return handleUserAction(client, form, request);
 }
 
 type BulkOp = "ban" | "unban" | "delete" | "role";

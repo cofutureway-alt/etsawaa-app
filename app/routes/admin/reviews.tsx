@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/reviews";
 import { useState } from "react";
@@ -98,7 +99,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ ok: false, reason: "reason_required" }, { status: 400 });
   }
   const { error } = await client.from("reviews").update({ status: decision }).eq("id", id);
-  if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
   await client.rpc("fn_audit", {
     p_action: "review.moderated", p_entity: "reviews", p_entity_id: id, p_before: null, p_after: { decision },
   });

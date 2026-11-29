@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { BANNER_SIZES } from "~/components/catalog/FitBanner";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/banners";
@@ -87,11 +88,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
     if (id) {
       const { error } = await client.from("banners").update(payload).eq("id", id);
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     }
     else {
       const { error } = await client.from("banners").insert(payload);
-      if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+      if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     }
     await client.rpc("fn_audit", { p_action: id ? "banner.updated" : "banner.created", p_entity: "banners", p_entity_id: id || null, p_before: null, p_after: payload });
     return { ok: true as const };
@@ -99,7 +100,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "delete") {
     const { error } = await client.from("banners").delete().eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "banner.deleted", p_entity: "banners", p_entity_id: id, p_before: null, p_after: null });
     return { ok: true as const };
   }

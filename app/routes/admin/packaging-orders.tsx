@@ -1,3 +1,4 @@
+import { errorText } from "~/lib/errors";
 import { Link, data } from "react-router";
 import type { Route } from "./+types/packaging-orders";
 import { useTranslation } from "react-i18next";
@@ -142,7 +143,7 @@ export default function AdminPackagingOrders({ loaderData }: Route.ComponentProp
               <td className="p-2.5 text-xs">{t(`pkg.k_${p.kind}`)} · {t(`pkg.m_${p.method}`)}</td>
               <td className="p-2.5">
                 <Badge tone={p.status === "succeeded" ? (p.kind === "overpayment" ? "warning" : "success") : p.status === "failed" ? "danger" : "neutral"}>{t(`pkg.ps_${p.status}`)}</Badge>
-                {p.failure_reason ? <span className="block text-2xs text-text-muted">{t(`pkg.fail_${p.failure_reason}`, { defaultValue: p.failure_reason })}</span> : null}
+                {p.failure_reason ? <span className="block text-2xs text-text-muted">{t(`pkg.fail_${p.failure_reason}`, { defaultValue: errorText(p.failure_reason, t) })}</span> : null}
               </td>
               <td className="num p-2.5 font-bold">{p.kind === "refund" ? "−" : ""}{money(p.amount_piastres)}</td>
               <td className="num p-2.5 text-2xs text-text-muted" dir="ltr">{p.provider_ref}</td>

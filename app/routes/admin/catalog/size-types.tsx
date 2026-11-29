@@ -67,11 +67,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { error } = id
       ? await client.from("size_types").update(payload).eq("id", id)
       : await client.from("size_types").insert({ ...payload, code: slug(payload.name_en) || `type_${Date.now().toString(36)}` });
-    return error ? fail(error.message.includes("duplicate") ? "duplicate" : error.message) : { ok: true as const };
+    return error ? fail(await databaseError(error, { request, status: 400 }, error.message.includes("duplicate") ? "duplicate" : undefined)) : { ok: true as const };
   }
   if (intent === "type_delete") {
     const { error } = await client.from("size_types").delete().eq("id", str("id"));
-    return error ? fail(error.message) : { ok: true as const };
+    return error ? fail(await databaseError(error, { request, status: 400 })) : { ok: true as const };
   }
   if (intent === "size_add") {
     const attributeId = str("attribute_id");
@@ -82,19 +82,19 @@ export async function action({ request, params }: Route.ActionArgs) {
       attribute_id: attributeId, size_type_id: str("size_type_id"),
       label_ar: labelAr, label_en: labelEn, code: `size_${slug(labelEn) || Date.now().toString(36)}`, sort: (count ?? 0) + 1,
     });
-    return error ? fail(error.message.includes("duplicate") ? "duplicate" : error.message) : { ok: true as const };
+    return error ? fail(await databaseError(error, { request, status: 400 }, error.message.includes("duplicate") ? "duplicate" : undefined)) : { ok: true as const };
   }
   if (intent === "size_remove") {
     // soft delete: sizes already used by products keep working on old orders
     const { error } = await client.from("attribute_options").update({ deleted_at: new Date().toISOString() }).eq("id", str("id"));
-    return error ? fail(error.message) : { ok: true as const };
+    return error ? fail(await databaseError(error, { request, status: 400 })) : { ok: true as const };
   }
   if (intent === "cat_add" || intent === "cat_remove") {
     const row = { size_type_id: str("size_type_id"), category_id: str("category_id") };
     const { error } = intent === "cat_add"
       ? await client.from("size_type_categories").upsert(row, { onConflict: "size_type_id,category_id" })
       : await client.from("size_type_categories").delete().eq("size_type_id", row.size_type_id).eq("category_id", row.category_id);
-    return error ? fail(error.message) : { ok: true as const };
+    return error ? fail(await databaseError(error, { request, status: 400 })) : { ok: true as const };
   }
   return fail("bad_intent");
 }
@@ -238,3 +238,4 @@ export function ErrorBoundary() {
 export function HydrateFallback() {
   return <AdminCatalogSizeTypesSkeleton />;
 }
+import { databaseError } from "~/lib/error-log.server";

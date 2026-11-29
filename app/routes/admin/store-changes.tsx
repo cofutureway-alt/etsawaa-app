@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/store-changes";
 import { Link, data, useFetcher } from "react-router";
@@ -66,7 +67,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     p_decision: String(form.get("decision") ?? ""),
     p_reason: String(form.get("reason") ?? "").trim() || null,
   });
-  if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
   const r = res as { ok: boolean; reason?: string };
   return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 });
 }

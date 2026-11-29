@@ -14,6 +14,7 @@ import { useCart } from "~/features/cart/store";
 import { MediaImg } from "./MediaImg";
 import { QuickBuyDialog } from "./QuickBuyDialog";
 import { WishlistHeart } from "./WishlistHeart";
+import { sendAdEvent, useAdVisibility, type AdTracking } from "~/features/ads/ad-tracking";
 
 export function productSlug(card: { slug_ar: string; slug_en: string }, lang: string): string {
   const slug = lang === "en" ? card.slug_en || card.slug_ar : card.slug_ar || card.slug_en;
@@ -32,13 +33,16 @@ export function ProductCard({
   lang,
   wished = false,
   eager = false,
+  ad,
 }: {
   card: ProductCardRow;
   lang: string;
   wished?: boolean;
   eager?: boolean;
+  ad?: AdTracking;
 }) {
   const { t } = useTranslation();
+  const adRef = useAdVisibility<HTMLElement>(ad);
   const toast = useToast();
   const navigate = useNavigate();
   const params = useParams();
@@ -95,6 +99,8 @@ export function ProductCard({
 
   return (
     <article
+      ref={adRef}
+      onClickCapture={(event) => { if (ad && (event.target as Element).closest("a")) sendAdEvent(ad.id, "click", ad.placement); }}
       // h-full: every card in a row / carousel is as tall as the tallest one
       className={`group relative flex h-full flex-col overflow-hidden rounded-lg border bg-surface transition-shadow duration-200 hover:shadow-1 ${
         card.is_featured ? "border-featured border-2" : "border-border"

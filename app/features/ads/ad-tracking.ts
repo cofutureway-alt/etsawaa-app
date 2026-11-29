@@ -1,28 +1,40 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { observeAdVisibility } from "./visibility";
+
+export interface AdTracking { id: string; placement: string }
 
 /** Send an ad impression / click (best effort, never blocks the page). */
-export function sendAdEvent(id: string, kind: "view" | "click") {
+export function sendAdEvent(id: string, kind: "view" | "click", placement: string) {
   try {
-    const body = JSON.stringify({ id, kind });
+    try {
+      const key = `ad-event:${id}:${kind}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch { /* server still deduplicates without browser storage */ }
+    const body = JSON.stringify({ id, kind, placement });
     if (kind === "click" && typeof navigator !== "undefined" && navigator.sendBeacon) {
-      navigator.sendBeacon("/api/ad-event", new Blob([body], { type: "application/json" }));
-      return;
+      if (navigator.sendBeacon("/api/ad-event", new Blob([body], { type: "application/json" }))) return;
     }
     void fetch("/api/ad-event", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => undefined);
   } catch { /* ignore */ }
 }
 
-/** One impression per campaign per browser session. */
-export function useAdImpressions(campaignIds: string[]) {
-  const key = campaignIds.join(",");
+/** Observe the actual element; offscreen and inactive slides never qualify. */
+export function useAdVisibility<T extends HTMLElement>(ad?: AdTracking | null, enabled = true) {
+  const ref = useRef<T>(null);
+  const id = ad?.id, placement = ad?.placement;
   useEffect(() => {
-    for (const id of campaignIds) {
-      try {
-        const k = `ad-seen:${id}`;
-        if (sessionStorage.getItem(k)) continue;
-        sessionStorage.setItem(k, "1");
-      } catch { /* private mode: count anyway */ }
-      sendAdEvent(id, "view");
-    }
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!ref.current || !id || !placement || !enabled || typeof IntersectionObserver === "undefined") return;
+    return observeAdVisibility(ref.current, () => sendAdEvent(id, "view", placement), {
+      document,
+      observe(callback, element) {
+        const observer = new IntersectionObserver(([entry]) => callback(entry?.isIntersecting ? entry.intersectionRatio : 0), { threshold: [0, 0.5, 1] });
+        observer.observe(element);
+        return () => observer.disconnect();
+      },
+      setTimer: (callback, ms) => window.setTimeout(callback, ms),
+      clearTimer: (timer) => window.clearTimeout(timer),
+    });
+  }, [id, placement, enabled]);
+  return ref;
 }

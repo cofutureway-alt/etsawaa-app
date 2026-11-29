@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { data, type ActionFunctionArgs } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -132,7 +133,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (error || !row) {
       // no row points at the object — don't leave it orphaned
       await client.storage.from("documents").remove([path]);
-      return data({ ok: false, reason: error?.message.includes("row-level security") ? "store_suspended" : "save_failed" }, { status: 500, headers });
+      return data({ ok: false, reason: await databaseError(error, { request, status: 500 }, error?.message.includes("row-level security") ? "store_suspended" : "save_failed") }, { status: 500, headers });
     }
     const replaceId = String(form.get("replaceId") ?? "");
     if (replaceId) await removeDocument(client, vendor.id, replaceId);

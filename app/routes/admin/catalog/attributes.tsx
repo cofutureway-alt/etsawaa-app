@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 /**
  * Admin → Catalog → Attributes (leaf categories only).
  *
@@ -148,7 +149,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!row.code || !labelAr || !labelEn) return { ok: false as const, reason: "labels_required" };
     if (!["text", "number", "bool", "enum", "color"].includes(row.type)) return { ok: false as const, reason: "invalid" };
     const { error } = await client.from("attribute_defs").insert(row);
-    if (error) return { ok: false as const, reason: error.message.includes("duplicate") ? "duplicate" : error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("duplicate") ? "duplicate" : undefined) };
     return { ok: true as const };
   }
   if (intent === "def_update") {
@@ -172,7 +173,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const newCode = String(form.get("code") ?? "").trim();
     if (newCode) patch.code = newCode;
     const { data: touched, error } = await client.from("attribute_defs").update(patch).eq("id", id).select("id");
-    if (error) return { ok: false as const, reason: error.message.includes("duplicate") ? "duplicate" : error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("duplicate") ? "duplicate" : undefined) };
     // 0 rows = RLS filtered it (e.g. staff, not admin) or the id is stale.
     if (!touched || touched.length === 0) return { ok: false as const, reason: "no_rows" };
     return { ok: true as const };
@@ -199,10 +200,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!row.code || !row.label_ar || !row.label_en) return { ok: false as const, reason: "invalid" };
     if (intent === "option_create") {
       const { error } = await client.from("attribute_options").insert(row);
-      if (error) return { ok: false as const, reason: error.message.includes("duplicate") ? "duplicate" : error.message };
+      if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }, error.message.includes("duplicate") ? "duplicate" : undefined) };
     } else {
       const { data: touchedOpt, error } = await client.from("attribute_options").update(row).eq("id", String(form.get("id"))).select("id");
-      if (error) return { ok: false as const, reason: error.message };
+      if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
       if (!touchedOpt || touchedOpt.length === 0) return { ok: false as const, reason: "no_rows" };
     }
     return { ok: true as const };
@@ -219,7 +220,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const attributeId = String(form.get("attribute_id"));
     const categoryId = String(form.get("category_id"));
     const { error } = await client.from("category_attributes").upsert({ category_id: categoryId, attribute_id: attributeId, sort: 0 });
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     return { ok: true as const };
   }
   if (intent === "scope_toggle" || intent === "scope_reset") {
@@ -234,7 +235,7 @@ export async function action({ request, params }: Route.ActionArgs) {
         client.from("category_attributes").select("allowed_option_ids").eq("attribute_id", attributeId).eq("category_id", categoryId).maybeSingle(),
         client.from("attribute_options").select("id").eq("attribute_id", attributeId).is("deleted_at", null).order("sort").order("id"),
       ]);
-      if (linkErr || optErr) return { ok: false as const, reason: (linkErr ?? optErr)?.message ?? "error" };
+      if (linkErr || optErr) return { ok: false as const, reason: await databaseError((linkErr ?? optErr), { request, status: 200 }) };
       if (!link) return { ok: false as const, reason: "no_rows" };
       const all = ((opts ?? []) as Array<{ id: string }>).map((o) => o.id);
       const current = new Set((link.allowed_option_ids as string[] | null) ?? all);
@@ -244,7 +245,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
     const { data: touched, error } = await client.from("category_attributes").update({ allowed_option_ids: next })
       .eq("attribute_id", attributeId).eq("category_id", categoryId).select("attribute_id");
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     if (!touched || touched.length === 0) return { ok: false as const, reason: "no_rows" };
     return { ok: true as const };
   }
@@ -253,7 +254,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { data: touched, error } = await client.from("category_attributes")
       .update({ is_required: form.get("required") === "true" })
       .eq("attribute_id", String(form.get("attribute_id"))).eq("category_id", String(form.get("category_id"))).select("attribute_id");
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     if (!touched || touched.length === 0) return { ok: false as const, reason: "no_rows" };
     return { ok: true as const };
   }
@@ -263,7 +264,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       .delete()
       .eq("attribute_id", String(form.get("attribute_id")))
       .eq("category_id", String(form.get("category_id")));
-    if (error) return { ok: false as const, reason: error.message };
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
     return { ok: true as const };
   }
   return { ok: false as const, reason: "invalid" };

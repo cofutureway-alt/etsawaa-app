@@ -1,3 +1,6 @@
+import { errorText } from "~/lib/errors";
+import { CampaignDailyDetails } from "~/features/ads/CampaignDailyDetails";
+import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState, type ReactNode } from "react";
 import { data, useFetcher, useSearchParams } from "react-router";
 import type { Route } from "./+types/ads";
@@ -145,12 +148,12 @@ export async function action({ request, params }: Route.ActionArgs) {
     };
     if (!payload.name_ar || !payload.name_en) return data({ ok: false, reason: "name_required" }, { status: 400 });
     const res = id ? await client.from("ad_packages").update(payload).eq("id", id) : await client.from("ad_packages").insert(payload);
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 400 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }) }, { status: 400 });
     return { ok: true as const };
   }
   if (intent === "pkg_toggle") {
     const res = await client.from("ad_packages").update({ is_active: form.get("on") === "1" }).eq("id", String(form.get("id") ?? ""));
-    return res.error ? data({ ok: false, reason: res.error.message }, { status: 400 }) : { ok: true as const };
+    return res.error ? data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }) }, { status: 400 }) : { ok: true as const };
   }
   if (intent === "decide") {
     const { data: res, error } = await client.rpc("fn_admin_decide_ad_order", {
@@ -288,7 +291,7 @@ export default function AdminAds({ loaderData }: Route.ComponentProps) {
           <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-1">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-surface-tint/50 text-xs text-text-muted">
-                <tr>{["store", "placement", "product", "period", "impressions", "clicks", "status"].map((h) => <th key={h} className="px-3 py-2.5 text-start font-bold">{t(`aa.col.${h}`)}</th>)}</tr>
+                <tr>{["store", "placement", "product", "period", "impressions", "clicks", "ctr", "details", "status"].map((h) => <th key={h} className="px-3 py-2.5 text-start font-bold">{t(`aa.col.${h}`)}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {campaigns.map((c) => {
@@ -301,6 +304,8 @@ export default function AdminAds({ loaderData }: Route.ComponentProps) {
                       <td className="num px-3 py-2.5 text-xs text-text-muted">{day(c.started_at)} → {day(c.ends_at)}</td>
                       <td className="num px-3 py-2.5">{c.impressions}{c.impressions_limit ? ` / ${c.impressions_limit}` : ""}</td>
                       <td className="num px-3 py-2.5">{c.clicks}</td>
+                      <td className="num px-3 py-2.5">{c.impressions ? `${((c.clicks / c.impressions) * 100).toFixed(1)}%` : "—"}</td>
+                      <td className="min-w-72 px-3 py-2.5"><CampaignDailyDetails campaign={c.id} /></td>
                       <td className="px-3 py-2.5"><Badge tone={isLive ? "success" : "neutral"} dot={isLive}>{t(`va.status_${isLive ? "active" : c.status === "active" ? "expired" : c.status}`)}</Badge></td>
                     </tr>
                   );
@@ -538,7 +543,7 @@ function PackageDialog({ pkg, placements, lang, onClose }: { pkg: PkgRow | null;
           <label className="flex items-center gap-2"><input type="checkbox" name="is_active" defaultChecked={pkg?.is_active ?? true} className="size-4 accent-[var(--color-action)]" />{t("aa.active")}</label>
           <label className="flex items-center gap-2"><input type="checkbox" name="is_featured" defaultChecked={pkg?.is_featured ?? false} className="size-4 accent-[var(--color-action)]" />{t("aa.featuredPkg")}</label>
         </div>
-        {fetcher.data && !fetcher.data.ok ? <p className="text-sm font-bold text-danger">{t(`aa.err.${fetcher.data.reason}`, { defaultValue: fetcher.data.reason })}</p> : null}
+        {fetcher.data && !fetcher.data.ok ? <p className="text-sm font-bold text-danger">{t(`aa.err.${fetcher.data.reason}`, { defaultValue: errorText(fetcher.data.reason, t) })}</p> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" loading={fetcher.state !== "idle"}><CheckIcon className="size-4" />{t("common.save")}</Button>

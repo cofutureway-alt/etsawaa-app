@@ -7,6 +7,7 @@ import { isbot } from "isbot";
 import type { RenderToPipeableStreamOptions } from "react-dom/server";
 import { renderToPipeableStream } from "react-dom/server";
 import { applyRefreshedCookies } from "~/lib/supabase/session-cookies.server";
+import { logServerError } from "~/lib/error-log.server";
 // both i18n dictionaries, registered before any request renders
 import "~/lib/i18n/dictionaries.server";
 
@@ -85,12 +86,21 @@ export default function handleRequest(
           // errors encountered during initial shell rendering since they'll
           // reject and get logged in handleDocumentRequest.
           if (shellRendered) {
-            console.error(error);
+            void logServerError(error, { request, status: 500 });
           }
         },
       },
     );
   });
+}
+
+/** Router loader/action failures and initial render failures. */
+export async function handleError(error: unknown, { request }: { request: Request }) {
+  if (request.signal.aborted) return;
+  // thrown Responses and data(…, { status }) carry their own status: only real server failures are logged
+  const e = error as { status?: unknown; init?: { status?: unknown } | null } | null;
+  const status = typeof error === "object" && error !== null ? Number(e?.status ?? e?.init?.status ?? 500) || 500 : 500;
+  if (status >= 500) await logServerError(error, { request, status });
 }
 
 /** Client navigations (.data requests): same refreshed-session cookies. */

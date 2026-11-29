@@ -69,6 +69,7 @@ import { AdminUsersSkeleton } from "./admin/users";
 import { AdminUserProfileSkeleton } from "./admin/user-profile";
 import { AdminSettingsSkeleton } from "./admin/settings";
 import { AdminLogsSkeleton } from "./admin/logs";
+import { AdminErrorLogsSkeleton } from "./admin/error-logs";
 import { AdminMediaSkeleton } from "./admin/media";
 import { AdminMediaSettingsSkeleton } from "./admin/media-settings";
 import { AdminCatalogCategoriesSkeleton } from "./admin/catalog-categories";
@@ -204,6 +205,7 @@ export const skeletonRegistry: Record<string, ComponentType> = {
   "routes/admin/user-profile": AdminUserProfileSkeleton,
   "routes/admin/settings": AdminSettingsSkeleton,
   "routes/admin/logs": AdminLogsSkeleton,
+  "routes/admin/error-logs": AdminErrorLogsSkeleton,
   "routes/admin/media": AdminMediaSkeleton,
   "routes/admin/media-settings": AdminMediaSettingsSkeleton,
   "routes/admin/catalog/categories": AdminCatalogCategoriesSkeleton,

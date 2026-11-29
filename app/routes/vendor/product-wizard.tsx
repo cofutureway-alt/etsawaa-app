@@ -186,7 +186,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!productId) return data<SaveActionData>({ intent, ok: false, error: "input" }, { status: 400 });
     const { data: res, error } = await client.rpc("fn_vendor_reopen_product", { p_product_id: productId });
     const r = res as { ok?: boolean; reason?: string } | null;
-    if (error || !r?.ok) return data<SaveActionData>({ intent, ok: false, error: error?.message ?? r?.reason ?? "failed" }, { status: 400 });
+    if (error || !r?.ok) return data<SaveActionData>({ intent, ok: false, error: error ? await databaseError(error, { request, status: 400 }) : r?.reason ?? "failed" }, { status: 400 });
     return data<SaveActionData>({ intent, ok: true });
   }
 
@@ -320,3 +320,4 @@ export function ErrorBoundary() {
 export function HydrateFallback() {
   return <VendorProductWizardSkeleton />;
 }
+import { databaseError } from "~/lib/error-log.server";

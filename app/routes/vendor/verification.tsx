@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import type { Route } from "./+types/verification";
 import { Link, data, useFetcher, useRevalidator } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -47,7 +48,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   await requirePanelAccess(client, lang, "vendor", request);
   const { data: res, error } = await client.rpc("fn_vendor_resubmit_verification");
-  if (error) return data({ ok: false, reason: error.message.includes("store_suspended") ? "store_suspended" : error.message }, { status: 400 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.message.includes("store_suspended") ? "store_suspended" : undefined) }, { status: 400 });
   const r = res as { ok: boolean; reason?: string };
   return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 });
 }

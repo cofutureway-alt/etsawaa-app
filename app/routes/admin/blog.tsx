@@ -1,3 +1,5 @@
+import { errorText } from "~/lib/errors";
+import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/blog";
 import { useEffect, useState } from "react";
@@ -79,7 +81,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { error } = await client.from("blog_categories").insert({
       name_ar: nameAr, name_en: nameEn, slug_ar: slug(nameAr), slug_en: slug(nameEn),
     });
-    if (error) return data({ ok: false, reason: error.code === "23505" ? "dup_slug" : error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     return { ok: true as const, intent };
   }
 
@@ -122,7 +124,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       ? await client.from("blog_posts").update(payload).eq("id", id).select("id").single()
       : await client.from("blog_posts").insert(payload).select("id").single();
     if (res.error) {
-      return data({ ok: false, reason: res.error.code === "23505" ? "dup_slug" : res.error.message }, { status: 400 });
+      return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }, res.error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     }
     await client.rpc("fn_audit", {
       p_action: id ? "blog_post.updated" : "blog_post.created", p_entity: "blog_posts", p_entity_id: res.data.id,
@@ -137,7 +139,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { error } = await client.from("blog_posts").update({
       status, published_at: status === "published" ? new Date().toISOString() : null,
     }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "blog_post.status", p_entity: "blog_posts", p_entity_id: id, p_before: null, p_after: { status } });
     return { ok: true as const, intent };
   }
@@ -146,7 +148,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     const on = String(form.get("on") ?? "") === "1";
     const { error } = await client.from("blog_posts").update({ feature_on_sell: on }).eq("id", id);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", { p_action: "blog_post.feature_on_sell", p_entity: "blog_posts", p_entity_id: id, p_before: null, p_after: { feature_on_sell: on } });
     return { ok: true as const, intent };
   }
@@ -268,7 +270,7 @@ function PostEditor({ post, cats, fetcher, onClose, media }: {
   const [coverPath, setCoverPath] = useState(post.cover_path ?? "");
   const [pickerOpen, setPickerOpen] = useState(false);
   const busy = fetcher.state !== "idle";
-  const error = fetcher.data && !fetcher.data.ok ? String(fetcher.data.reason) : null;
+  const error = fetcher.data && !fetcher.data.ok ? errorText(fetcher.data.reason, t) : null;
 
   return (
     <>
@@ -293,7 +295,7 @@ function PostEditor({ post, cats, fetcher, onClose, media }: {
 
       {error ? (
         <p role="alert" className="rounded-md border border-danger/40 bg-danger-soft px-3 py-2 text-sm font-bold text-danger">
-          {error === "dup_slug" ? t("bl.dupSlug") : error === "title_required" ? t("bl.titleRequired") : error}
+          {fetcher.data && !fetcher.data.ok && fetcher.data.reason === "dup_slug" ? t("bl.dupSlug") : fetcher.data && !fetcher.data.ok && fetcher.data.reason === "title_required" ? t("bl.titleRequired") : error}
         </p>
       ) : null}
 

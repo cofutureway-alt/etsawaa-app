@@ -1,3 +1,4 @@
+import { databaseError } from "~/lib/error-log.server";
 import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
 import { saveVendorCommission } from "~/features/admin/commission.server";
 import { useEffect, useState, type ReactNode } from "react";
@@ -91,7 +92,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "edit_account") {
     if (viewer.profile.role !== "admin") throw new Response("Forbidden", { status: 403 });
-    return editAccount(client, params.id ?? "", form);
+    return editAccount(client, params.id ?? "", form, request);
   }
   if (intent === "commission") {
     const { data: store } = await client.from("vendors").select("id").eq("owner_id", params.id ?? "").maybeSingle();
@@ -104,14 +105,14 @@ export async function action({ request, params }: Route.ActionArgs) {
       p_vendor_id: String(form.get("vendor_id") ?? ""), p_to_level: String(form.get("level_id") ?? ""),
       p_reason: String(form.get("reason") ?? "") || null,
     });
-    if (res.error) return data({ ok: false, reason: res.error.message }, { status: 400 });
+    if (res.error) return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }) }, { status: 400 });
     return { ok: true as const };
   }
   // verification tab — every decision goes through a SECURITY DEFINER rpc
   const vendorId = String(form.get("vendor_id") ?? "");
   const rpc = async (fn: string, args: Record<string, unknown>) => {
     const { data: res, error } = await client.rpc(fn, args);
-    if (error) return data({ ok: false, reason: error.message }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     const r = res as { ok?: boolean; reason?: string } | null;
     return r && r.ok === false ? data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 }) : { ok: true as const };
   };
@@ -135,7 +136,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     return rpc("fn_admin_review_vendor", { p_vendor_id: vendorId, p_decision: String(form.get("decision") ?? ""), p_reason: text("reason") });
   }
   form.set("id", params.id ?? "");
-  return handleUserAction(client, form);
+  return handleUserAction(client, form, request);
 }
 
 /**
@@ -143,7 +144,7 @@ export async function action({ request, params }: Route.ActionArgs) {
  * Auth fields (email, password) go through the service role; profile fields are saved
  * to profiles. Empty password = unchanged. Audited without the password.
  */
-async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseServerClient>["client"]>, userId: string, form: FormData) {
+async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseServerClient>["client"]>, userId: string, form: FormData, request: Request) {
   const admin = getSupabaseAdminClient();
   if (!admin || !userId) return data({ ok: false, reason: "db" }, { status: 503 });
   const value = (k: string) => String(form.get(k) ?? "").trim();
@@ -174,7 +175,7 @@ async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseS
   if (password) authChanges.password = password;
   if (Object.keys(authChanges).length) {
     const { error } = await admin.auth.admin.updateUserById(userId, authChanges);
-    if (error) return data({ ok: false, reason: /already|registered|exists/i.test(error.message) ? "users.editErrEmailTaken" : "users.editErrSave" }, { status: 400 });
+    if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, /already|registered|exists/i.test(error.message) ? "users.editErrEmailTaken" : "users.editErrSave") }, { status: 400 });
   }
   const after = {
     full_name: fullName,
@@ -184,7 +185,7 @@ async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseS
     avatar_url: avatar || before.avatar_url,
   };
   const { error } = await admin.from("profiles").update(after).eq("id", userId);
-  if (error) return data({ ok: false, reason: /duplicate|unique/i.test(error.message) ? "users.editErrPhoneTaken" : "users.editErrSave" }, { status: 400 });
+  if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, /duplicate|unique/i.test(error.message) ? "users.editErrPhoneTaken" : "users.editErrSave") }, { status: 400 });
   await client.rpc("fn_audit", {
     p_action: "user.account_edited", p_entity: "profiles", p_entity_id: userId,
     p_before: before, p_after: { ...after, password_changed: Boolean(password) },
