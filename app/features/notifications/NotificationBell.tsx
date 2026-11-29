@@ -2,6 +2,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { BellIcon } from "~/components/ui/icons";
+import { AUTH_COOKIE_NAME } from "~/lib/supabase/cookie-name";
 import type { NotificationRow } from "./api";
 import { formatNotification } from "./format";
 
@@ -164,7 +165,7 @@ function createBrowserClientSafe() {
     const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
     if (!url || !key) return null;
-    return createBrowserClient(url, key);
+    return createBrowserClient(url, key, { cookieOptions: { name: AUTH_COOKIE_NAME } });
   } catch {
     return null;
   }

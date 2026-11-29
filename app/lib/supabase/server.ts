@@ -6,6 +6,7 @@ import {
   type CookieOptionsWithName,
 } from "@supabase/ssr";
 import { getSupabaseEnv } from "~/lib/env.server";
+import { AUTH_COOKIE_NAME } from "./cookie-name";
 import { supabaseFetch } from "./fetch.server";
 import { refreshedCookies, rememberRefreshedCookies } from "./session-cookies.server";
 import { forgetScope, forgetSettled, isReadRequest, markClientShared } from "./request-scope";
@@ -78,6 +79,7 @@ function buildServerClient(request: Request): SupabaseServer {
     // raw Cookie header), so httpOnly costs us nothing and removes XSS token
     // theft. `secure` stays on in production only — HTTP localhost can't set it.
     cookieOptions: {
+      name: AUTH_COOKIE_NAME,
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
