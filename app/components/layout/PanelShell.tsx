@@ -14,6 +14,8 @@ export interface PanelLink {
 }
 
 export interface PanelShellProps {
+  /** Colour set for the sidebar; "admin" = the calm charcoal admin theme (tokens.css). */
+  tone?: "admin";
   lang: string;
   siteName: string;
   panelTitle: string;
@@ -123,6 +125,7 @@ export function PanelShell({
   panels,
   actions,
   bottomNav,
+  tone,
   children,
 }: PanelShellProps) {
   const { t } = useTranslation();
@@ -198,7 +201,7 @@ export function PanelShell({
     // relative + overflow-x-clip: nothing inside (a hidden label left in a
     // wide table, a long word) can make the page wider than the phone; clip
     // (not hidden) keeps the sticky header working
-    <div className="relative min-h-dvh overflow-x-clip bg-surface-alt">
+    <div data-panel={tone} className="relative min-h-dvh overflow-x-clip bg-surface-alt">
       <meta name="robots" content="noindex, nofollow" />
       <div className="flex min-h-dvh">
         {/* Desktop sidebar: sticky, deep brand shell */}
@@ -245,7 +248,7 @@ export function PanelShell({
         onClose={() => setDrawerOpen(false)}
         title={panelTitle}
         header={
-          <div className="flex min-h-[64px] items-center gap-2.5 border-b border-side-line bg-side px-3.5">
+          <div data-panel={tone} className="flex min-h-[64px] items-center gap-2.5 border-b border-side-line bg-side px-3.5">
             <Link to={`/${lang}`} onClick={() => setDrawerOpen(false)} aria-label={siteName} className="shrink-0">
               <img src="/logo-mark.webp" alt="" width={548} height={245} className="h-9 w-auto" />
             </Link>
@@ -260,7 +263,7 @@ export function PanelShell({
           </div>
         }
       >
-        <div className="-m-4 flex h-[calc(100%_+_2rem)] flex-col bg-side">
+        <div data-panel={tone} className="-m-4 flex h-[calc(100%_+_2rem)] flex-col bg-side">
           <SidebarNav
             groups={groups}
             label={panelTitle}

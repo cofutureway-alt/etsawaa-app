@@ -71,11 +71,21 @@
   --color-side-muted: var(--color-side-muted);
   --color-side-line: var(--color-side-line);
   --color-side-hover: var(--color-side-hover);
+  --color-side-active: var(--color-side-active);
+  --color-side-active-text: var(--color-side-active-text);
+  --color-side-label: var(--color-side-label);
+  --color-side-badge: var(--color-side-badge);
+  --color-side-badge-text: var(--color-side-badge-text);
   --color-footer: var(--color-footer);
   --color-footer-text: var(--color-footer-text);
 }
 
 @layer base {
+  /* sidebar: the open page's icon takes its own colour (admin: soft red) */
+  [aria-current="page"] > .side-icon {
+    color: var(--color-side-active-icon);
+  }
+
   /* H-02 — self-hosted Arabic typography (no runtime fonts.googleapis.com).
      Cairo variable (wght 200..1000) per subset; ~63KB total. font-display:swap
      paints fallback immediately and swaps when ready (no FOUT on repeat views

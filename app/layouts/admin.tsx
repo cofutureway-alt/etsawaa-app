@@ -77,6 +77,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
 
   return (
     <PanelShell
+      tone="admin"
       lang={lang}
       siteName={siteName}
       panelTitle={t("admin.title")}

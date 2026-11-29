@@ -111,9 +111,33 @@
   --color-side-muted: rgba(255, 255, 255, 0.86);
   --color-side-line: rgba(255, 255, 255, 0.1);
   --color-side-hover: rgba(255, 255, 255, 0.08);
+  /* sidebar: open page, group titles, counters (vendor panel keeps these) */
+  --color-side-active: var(--color-action);
+  --color-side-active-text: #ffffff;
+  --color-side-active-icon: currentColor;
+  --color-side-label: #ffffff;
+  --color-side-badge: var(--color-featured);
+  --color-side-badge-text: var(--color-ink);
   --color-footer: #2e0302;
   --color-footer-text: #dcc5c5;
   --sidebar-w: 240px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 60px;
+}
+
+/* Admin panel sidebar: calm warm charcoal (chosen 2026-11-29, option 3).
+   Set on the admin PanelShell (desktop sidebar and phone drawer) only. */
+[data-panel="admin"] {
+  --color-side: #26211f;
+  --color-side-text: #e5dcda;
+  --color-side-text-strong: #ffffff;
+  --color-side-muted: #b3a7a5;
+  --color-side-line: #38312f;
+  --color-side-hover: rgba(255, 255, 255, 0.06);
+  --color-side-active: #3a322f;
+  --color-side-active-text: #ffffff;
+  --color-side-active-icon: #ff7a7b;
+  --color-side-label: #9c8f8d;
+  --color-side-badge: #be0404;
+  --color-side-badge-text: #ffffff;
 }

@@ -42,7 +42,7 @@ export function SidebarNav({
         <div key={group.label ?? groupIndex} className="flex flex-col gap-0.5">
           {group.label ? (
             <p
-              className={`px-2.5 pb-1 pt-3.5 text-xs font-black uppercase tracking-[1px] text-white ${
+              className={`px-2.5 pb-1 pt-3.5 text-xs font-black uppercase tracking-[1px] text-side-label ${
                 collapsed ? "sr-only" : ""
               }`}
             >
@@ -87,21 +87,21 @@ export function SidebarNav({
                     collapsed ? "justify-center px-2.5" : "px-2.5"
                   } ${
                     isActive
-                      ? "bg-action text-white shadow-1"
+                      ? "bg-side-active text-side-active-text shadow-1"
                       : "text-side-text hover:bg-side-hover hover:text-white"
                   }`
                 }
               >
-                <span aria-hidden="true" className="relative shrink-0 text-lg leading-none">
+                <span aria-hidden="true" className="side-icon relative shrink-0 text-lg leading-none">
                   {item.icon}
                   {collapsed && item.badge ? (
-                    <span className="absolute -end-1 -top-1 size-2.5 rounded-full bg-featured ring-2 ring-side" />
+                    <span className="absolute -end-1 -top-1 size-2.5 rounded-full bg-side-badge ring-2 ring-side" />
                   ) : null}
                 </span>
                 <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
                 {item.badge !== undefined && item.badge > 0 ? (
                   <span
-                    className={`num ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-featured px-1.5 text-2xs font-extrabold leading-none text-ink ${
+                    className={`num ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-side-badge px-1.5 text-2xs font-extrabold leading-none text-side-badge-text ${
                       collapsed ? "sr-only" : ""
                     }`}
                   >
