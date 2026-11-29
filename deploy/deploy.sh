@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 KEY=~/.ssh/etsawa_vps
-HOST=root@80.241.214.57
+HOST=root@77.216.145.160
 SITE_URL=https://etsawaa.com npm run build 2>&1 | grep -E "built in|fix-build-paths|rror" || true
 TMP="$(mktemp -d)"
 tar -czf "$TMP/etsawaa-build.tgz" build public/fonts package.json package-lock.json

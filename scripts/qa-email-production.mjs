@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
-const ssh = ["-i", join(homedir(), ".ssh", "etsawa_vps"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "root@80.241.214.57", "docker exec -i etsawaa-app node --input-type=module -"];
+const ssh = ["-i", join(homedir(), ".ssh", "etsawa_vps"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "root@77.216.145.160", "docker exec -i etsawaa-app node --input-type=module -"];
 // Keys remain inside the VPS container; only a disposable QA login enters memory.
 const server = (source) => JSON.parse(execFileSync("ssh.exe", ssh, { input: source, encoding: "utf8", timeout: 30_000 }));
 const helper = `const base=(process.env.SUPABASE_INTERNAL_URL||process.env.SUPABASE_URL).replace(/\\/$/,'');
