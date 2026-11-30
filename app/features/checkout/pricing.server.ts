@@ -1,3 +1,11 @@
+/** Variant dates override product dates independently, matching SQL coalesce(). */
+export function variantSalePrice(variant: { price_piastres: number | null; sale_price_piastres: number | null; sale_starts_at?: string | null; sale_ends_at?: string | null }, product: { sale_starts_at: string | null; sale_ends_at: string | null }, now = Date.now()): number {
+  const start = variant.sale_starts_at ?? product.sale_starts_at;
+  const end = variant.sale_ends_at ?? product.sale_ends_at;
+  const active = start != null && Date.parse(start) <= now && (end == null || Date.parse(end) > now) && variant.sale_price_piastres != null;
+  return active ? Math.min(variant.price_piastres ?? 0, variant.sale_price_piastres ?? 0) : variant.price_piastres ?? 0;
+}
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -103,11 +111,10 @@ export async function loadCheckoutQuote(
   const { data: raw, error } = await client
     .from("cart_items")
     .select(`variant_id, qty,
-             variants!inner(id, sku, option_key, option_label_ar, option_label_en, price_piastres, sale_price_piastres, stock, image_path,
+             variants!inner(id, sku, option_key, option_label_ar, option_label_en, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, is_active, deleted_at, stock, image_path,
                products!inner(id, name_ar, name_en, slug_ar, slug_en, leaf_category_id, brand_id, vendor_id, leaf:categories(path),
                  shipping_mode, is_fragile, status, deleted_at, sale_starts_at, sale_ends_at, event_hidden,
-                 product_media(path, kind, position),
-                 vendors!inner(id, status, verification_status, hidden_from_listings)))`)
+                 product_media(path, kind, position)))`)
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
@@ -116,7 +123,7 @@ export async function loadCheckoutQuote(
     variant_id: string; qty: number;
     variants: {
       id: string; sku: string | null; option_key: string; option_label_ar: string | null; option_label_en: string | null; price_piastres: number | null;
-      sale_price_piastres: number | null; stock: number; image_path: string | null;
+      sale_price_piastres: number | null; sale_starts_at: string | null; sale_ends_at: string | null; is_active: boolean; deleted_at: string | null; stock: number; image_path: string | null;
       products: {
         id: string; name_ar: string; name_en: string; slug_ar: string; slug_en: string;
         leaf_category_id: string; brand_id: string | null; vendor_id: string; leaf: { path: string } | null;
@@ -124,7 +131,6 @@ export async function loadCheckoutQuote(
         deleted_at: string | null; sale_starts_at: string | null; sale_ends_at: string | null;
         event_hidden: boolean;
         product_media: Array<{ path: string; kind: string; position: number }> | null;
-        vendors: { id: string; status: string; verification_status: string; hidden_from_listings: boolean };
       };
     };
   };
@@ -132,6 +138,11 @@ export async function loadCheckoutQuote(
 
   // vendor refusal → whole cart unlistable (same rule as the storefront)
   const vendorIds = [...new Set(rows.map((r) => r.variants.products.vendor_id))];
+  const { data: stores, error: storesError } = vendorIds.length
+    ? await client.from("v_storefront_stores").select("id, store_name_ar, store_name_en, is_listable, can_sell").in("id", vendorIds)
+    : { data: [], error: null };
+  if (storesError) throw new Error(storesError.message);
+  const storeById = new Map((stores ?? []).map((store) => [store.id as string, store]));
   const refused = new Set<string>();
   if (vendorIds.length > 0) {
     const { data: aev } = await client
@@ -177,18 +188,13 @@ export async function loadCheckoutQuote(
   for (const r of rows) {
     const v = r.variants;
     const p = v.products;
-    const saleActive =
-      p.sale_starts_at !== null && new Date(p.sale_starts_at).getTime() <= now &&
-      (p.sale_ends_at === null || new Date(p.sale_ends_at).getTime() > now) &&
-      v.sale_price_piastres !== null;
-    let unit = saleActive ? Math.min(v.price_piastres ?? 0, v.sale_price_piastres ?? 0) : (v.price_piastres ?? 0);
+    let unit = variantSalePrice(v, p, now);
     const rate = eventRate.get(p.id);
     if (rate) unit = applyEventDiscount(unit, rate.percent, rate.max);
     const listable =
       p.status === "approved" && p.deleted_at === null && !p.event_hidden &&
-      p.vendors.status === "active" && p.vendors.verification_status !== "grace_expired" &&
-      !p.vendors.hidden_from_listings && !refused.has(p.vendor_id) &&
-      v.price_piastres !== null;
+      storeById.get(p.vendor_id)?.is_listable === true && storeById.get(p.vendor_id)?.can_sell === true && !refused.has(p.vendor_id) &&
+      v.price_piastres !== null && v.is_active && v.deleted_at === null;
     const line: CheckoutLine = {
       variant_id: v.id, product_id: p.id, vendor_id: p.vendor_id,
       leaf_category_id: p.leaf_category_id, brand_id: p.brand_id,
@@ -208,17 +214,10 @@ export async function loadCheckoutQuote(
   const sellable = lines.filter((l) => l.listable);
   const subtotal = sellable.reduce((s, l) => s + l.unit_piastres * l.qty, 0);
 
-  // store names via the storefront view (no vendors grant needed)
-  if (vendorIds.length > 0) {
-    const { data: stores } = await client
-      .from("v_storefront_stores")
-      .select("id, store_name_ar, store_name_en")
-      .in("id", vendorIds);
-    for (const s of (stores ?? []) as Array<{ id: string; store_name_ar: string; store_name_en: string }>) {
-      for (const l of lines) {
-        if (l.vendor_id === s.id) { l.store_name_ar = s.store_name_ar; l.store_name_en = s.store_name_en; }
-      }
-    }
+  for (const line of lines) {
+    const store = storeById.get(line.vendor_id);
+    line.store_name_ar = store?.store_name_ar ?? "";
+    line.store_name_en = store?.store_name_en ?? "";
   }
 
   // 4) shipping fee — one per order by governorate
@@ -299,6 +298,7 @@ export interface CouponLineInput {
 /** Line payload accepted by fn_apply_coupon — every field below is computed
  *  server-side so a client-supplied unit price can never reach the engine. */
 export interface CouponLine {
+  variant_id: string;
   product_id: string;
   vendor_id: string;
   leaf_category_id: string;
@@ -325,20 +325,18 @@ export async function priceCouponLines(
 
   const { data: raw, error } = await admin
     .from("variants")
-    .select(`id, price_piastres, sale_price_piastres, stock,
+    .select(`id, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, is_active, deleted_at, stock,
              products!inner(id, leaf_category_id, brand_id, vendor_id, leaf:categories(path), status, deleted_at,
-               sale_starts_at, sale_ends_at, event_hidden,
-               vendors!inner(id, status, verification_status, hidden_from_listings))`)
+               sale_starts_at, sale_ends_at, event_hidden)`)
     .in("id", variantIds);
   if (error) throw new Error(error.message);
 
   type Row = {
-    id: string; price_piastres: number | null; sale_price_piastres: number | null; stock: number;
+    id: string; price_piastres: number | null; sale_price_piastres: number | null; sale_starts_at: string | null; sale_ends_at: string | null; is_active: boolean; deleted_at: string | null; stock: number;
     products: {
       id: string; leaf_category_id: string; brand_id: string | null; vendor_id: string; leaf: { path: string } | null;
       status: string; deleted_at: string | null; sale_starts_at: string | null;
       sale_ends_at: string | null; event_hidden: boolean;
-      vendors: { id: string; status: string; verification_status: string; hidden_from_listings: boolean };
     };
   };
   const rows = (raw ?? []) as unknown as Row[];
@@ -346,6 +344,10 @@ export async function priceCouponLines(
 
   // vendor refusal → whole store unlistable (same rule as the storefront)
   const vendorIds = [...new Set(rows.map((r) => r.products.vendor_id))];
+  const { data: stores, error: storesError } = await admin.from("v_storefront_stores")
+    .select("id, is_listable, can_sell").in("id", vendorIds);
+  if (storesError) throw new Error(storesError.message);
+  const storeById = new Map((stores ?? []).map((store) => [store.id as string, store]));
   const refused = new Set<string>();
   if (vendorIds.length > 0) {
     const { data: aev } = await admin
@@ -390,22 +392,17 @@ export async function priceCouponLines(
     const v = byVariant.get(item.variant_id);
     if (!v || v.products.id !== item.product_id) continue; // mismatched pair → drop
     const p = v.products;
-    const saleActive =
-      p.sale_starts_at !== null && new Date(p.sale_starts_at).getTime() <= now &&
-      (p.sale_ends_at === null || new Date(p.sale_ends_at).getTime() > now) &&
-      v.sale_price_piastres !== null;
-    let unit = saleActive ? Math.min(v.price_piastres ?? 0, v.sale_price_piastres ?? 0) : (v.price_piastres ?? 0);
+    let unit = variantSalePrice(v, p, now);
     const rate = eventRate.get(p.id);
     if (rate) unit = applyEventDiscount(unit, rate.percent, rate.max);
     const listable =
       p.status === "approved" && p.deleted_at === null && !p.event_hidden &&
-      p.vendors.status === "active" && p.vendors.verification_status !== "grace_expired" &&
-      !p.vendors.hidden_from_listings && !refused.has(p.vendor_id) &&
-      v.price_piastres !== null;
+      storeById.get(p.vendor_id)?.is_listable === true && storeById.get(p.vendor_id)?.can_sell === true && !refused.has(p.vendor_id) &&
+      v.price_piastres !== null && v.is_active && v.deleted_at === null;
     const qty = Math.min(item.qty, v.stock, 99);
     if (!listable || qty <= 0) continue;
     lines.push({
-      product_id: p.id, vendor_id: p.vendor_id,
+      variant_id: v.id, product_id: p.id, vendor_id: p.vendor_id,
       leaf_category_id: p.leaf_category_id, brand_id: p.brand_id,
       unit_price_piastres: unit, qty,
       on_sale: unit < (v.price_piastres ?? 0),
