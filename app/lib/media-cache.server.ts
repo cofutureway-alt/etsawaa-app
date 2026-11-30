@@ -73,6 +73,9 @@ async function resolveMedia(path: string): Promise<{ bytes: ArrayBuffer; type: s
   if (!res.ok) return null;
   const type = res.headers.get("content-type") ?? "application/octet-stream";
   if (!type.startsWith("image/") && !type.startsWith("video/")) return null;
+  const size = Number(res.headers.get("content-length"));
+  // Warmups never download videos or unknown/oversized images.
+  if (!type.startsWith("image/") || !size || size > MAX_ITEM_BYTES) { await res.body?.cancel(); return null; }
   const bytes = await res.arrayBuffer();
   // oversized objects (mostly video/*) still reach the caller — just uncached
   if (bytes.byteLength <= MAX_ITEM_BYTES) cachePut(path, { bytes, type });
@@ -88,4 +91,31 @@ export function warmMedia(path: string): void {
 export async function loadMedia(path: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   if (!path || path.length > MAX_PATH) return null;
   return resolveMedia(path);
+}
+
+/** Stream public media, retaining upstream Range and cancellation semantics. */
+export async function proxyMedia(path: string, request: Request): Promise<Response | null> {
+  if (!path || path.length > MAX_PATH) return null;
+  const ranged = request.headers.has("range");
+  const hit = ranged ? undefined : cacheGet(path);
+  if (hit) return new Response(hit.bytes, { headers: { "Content-Type": hit.type, "Content-Length": String(hit.size), "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+  const env = getSupabaseEnv();
+  if (!env) return null;
+  const headers = new Headers();
+  for (const key of ["range", "if-range", "if-none-match", "if-modified-since"]) {
+    const value = request.headers.get(key); if (value) headers.set(key, value);
+  }
+  const response = await supabaseFetch(`${env.url}/storage/v1/object/public/media/${path}`, { headers, signal: request.signal });
+  const type = response.headers.get("content-type") ?? "application/octet-stream";
+  if (![200, 206, 304, 416].includes(response.status) || (response.ok && !/^(image|video)\//.test(type))) { await response.body?.cancel(); return null; }
+  const output = new Headers({ "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=31536000, immutable" });
+  for (const key of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified", "cache-control"]) {
+    const value = response.headers.get(key); if (value) output.set(key, value);
+  }
+  const size = Number(response.headers.get("content-length"));
+  if (!ranged && response.status === 200 && type.startsWith("image/") && size > 0 && size <= MAX_ITEM_BYTES) {
+    const bytes = await response.arrayBuffer(); cachePut(path, { bytes, type });
+    return new Response(bytes, { status: response.status, headers: output });
+  }
+  return new Response(response.body, { status: response.status, headers: output });
 }
