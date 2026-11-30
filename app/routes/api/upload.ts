@@ -15,10 +15,9 @@ import { documentMime, PHONE_DOCUMENT_MAX_BYTES } from "~/features/vendor/docume
 /**
  * POST /api/upload — uploads that are NOT part of the media library.
  *
- * The auth cookie is httpOnly, so the browser Supabase client never has a
- * session: a direct Storage call from the browser reaches RLS as `anon` and
- * is refused. These uploads therefore run here, under the request's cookie,
- * exactly like /api/media-library does for the library.
+ * The request cookie identifies the caller. After a clean scan the server
+ * stores bytes with its service-role client; client INSERT/UPDATE on final
+ * storage objects is revoked, including for authenticated callers.
  *
  *   op=image          {bucket: media|documents, file}  → {path, url}
  *       Customer images (owner rule: customers have no media library) — the
@@ -76,7 +75,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return data({ ok: false, reason: "too_large", max: settings.max_video_mb }, { status: 400, headers });
       }
     }
-    const stored = await store(client, "media", uid, file);
+    const stored = await store("media", uid, file);
     if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
     return data({ ok: true, path: stored, kind: image ? "image" : "video" }, { headers });
   }
@@ -89,7 +88,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!IMAGE_MIMES.includes(normalizeMime(file.type, file.name)) || file.size > IMAGE_MAX_BYTES) {
       return data({ ok: false, reason: "invalid_file" }, { status: 400, headers });
     }
-    const stored = await store(client, bucket, uid, file);
+    const stored = await store(bucket, uid, file);
     if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
     const path = stored;
     // public bucket only: the rich-text editor inserts this URL into the HTML
@@ -169,9 +168,9 @@ async function removeDocument(client: SupabaseClient, vendorId: string, id: stri
 
 /**
  * Virus-scan, convert images to WebP, then upload under the caller's own
- * u/{uid}/ prefix (the storage RLS boundary). Returns the path, or why not.
+ * u/{uid}/ prefix, derived from the authenticated viewer. Returns the path, or why not.
  */
-async function store(client: SupabaseClient, bucket: string, uid: string, file: File): Promise<string | { reason: string; status: number }> {
+async function store(bucket: string, uid: string, file: File): Promise<string | { reason: string; status: number }> {
   let out;
   try {
     out = await processUpload(new Uint8Array(await file.arrayBuffer()), normalizeMime(file.type, file.name), file.name);

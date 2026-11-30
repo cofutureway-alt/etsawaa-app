@@ -156,7 +156,7 @@ export async function loadMediaSettings(db: SupabaseClient): Promise<MediaSettin
 }
 
 /**
- * Storage upload + row insert, both under the caller's own session.
+ * Scanned storage upload via the server; metadata insert under caller RLS.
  *
  * This is the real upload boundary: media-ui pre-checks validateUpload in the
  * browser, but a crafted request reaches this function directly, so the same
