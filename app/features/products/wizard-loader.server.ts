@@ -241,7 +241,8 @@ export async function loadWizardCategories(client: SupabaseClient, chosen: strin
 
 /** Tags offered on the classification step. */
 export async function loadWizardTags(client: SupabaseClient) {
-  const { data } = await client.from("tags").select("id, name_ar, name_en").is("deleted_at", null).order("sort");
+  const { data, error } = await client.from("tags").select("id, name_ar, name_en").is("deleted_at", null).order("name_ar").order("id");
+  if (error) throw new Error(error.message);
   return (data ?? []) as Array<{ id: string; name_ar: string; name_en: string }>;
 }
 
