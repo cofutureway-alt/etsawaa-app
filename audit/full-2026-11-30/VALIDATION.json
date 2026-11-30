@@ -1,0 +1,21 @@
+{
+  "findings": {
+    "Critical": 5,
+    "High": 10,
+    "Medium": 6,
+    "Low": 0
+  },
+  "write_inventory_rows": 401,
+  "write_verdicts": {
+    "OK": 339,
+    "RISK": 50,
+    "BROKEN": 12
+  },
+  "exact_acl_policy_citations_checked": 616,
+  "tests": {
+    "passed": 247,
+    "failed": 0
+  },
+  "snapshot_sha256": "46b1d49ebf0e5e7398925652569ae696adb96a4baa21b87b8cda8286f0c4593c",
+  "constraints": "Audit only; all outputs inside audit/full-2026-11-30; no production network/DB/SSH; no credential files read; build/typecheck not run; tmp removed after artifact validation."
+}
