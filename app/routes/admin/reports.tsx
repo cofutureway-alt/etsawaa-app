@@ -1,5 +1,4 @@
 import { data } from "react-router";
-import type { PostgrestError } from "@supabase/supabase-js";
 import type { Route } from "./+types/reports";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -39,63 +38,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // sales / earnings reports are the owner's eyes only
   if (viewer.profile.role !== "admin") throw new Response("Forbidden", { status: 403 });
 
-  const since = new Date(Date.now() - DAYS * 86400000).toISOString();
-
-  // H-06 root cause: audit_logs → profiles has NO FK (actor → auth.users) so
-  // the embed failed the WHOLE Promise.all (PGRST200 → 500); the
-  // order_vendor_groups select is RLS-scoped and could deny. Fix: plain actor
-  // ids + a separate profiles lookup; permission-scoped sums degrade to 0
-  // with a documented note instead of failing the page.
-  const [salesAgg, daily, logs, groups, wtx] = await Promise.all([
-    // net sales + orders over the period (orders only, not payments — COD included)
-    client.from("orders")
-      .select("total_piastres, status, created_at")
-      .gte("created_at", since)
-      .eq("payment_mode", "live") // Kashier test-mode orders are not sales
-      .in("status", ["processing", "completed"]),
-    client.from("v_admin_daily_sales").select("*").order("day", { ascending: true }),
-    client.from("audit_logs")
-      .select("id, action, entity, entity_id, actor, created_at")
-      .order("created_at", { ascending: false })
-      .limit(200),
-    client.from("order_vendor_groups").select("commission_piastres").then((r: { data: Array<{ commission_piastres: number }> | null; error: PostgrestError | null }) =>
-      // permission denied → treat as 0-sum with the reconciliation note (the
-      // authoritative commission ledger lives in wallet/admin reports)
-      r.error ? { data: [] as Array<{ commission_piastres: number }>, error: r.error } : r),
-    client.from("wallet_transactions").select("type, amount_piastres").in("type", ["refund_clawback", "penalty", "admin_adjustment"]).then((r: { data: Array<{ type: string; amount_piastres: number }> | null; error: PostgrestError | null }) =>
-      r.error ? { data: [] as Array<{ type: string; amount_piastres: number }>, error: r.error } : r),
+  const [{ data: report, error: reportError }, logs] = await Promise.all([
+    client.rpc("fn_admin_financial_report", { p_days: DAYS }),
+    client.from("audit_logs").select("id, action, entity, entity_id, actor, created_at")
+      .order("created_at", { ascending: false }).limit(200),
   ]);
-  if (salesAgg.error) throw new Error(salesAgg.error.message);
-
-  const orders = (salesAgg.data ?? []) as Array<{ total_piastres: number }>;
-  const cards: PeriodCards = {
-    net_sales: orders.reduce((s, o) => s + o.total_piastres, 0),
-    orders_count: orders.length,
-    commission: 0, vendors_signed: 0, products_created: 0, awaiting_withdrawals: 0,
-  };
-
-  const groupRows = (groups.data ?? []) as Array<{ commission_piastres: number }>;
-  // commission counted only on groups created in the period is not directly
-  // available; the KPI view carries the all-time figure — here period = groups
-  // of orders created in-period via join-free approximation: sum all (documented)
-  cards.commission = groupRows.reduce((s, g) => s + g.commission_piastres, 0);
-  const tx = (wtx.data ?? []) as Array<{ type: string; amount_piastres: number }>;
-  const earnAgg: Earn = {
-    commission: cards.commission,
-    refund_clawback: tx.filter((t) => t.type === "refund_clawback").reduce((s, t) => s + t.amount_piastres, 0),
-    penalties: tx.filter((t) => t.type === "penalty").reduce((s, t) => s + t.amount_piastres, 0),
-    adjustments: tx.filter((t) => t.type === "admin_adjustment").reduce((s, t) => s + t.amount_piastres, 0),
-  };
-
-  // counts for the remaining cards
-  const [{ count: vendorsSigned }, { count: productsCreated }, { count: pendingWd }] = await Promise.all([
-    client.from("vendors").select("id", { count: "exact", head: true }).gte("created_at", since),
-    client.from("products").select("id", { count: "exact", head: true }).gte("created_at", since).eq("source", "vendor"),
-    client.from("withdrawal_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
-  ]);
-  cards.vendors_signed = vendorsSigned ?? 0;
-  cards.products_created = productsCreated ?? 0;
-  cards.awaiting_withdrawals = pendingWd ?? 0;
+  if (reportError || !report) throw new Error(reportError?.message ?? "Report unavailable");
+  if (logs.error) throw new Error(logs.error.message);
+  const cards = report.cards as PeriodCards;
+  const earnAgg = report.earn as Earn;
 
   // actor names resolved separately (no embed — see root-cause note above)
   const logRaw = (logs.data ?? []) as unknown as Array<{
@@ -118,7 +69,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     lang,
     cards, earn: earnAgg,
-    daily: JSON.parse(JSON.stringify(daily.data ?? [])) as DayPoint[],
+    daily: report.daily as DayPoint[],
     logs: logRows,
   };
 }
@@ -138,6 +89,7 @@ export default function AdminReports({ loaderData }: Route.ComponentProps) {
         actions={<Badge tone="featured" dot>{t("rpt.period30")}</Badge>}
       />
 
+      <p className="text-sm text-text-muted">{t("rpt.periodHint")}</p>
       {/* Tab 1: 30-day Period KPI Cards */}
       <section aria-label={t("rpt.tabPeriod")} className="space-y-3">
         <h2 className="text-sm font-extrabold text-text flex items-center gap-2">

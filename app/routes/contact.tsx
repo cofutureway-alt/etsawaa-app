@@ -94,7 +94,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const attachments: ContactAttachment[] = [];
   let images = 0, videos = 0;
   for (const a of declared) {
-    if (typeof a?.path !== "string" || !/^inbox\/\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(a.path)) return { ok: false, reason: "files" } satisfies ActionData;
+    if (typeof a?.path !== "string" || !/^quarantine\/\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(a.path)) return { ok: false, reason: "files" } satisfies ActionData;
     const { data: info } = await admin.storage.from("contact").info(a.path);
     const size = Number((info as { size?: number } | null)?.size ?? 0);
     const type = String((info as { contentType?: string } | null)?.contentType ?? a.type ?? "");
@@ -119,16 +119,19 @@ export async function action({ request, params }: ActionFunctionArgs) {
       const bytes = new Uint8Array(await blob.arrayBuffer());
       try {
         await scanForViruses(bytes);
-        if (contactFileKind(a.type) === "image" && a.type !== "image/webp") {
+        let content = bytes;
+        let mime = a.type;
+        let ext = a.path.split(".").pop()!;
+        if (contactFileKind(a.type) === "image") {
           const out = await toWebp(bytes, a.type, "img");
-          const webpPath = a.path.replace(/\.[a-z0-9]{2,5}$/, ".webp");
-          const { error: upErr } = await bucket.upload(webpPath, out.bytes, { contentType: "image/webp", upsert: false });
-          if (!upErr) {
-            await bucket.remove([a.path]).catch(() => undefined);
-            a.path = webpPath; a.type = "image/webp"; a.size = out.bytes.byteLength;
-            a.name = a.name.replace(/\.[A-Za-z0-9]+$/, "") + ".webp";
-          }
+          content = new Uint8Array(out.bytes); mime = "image/webp"; ext = "webp";
         }
+        const finalPath = `inbox/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await bucket.upload(finalPath, content, { contentType: mime, upsert: false });
+        if (upErr) { await dropAll(); return { ok: false, reason: "files" } satisfies ActionData; }
+        await bucket.remove([a.path]).catch(() => undefined);
+        a.path = finalPath; a.type = mime; a.size = content.byteLength;
+        if (ext === "webp") a.name = a.name.replace(/\.[A-Za-z0-9]+$/, "") + ".webp";
       } catch (e) {
         await dropAll();
         if (e instanceof UploadRejected) return { ok: false, reason: e.reason === "infected" ? "infected" : e.reason === "scan_unavailable" ? "scan" : "files" } satisfies ActionData;

@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadRouting, routeFor, sendCodeText } from "./dispatch.server";
 import { rasvioSecrets } from "./rasvio.server";
@@ -13,7 +13,6 @@ import { rasvioSecrets } from "./rasvio.server";
 
 export type CodePurpose = "verify" | "checkout" | "reset";
 const EVENT: Record<CodePurpose, "otp.verify" | "otp.checkout" | "otp.reset"> = { verify: "otp.verify", checkout: "otp.checkout", reset: "otp.reset" };
-const TTL_MS = 10 * 60_000;
 export const RESEND_SECONDS = 60;
 
 function hashCode(id: string, code: string): string {
@@ -27,22 +26,15 @@ export type SendCodeResult =
 export async function sendPhoneCode(admin: SupabaseClient, input: {
   phone: string; purpose: CodePurpose; userId?: string | null; locale: "ar" | "en"; ip?: string | null;
 }): Promise<SendCodeResult> {
-  const since10 = new Date(Date.now() - 10 * 60_000).toISOString();
-  const sinceDay = new Date(Date.now() - 86_400_000).toISOString();
-  const { data: recent } = await admin.from("phone_codes").select("created_at").eq("phone", input.phone).gte("created_at", sinceDay).order("created_at", { ascending: false });
-  const rows = (recent ?? []) as Array<{ created_at: string }>;
-  const last = rows[0] ? Date.parse(rows[0].created_at) : 0;
-  const wait = Math.ceil((last + RESEND_SECONDS * 1000 - Date.now()) / 1000);
-  if (wait > 0) return { ok: false, reason: "too_soon", resendIn: wait };
-  if (rows.filter((r) => r.created_at >= since10).length >= 3 || rows.length >= 10) return { ok: false, reason: "too_many" };
-
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const { data: row, error } = await admin.from("phone_codes").insert({
-    phone: input.phone, purpose: input.purpose, user_id: input.userId ?? null, code_hash: "pending",
-    expires_at: new Date(Date.now() + TTL_MS).toISOString(), ip: input.ip ?? null,
-  }).select("id").single();
-  if (error || !row) return { ok: false, reason: "send_failed" };
-  await admin.from("phone_codes").update({ code_hash: hashCode(row.id, code) }).eq("id", row.id);
+  const id = randomUUID();
+  const { data: issued, error } = await admin.rpc("fn_issue_phone_code", {
+    p_id: id, p_phone: input.phone, p_purpose: input.purpose, p_user: input.userId ?? null,
+    p_hash: hashCode(id, code), p_ip: input.ip ?? null,
+  });
+  if (error || !issued) return { ok: false, reason: "send_failed" };
+  if (!issued.ok) return issued as SendCodeResult;
+  const row = { id };
 
   const sent = await sendCodeText(admin, { eventKey: EVENT[input.purpose], phone: input.phone, code, locale: input.locale, userId: input.userId });
   if (!sent.ok) {
@@ -57,22 +49,11 @@ export type CheckCodeResult = { ok: true; userId: string | null } | { ok: false;
 
 /** Checks the newest open code for this number and purpose; a right code is used up. */
 export async function checkPhoneCode(admin: SupabaseClient, input: { phone: string; purpose: CodePurpose; code: string; userId?: string | null }): Promise<CheckCodeResult> {
-  let q = admin.from("phone_codes").select("id, code_hash, attempts, expires_at, user_id")
-    .eq("phone", input.phone).eq("purpose", input.purpose).is("consumed_at", null).neq("code_hash", "pending")
-    .order("created_at", { ascending: false }).limit(1);
-  if (input.userId) q = q.eq("user_id", input.userId);
-  const { data } = await q.maybeSingle();
-  const row = data as { id: string; code_hash: string; attempts: number; expires_at: string; user_id: string | null } | null;
-  if (!row || Date.parse(row.expires_at) < Date.now()) return { ok: false, reason: "expired" };
-  if (row.attempts >= 5) return { ok: false, reason: "too_many_tries" };
-  const expected = Buffer.from(row.code_hash, "hex");
-  const given = Buffer.from(hashCode(row.id, input.code.trim()), "hex");
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
-    await admin.from("phone_codes").update({ attempts: row.attempts + 1 }).eq("id", row.id);
-    return { ok: false, reason: row.attempts + 1 >= 5 ? "too_many_tries" : "wrong" };
-  }
-  await admin.from("phone_codes").update({ consumed_at: new Date().toISOString() }).eq("id", row.id);
-  return { ok: true, userId: row.user_id };
+  const { data, error } = await admin.rpc("fn_check_phone_code", {
+    p_phone: input.phone, p_purpose: input.purpose, p_code: input.code.trim(), p_user: input.userId ?? null,
+  });
+  if (error || !data) return { ok: false, reason: "expired" };
+  return data as CheckCodeResult;
 }
 
 /** Records that this user owns this number (and stamps the profile when it is theirs). */

@@ -10,6 +10,7 @@ export interface ChildSize {
   /** "" when the product type has no size axis (one plain stock row) */
   size_option_id: string;
   stock: string;
+  original_stock?: number;
   sku: string | null;
   /** the seller typed this SKU: send it (empty = back to the generated one); untouched rows keep theirs */
   skuEdited?: boolean;
@@ -129,7 +130,7 @@ export function childrenFromLoader(children: LoaderChild[], _hasSize: boolean): 
           const own = s.price_piastres != null && s.price_piastres !== c.price_piastres;
           const ownSale = own || (s.price_piastres != null && (s.sale_price_piastres ?? null) !== (c.sale_price_piastres ?? null));
           return {
-            size_option_id: s.size_option_id ?? "", stock: String(s.stock), sku: s.sku,
+            size_option_id: s.size_option_id ?? "", stock: String(s.stock), original_stock: s.stock, sku: s.sku,
             ram_option_id: s.ram_option_id ?? "",
             price: own ? piastresToEgp(s.price_piastres ?? null) : "",
             sale_price: ownSale ? piastresToEgp(s.sale_price_piastres ?? null) : "",
@@ -175,6 +176,7 @@ export function childrenPayload(children: ChildDraft[]) {
       size_option_id: s.size_option_id || null,
       ram_option_id: s.ram_option_id || null,
       stock: Math.max(0, Math.trunc(Number(s.stock)) || 0),
+      ...(s.original_stock !== undefined ? { original_stock: s.original_stock } : {}),
       ...(s.skuEdited ? { sku: (s.sku ?? "").trim() } : {}),
       // only rows priced on their own send a price: their own price (or the
       // variant's, when only their discount is their own) and their own discount

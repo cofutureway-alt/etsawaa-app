@@ -122,9 +122,7 @@ export async function updateFile(
 }
 
 export async function fileUsage(db: SupabaseClient, path: string): Promise<MediaUsageRef[]> {
-  const service = getSupabaseAdminClient();
-  if (!service) throw new Error("Media usage service unavailable");
-  const { data, error } = await service.rpc("fn_media_usage", { p_path: path });
+  const { data, error } = await db.rpc("fn_media_usage", { p_path: path });
   if (error) throw new Error(error.message);
   return (data ?? []) as MediaUsageRef[];
 }
@@ -158,7 +156,7 @@ export async function loadMediaSettings(db: SupabaseClient): Promise<MediaSettin
 }
 
 /**
- * Storage upload + row insert, both under the caller's own session.
+ * Scanned storage upload via the server; metadata insert under caller RLS.
  *
  * This is the real upload boundary: media-ui pre-checks validateUpload in the
  * browser, but a crafted request reaches this function directly, so the same
@@ -185,7 +183,9 @@ export async function uploadMedia(
   // virus scan (fail-closed) + images re-encoded to WebP before anything is stored
   const out = await processUpload(new Uint8Array(await file.arrayBuffer()), normalizeMime(file.type, file.name), file.name);
   const path = processedObjectPath(uid, out.ext);
-  const { error: upErr } = await db.storage.from(bucket).upload(path, out.bytes, {
+  const storage = getSupabaseAdminClient();
+  if (!storage) throw new Error("upload_failed");
+  const { error: upErr } = await storage.storage.from(bucket).upload(path, out.bytes, {
     contentType: out.mime || "application/octet-stream",
     upsert: false,
   });
@@ -205,6 +205,9 @@ export async function uploadMedia(
     })
     .select(FILE_COLUMNS)
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    await storage.storage.from(bucket).remove([path]);
+    throw new Error(error.message);
+  }
   return data as MediaFileRow;
 }

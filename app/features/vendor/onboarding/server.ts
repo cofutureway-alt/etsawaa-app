@@ -138,6 +138,9 @@ export async function handleOnboardingAction(request: Request, params: { lang?: 
 
   if (intent === "submit") {
     const vendor = await fetchVendorRow(client, userId);
+    if (!vendor || !["draft", "pending", "rejected"].includes(vendor.status)) {
+      return data<ActionData>({ ok: false, error: "onboarding_locked" }, { status: 403 });
+    }
     const documents = vendor ? await fetchVendorDocuments(client, vendor.id) : [];
     // both sides of the national ID (owner request 2026-11-30)
     if (!idComplete(documents)) {

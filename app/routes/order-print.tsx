@@ -1,3 +1,4 @@
+import { mapConcurrent } from "~/lib/map-concurrent";
 import { data } from "react-router";
 import type { Route } from "./+types/order-print";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -33,11 +34,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     if (numbers.length === 0) throw new Response("Not found", { status: 404 });
     if (numbers.length > 1) {
       // Re-run the single-order path per number and join the printable bodies.
-      const outs: string[] = [];
-      for (const n of numbers) {
-        const r = await renderOne(request, { ...params, number: n });
-        outs.push(await r.text());
-      }
+      const outs = await mapConcurrent(numbers, 4, async (number) => {
+        const response = await renderOne(request, { ...params, number });
+        return response.text();
+      });
       // Concatenate whole documents; the print bar is repeated per page which
       // is harmless (window.print() collapses to one dialog).
       return new Response(outs.join(""), {

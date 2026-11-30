@@ -90,6 +90,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       const phone = normalizeEgyptianPhone(String(form.get("identifier") ?? ""));
       const token = String(form.get("token") ?? "");
       if (!admin || !phone.ok || !/^\d{6}$/.test(token)) return data<ForgotActionData>({ ok: false, formError: "bad_code" });
+      if (!rateLimit(`reset-code:${clientKey(request) ?? "anon"}:${phone.e164}`, 10, 10 * 60_000)) return data<ForgotActionData>({ ok: false, formError: "code_tries" }, { status: 429 });
       const checked = await checkPhoneCode(admin, { phone: phone.e164, purpose: "reset", code: token });
       if (!checked.ok) return data<ForgotActionData>({ ok: false, formError: checked.reason === "expired" ? "code_expired" : checked.reason === "too_many_tries" ? "code_tries" : "bad_code" });
       if (!checked.userId) return data<ForgotActionData>({ ok: false, formError: "bad_code" });

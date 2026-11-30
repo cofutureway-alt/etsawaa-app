@@ -307,6 +307,8 @@ export function ProductWizard({
             id: row.id,
             sizes: child.sizes.map((size) => ({
               ...size,
+              original_stock: row.sizes.find((r) => (r.size_option_id ?? "") === size.size_option_id
+                && (r.ram_option_id ?? "") === (size.ram_option_id ?? ""))?.stock ?? size.original_stock,
               sku: row.sizes.find((r) => (r.size_option_id ?? "") === size.size_option_id
                 && (r.ram_option_id ?? "") === (size.ram_option_id ?? ""))?.sku ?? size.sku,
             })),
@@ -314,7 +316,7 @@ export function ProductWizard({
         }));
         setChildrenDirty(false);
         if (!silent) toast.showToast("success", t("children.saved"));
-      } else if (!silent) {
+      } else if (!silent || /stock_conflict/.test(childSave.data.error ?? "")) {
         toast.showToast("error", explainError(childSave.data.error, t("children.err.server")));
       }
     }
@@ -366,6 +368,7 @@ export function ProductWizard({
   /** Server error text → a sentence the seller can act on. */
   function explainError(raw: string | undefined, fallback: string): string {
     const msg = String(raw ?? "");
+    if (/stock_conflict/.test(msg)) return t("children.err.stockConflict");
     if (/brand_not_in_category/.test(msg)) return t("productWizard.errors.brandCategory");
     if (/duplicate colour\/size/.test(msg)) return t("children.err.duplicate");
     if (/sale price must be lower/.test(msg)) return t("children.err.sale");

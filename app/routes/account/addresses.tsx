@@ -78,13 +78,8 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "default") {
     const id = String(form.get("id") ?? "");
-    await client.from("user_addresses").update({ is_default: false }).eq("user_id", viewer.user.id);
-    const { error } = await client
-      .from("user_addresses")
-      .update({ is_default: true })
-      .eq("id", id)
-      .eq("user_id", viewer.user.id);
-    return error ? data({ ok: false, reason: "failed" }, { status: 400 }) : { ok: true as const };
+    const { data: result, error } = await client.rpc("fn_save_address", { p_id: id, p_data: null, p_default: true });
+    return error || !result?.ok ? data({ ok: false, reason: result?.reason ?? "failed" }, { status: 400 }) : { ok: true as const };
   }
 
   if (intent === "save") {
@@ -132,14 +127,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     };
     if (!payload.full_name || !payload.address1) return data({ ok: false, reason: "incomplete" }, { status: 400 });
     const makeDefault = form.get("is_default") === "on";
-    if (makeDefault) {
-      await client.from("user_addresses").update({ is_default: false }).eq("user_id", viewer.user.id);
-    }
-    const row = { ...payload, is_default: makeDefault };
-    const { error } = id
-      ? await client.from("user_addresses").update(row).eq("id", id).eq("user_id", viewer.user.id)
-      : await client.from("user_addresses").insert({ ...row, user_id: viewer.user.id });
-    return error ? data({ ok: false, reason: "failed" }, { status: 400 }) : { ok: true as const };
+    const { data: result, error } = await client.rpc("fn_save_address", { p_id: id || null, p_data: payload, p_default: makeDefault });
+    return error || !result?.ok ? data({ ok: false, reason: result?.reason ?? "failed" }, { status: 400 }) : { ok: true as const };
   }
 
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });

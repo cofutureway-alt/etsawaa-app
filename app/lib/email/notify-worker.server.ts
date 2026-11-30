@@ -13,13 +13,14 @@ import { rasvio } from "~/lib/messaging/rasvio.server";
  * packaging, admin alerts…) is also emailed to its recipient when an ACTIVE
  * `event:<type>` template exists (Admin → Email templates: edit or switch each
  * event off). One in-process worker per server; each row is claimed before
- * sending (emailed_at stamped first) so a restart never double-sends.
- * Rows that existed before this feature were stamped by migration 015.
+ * sending with an expiring claim. Failures retry up to five times with backoff.
+ * Delivery is at least once: a crash after provider acceptance may resend after lease expiry.
  */
 
 const TICK_MS = 45_000;
 const BATCH = 40;
 let started = false;
+let running = false;
 
 export function ensureNotifyWorker(): void {
   if (started || typeof setInterval === "undefined") return;
@@ -30,31 +31,34 @@ export function ensureNotifyWorker(): void {
   setTimeout(() => { void tick().catch(() => undefined); }, 5_000);
 }
 
-async function tick(): Promise<void> {
+export async function tick(): Promise<void> {
+  if (running) return;
+  running = true;
+  try { await runTick(); } finally { running = false; }
+}
+
+async function runTick(): Promise<void> {
   const admin = getSupabaseAdminClient();
   if (!admin) return;
   void checkBalance(admin).catch(() => undefined);
   const { data: settings } = await admin.from("settings").select("value").eq("key", "notifications").maybeSingle();
   const emailOn = (settings?.value as { email_enabled?: boolean } | null)?.email_enabled !== false;
 
-  const { data: rows } = await admin.from("notifications").select("id, user_id, type, payload, created_at")
-    .is("emailed_at", null).order("created_at").limit(BATCH);
+  const { data: rows, error: claimError } = await admin.rpc("fn_claim_notification_emails", { p_limit: BATCH });
+  if (claimError) throw new Error(claimError.message);
   if (!rows?.length) return;
+  const claimedRows = rows as Array<{ id: string; user_id: string; type: string; payload: Record<string, unknown> | null; created_at: string; email_claim: string; email_attempts: number }>;
 
   const [{ data: templates }, { data: people }, routing] = await Promise.all([
-    admin.from("email_templates").select("key").in("key", [...new Set(rows.map((r) => `event:${r.type as string}`))]),
-    admin.from("profiles").select("id, email, full_name, locale, phone, role").in("id", [...new Set(rows.map((r) => r.user_id as string))]),
+    admin.from("email_templates").select("key").in("key", [...new Set(claimedRows.map((r) => `event:${r.type as string}`))]),
+    admin.from("profiles").select("id, email, full_name, locale, phone, role").in("id", [...new Set(claimedRows.map((r) => r.user_id as string))]),
     loadRouting(admin),
   ]);
   const hasTemplate = new Set(((templates ?? []) as Array<{ key: string }>).map((t) => t.key));
   const who = new Map(((people ?? []) as Person[]).map((p) => [p.id, p]));
   const site = (process.env.SITE_URL ?? "").replace(/\/$/, "");
 
-  for (const row of rows as Array<{ id: string; user_id: string; type: string; payload: Record<string, unknown> | null; created_at: string }>) {
-    // claim: only the process that stamps emailed_at sends
-    const { data: claimed } = await admin.from("notifications").update({ emailed_at: new Date().toISOString(), email_status: "sending" })
-      .eq("id", row.id).is("emailed_at", null).select("id");
-    if (!claimed?.length) continue;
+  for (const row of claimedRows) {
     const person = who.get(row.user_id);
     const key = `event:${row.type}`;
     const audience = audienceOf(row.type, person?.role, row.payload?.fanout === "1");
@@ -75,7 +79,8 @@ async function tick(): Promise<void> {
       else if (!hasTemplate.has(key)) status = "no_template";
       else if (!person?.email) status = "no_email";
       else status = (await sendEmail(admin, { to: person.email, templateKey: key, locale, variables, force: true })).status;
-      if (route.sms || route.whatsapp) {
+      // Preserve the existing one-attempt text channel; email retries must not resend SMS.
+      if ((route.sms || route.whatsapp) && row.email_attempts === 1) {
         const phone = (await orderPhone(admin, row.payload, audience)) ?? person?.phone ?? null;
         await sendEventTexts(admin, { eventKey: row.type, audience, phone, locale, variables, userId: row.user_id, reference: row.id, routing });
       }
@@ -84,7 +89,8 @@ async function tick(): Promise<void> {
       status = "failed";
       console.error("[notify-worker]", row.id, e instanceof Error ? e.message : e);
     }
-    await admin.from("notifications").update({ email_status: status }).eq("id", row.id);
+    const { error: finishError } = await admin.rpc("fn_finish_notification_email", { p_id: row.id, p_claim: row.email_claim, p_status: status });
+    if (finishError) throw new Error(finishError.message);
   }
 }
 

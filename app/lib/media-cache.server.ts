@@ -9,8 +9,8 @@ import { supabaseFetch } from "~/lib/supabase/fetch.server";
  * Memory budgets — the store is bounded so a video-heavy or bursty deployment
  * cannot OOM the server process (video/* used to be admitted with no per-item
  * or total cap, and eviction scanned an order array with O(n) shift()):
- * - per item: objects larger than MAX_ITEM_BYTES are still served to the
- *   caller but never cached;
+ * - per item: only known small images are buffered for the cache; larger
+ *   objects and videos stream through proxyMedia; warmups cancel them;
  * - total bytes: inserts evict least-recently-used entries until the store is
  *   under CACHE_MAX_BYTES (a single item larger than the whole budget is
  *   refused — unreachable while MAX_ITEM_BYTES < CACHE_MAX_BYTES, kept as a
@@ -22,7 +22,7 @@ import { supabaseFetch } from "~/lib/supabase/fetch.server";
  */
 
 const MAX_PATH = 300;
-/** per-item cap: larger objects bypass the cache (they are still served) */
+/** Per-item image cache cap; larger objects stream through the proxy. */
 const MAX_ITEM_BYTES = 2 * 1024 * 1024;
 /** total byte budget across all cached entries */
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -73,8 +73,11 @@ async function resolveMedia(path: string): Promise<{ bytes: ArrayBuffer; type: s
   if (!res.ok) return null;
   const type = res.headers.get("content-type") ?? "application/octet-stream";
   if (!type.startsWith("image/") && !type.startsWith("video/")) return null;
+  const size = Number(res.headers.get("content-length"));
+  // Warmups never download videos or unknown/oversized images.
+  if (!type.startsWith("image/") || !size || size > MAX_ITEM_BYTES) { await res.body?.cancel(); return null; }
   const bytes = await res.arrayBuffer();
-  // oversized objects (mostly video/*) still reach the caller — just uncached
+  // The image-size cap is checked again before insertion.
   if (bytes.byteLength <= MAX_ITEM_BYTES) cachePut(path, { bytes, type });
   return { bytes, type };
 }
@@ -88,4 +91,31 @@ export function warmMedia(path: string): void {
 export async function loadMedia(path: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   if (!path || path.length > MAX_PATH) return null;
   return resolveMedia(path);
+}
+
+/** Stream public media, retaining upstream Range and cancellation semantics. */
+export async function proxyMedia(path: string, request: Request): Promise<Response | null> {
+  if (!path || path.length > MAX_PATH) return null;
+  const ranged = request.headers.has("range");
+  const hit = ranged ? undefined : cacheGet(path);
+  if (hit) return new Response(hit.bytes, { headers: { "Content-Type": hit.type, "Content-Length": String(hit.size), "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+  const env = getSupabaseEnv();
+  if (!env) return null;
+  const headers = new Headers();
+  for (const key of ["range", "if-range", "if-none-match", "if-modified-since"]) {
+    const value = request.headers.get(key); if (value) headers.set(key, value);
+  }
+  const response = await supabaseFetch(`${env.url}/storage/v1/object/public/media/${path}`, { headers, signal: request.signal });
+  const type = response.headers.get("content-type") ?? "application/octet-stream";
+  if (![200, 206, 304, 416].includes(response.status) || (response.ok && !/^(image|video)\//.test(type))) { await response.body?.cancel(); return null; }
+  const output = new Headers({ "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=31536000, immutable" });
+  for (const key of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified", "cache-control"]) {
+    const value = response.headers.get(key); if (value) output.set(key, value);
+  }
+  const size = Number(response.headers.get("content-length"));
+  if (!ranged && response.status === 200 && type.startsWith("image/") && size > 0 && size <= MAX_ITEM_BYTES) {
+    const bytes = await response.arrayBuffer(); cachePut(path, { bytes, type });
+    return new Response(bytes, { status: response.status, headers: output });
+  }
+  return new Response(response.body, { status: response.status, headers: output });
 }

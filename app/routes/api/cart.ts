@@ -1,3 +1,4 @@
+import { priceCouponLines } from "~/features/checkout/pricing.server";
 import type { ActionFunctionArgs } from "react-router";
 import { data } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -91,7 +92,11 @@ export async function action({ request }: ActionFunctionArgs) {
         storeNames.set(s.id, { ar: s.store_name_ar, en: s.store_name_en });
       }
     }
-    const lines: CartLine[] = ((rows ?? []) as unknown[]).map((raw) => {
+    const priced = await priceCouponLines(client, ((rows ?? []) as Array<{ id: string; products: { id: string } }>).map((r) => ({
+      variant_id: r.id, product_id: r.products.id, qty: Math.min(99, Math.max(1, (body.lines ?? []).find((l) => l.variant_id === r.id)?.qty ?? 1)),
+    })));
+    const prices = new Map(priced.map((line) => [line.variant_id, line]));
+    const lines: CartLine[] = ((rows ?? []) as Array<{ id: string }>).filter((r) => prices.has(r.id)).map((raw) => {
       const row = raw as unknown as {
         id: string; product_id: string; sku: string | null; option_key: string; option_label_ar: string | null; option_label_en: string | null;
         price_piastres: number | null; sale_price_piastres: number | null; stock: number;
@@ -103,10 +108,8 @@ export async function action({ request }: ActionFunctionArgs) {
         };
       };
       const p = row.products;
-      const onSale =
-        p.sale_starts_at !== null && new Date(p.sale_starts_at).getTime() <= Date.now() &&
-        (p.sale_ends_at === null || new Date(p.sale_ends_at).getTime() > Date.now()) &&
-        row.sale_price_piastres !== null;
+      const price = prices.get(row.id)!;
+      const onSale = price.on_sale;
       const img = (p.product_media ?? []).filter((m) => m.kind === "image").sort((a, b) => a.position - b.position)[0];
       const requested = (body.lines ?? []).find((l) => l.variant_id === row.id);
       return {
@@ -121,7 +124,7 @@ export async function action({ request }: ActionFunctionArgs) {
         option_key: row.option_key,
         option_label_ar: row.option_label_ar ?? null,
         option_label_en: row.option_label_en ?? null,
-        price_piastres: onSale ? (row.sale_price_piastres ?? row.price_piastres ?? 0) : (row.price_piastres ?? 0),
+        price_piastres: price.unit_price_piastres,
         regular_price_piastres: row.price_piastres ?? 0,
         on_sale: onSale,
         name_ar: p.name_ar,
