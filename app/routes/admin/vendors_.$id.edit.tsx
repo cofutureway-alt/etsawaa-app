@@ -107,11 +107,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     const featuredUntil = featuredPermanent
       ? null
       : featuredDays > 0 ? new Date(Date.now() + featuredDays * 86400000).toISOString() : null;
-    const { error } = await client.from("vendors").update({
+    const { data: result, error } = await client.rpc("fn_admin_edit_vendor", { p_id: vendorId, p_patch: {
       featured_permanent: featuredPermanent,
       featured_until: featuredUntil,
-      updated_at: new Date().toISOString(),
-    }).eq("id", vendorId);
+    } });
+    if (!error && !result?.ok) return data({ ok: false, reason: result?.reason ?? "not_found" }, { status: 400 });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "vendor.general.updated", p_entity: "vendors", p_entity_id: vendorId,
@@ -134,8 +134,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       tiktok: String(form.get("tiktok") ?? ""),
       whatsapp: String(form.get("whatsapp") ?? ""),
     };
-    const { error } = await client.from("vendors").update({ socials, updated_at: new Date().toISOString() })
-      .eq("id", vendorId);
+    const { data: result, error } = await client.rpc("fn_admin_edit_vendor", { p_id: vendorId, p_patch: { socials } });
+    if (!error && !result?.ok) return data({ ok: false, reason: result?.reason ?? "not_found" }, { status: 400 });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     await client.rpc("fn_audit", {
       p_action: "vendor.social.updated", p_entity: "vendors", p_entity_id: vendorId,

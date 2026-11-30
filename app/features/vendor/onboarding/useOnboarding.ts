@@ -287,6 +287,7 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
         "error",
         submit.data.error?.includes("terms") ? t("vendorOnboarding.errors.terms:required")
           : submit.data.error?.includes("area") ? t("vendorOnboarding.errors.area_required")
+          : submit.data.error?.includes("onboarding_locked") ? t("vendorOnboarding.errors.onboarding_locked")
           : submit.data.error?.includes("national_id") ? t("vendorOnboarding.errors.national_id_required")
           : t("errors.generic"),
       );
