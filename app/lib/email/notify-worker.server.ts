@@ -47,7 +47,7 @@ async function runTick(): Promise<void> {
   const { data: rows, error: claimError } = await admin.rpc("fn_claim_notification_emails", { p_limit: BATCH });
   if (claimError) throw new Error(claimError.message);
   if (!rows?.length) return;
-  const claimedRows = rows as Array<{ id: string; user_id: string; type: string; payload: Record<string, unknown> | null; created_at: string; email_claim: string }>;
+  const claimedRows = rows as Array<{ id: string; user_id: string; type: string; payload: Record<string, unknown> | null; created_at: string; email_claim: string; email_attempts: number }>;
 
   const [{ data: templates }, { data: people }, routing] = await Promise.all([
     admin.from("email_templates").select("key").in("key", [...new Set(claimedRows.map((r) => `event:${r.type as string}`))]),
@@ -79,7 +79,8 @@ async function runTick(): Promise<void> {
       else if (!hasTemplate.has(key)) status = "no_template";
       else if (!person?.email) status = "no_email";
       else status = (await sendEmail(admin, { to: person.email, templateKey: key, locale, variables, force: true })).status;
-      if (route.sms || route.whatsapp) {
+      // Preserve the existing one-attempt text channel; email retries must not resend SMS.
+      if ((route.sms || route.whatsapp) && row.email_attempts === 1) {
         const phone = (await orderPhone(admin, row.payload, audience)) ?? person?.phone ?? null;
         await sendEventTexts(admin, { eventKey: row.type, audience, phone, locale, variables, userId: row.user_id, reference: row.id, routing });
       }
