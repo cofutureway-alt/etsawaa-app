@@ -136,6 +136,7 @@ export function peekViewerContext(client: SupabaseClient): ViewerContext | undef
 
 export async function getViewer(client: SupabaseClient): Promise<GetViewerResult | null> {
   const { ctx, sessionStale } = await getViewerContext(client);
+  if (ctx?.profile.status === "blocked") return { viewer: null };
   if (!ctx) return sessionStale ? { viewer: null, sessionStale } : { viewer: null };
   // a fresh object per caller: requirePanelAccess attaches `permissions` to it
   return { viewer: { user: ctx.user, profile: ctx.profile } };
