@@ -1,21 +1,23 @@
 import { useTranslation } from "react-i18next";
 import type { FormState } from "../useOnboarding";
+import type { VendorDocumentRow } from "~/features/vendor/api";
+import { idSides } from "~/features/vendor/id-sides";
 
 /**
- * step5-review.tsx — wizard step 5 "review": a read-only summary of steps 1-4
+ * step5-review.tsx — wizard step 6 "review": a read-only summary of steps 1-5
  * with an edit link per block, plus the submit note. Owns ReviewBlock, its
  * only consumer.
  */
 
 export function Step5Review({
   form,
-  documentsCount,
+  documents,
   graceLabel,
   termsVersion,
   onEdit,
 }: {
   form: FormState;
-  documentsCount: number;
+  documents: VendorDocumentRow[];
   graceLabel: string;
   termsVersion: string;
   onEdit: (step: number) => void;
@@ -38,7 +40,7 @@ export function Step5Review({
         onEdit={() => onEdit(2)}
         rows={[
           [t("vendorOnboarding.step2.firstName"), `${form.first_name} ${form.last_name}`],
-          [t("vendorOnboarding.step2.phone"), form.phone],
+          [t("vendorOnboarding.step2.phone"), form.phone, "ltr"],
           [
             t("vendorOnboarding.step2.address1"),
             `${form.address1}${form.address2 ? ` — ${form.address2}` : ""}`,
@@ -49,16 +51,21 @@ export function Step5Review({
         title={t("vendorOnboarding.steps.verification")}
         onEdit={() => onEdit(3)}
         rows={[
-          [
-            t("vendorOnboarding.step3.documents"),
-            String(documentsCount),
-          ],
+          [t("vendorDocs.side.front"), t(idSides(documents).front ? "vendorDocs.sideUploaded" : "verify.docState.missing")],
+          [t("vendorDocs.side.back"), t(idSides(documents).back ? "vendorDocs.sideUploaded" : "verify.docState.missing")],
+        ]}
+      />
+      <ReviewBlock
+        title={t("vendorOnboarding.steps.documents")}
+        onEdit={() => onEdit(4)}
+        rows={[
+          [t("vendorOnboarding.step3.documents"), String(documents.filter((d) => d.type !== "national_id").length)],
           [t("vendorOnboarding.step3.grace"), graceLabel],
         ]}
       />
       <ReviewBlock
         title={t("vendorOnboarding.steps.terms")}
-        onEdit={() => onEdit(4)}
+        onEdit={() => onEdit(5)}
         rows={[
           [t("vendorOnboarding.step4.signature"), form.terms_signature],
           [
@@ -83,10 +90,10 @@ function ReviewBlock({ title, rows, onEdit }: { title: string; rows: string[][];
         </button>
       </div>
       <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
-        {rows.map(([label, value]) => (
+        {rows.map(([label, value, dir]) => (
           <div key={label} className="flex flex-col">
             <dt className="text-2xs font-bold text-text-faint">{label}</dt>
-            <dd className="truncate text-sm text-text">{value || "—"}</dd>
+            <dd className="truncate text-sm text-text">{dir === "ltr" && value ? <span dir="ltr">{value}</span> : value || "—"}</dd>
           </div>
         ))}
       </dl>

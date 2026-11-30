@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Badge, Button, Dialog, Input } from "~/components/ui";
 import { AlertIcon, CheckIcon, FileIcon, ShieldIcon, XIcon } from "~/components/ui/icons";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { ID_SIDES, idComplete, idSideOf } from "~/features/vendor/id-sides";
 
 /**
  * Admin → user profile → Verification: the seller's documents (always shown,
@@ -13,12 +14,15 @@ import { useActionToast } from "~/components/layout/ActionFeedback";
  * the history of every change with the admin who made it.
  */
 
-const DOC_TYPES = ["commercial_register", "tax_card", "national_id"] as const;
+// the national ID first: it is the one document required to sign up
+const DOC_TYPES = ["national_id", "commercial_register", "tax_card"] as const;
 const REASONS = ["blurry", "unreadable", "expired", "mismatch", "incomplete", "wrong_document", "other"] as const;
 
 export interface AdminDoc {
   id: string; type: string; path: string; original_name: string; mime: string; status: string;
   reject_reason: string | null; review_note: string | null; created_at: string; reviewed_at: string | null;
+  /** national ID: 1 = front, 2 = back */
+  position?: number | null;
 }
 export interface HistoryRow { id: string; field: string; from_value: string | null; to_value: string; reason: string | null; created_at: string; actor_name: string | null }
 
@@ -98,35 +102,58 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
       {/* documents per type */}
       {DOC_TYPES.map((type) => {
         const docs = documents.filter((d) => d.type === type || (type === "national_id" && d.type === "residence"));
+        // the national ID is two fields: front and back (an empty side shows as missing)
+        const isId = type === "national_id";
+        const slots: Array<{ key: string; label: string; doc?: AdminDoc }> = isId
+          ? [
+              ...ID_SIDES.map((side) => {
+                const ofSide = docs.filter((d) => idSideOf(d) === side);
+                return { key: side, label: t(`vendorDocs.side.${side}`), doc: ofSide[ofSide.length - 1] };
+              }),
+              ...docs.filter((d) => idSideOf(d) === null)
+                .map((d, i) => ({ key: d.id, label: `${t("vendorDocs.olderImages")} ${i + 1}`, doc: d })),
+            ]
+          : docs.map((d, i) => ({ key: d.id, label: t("verify.imageN", { n: i + 1 }), doc: d }));
         return (
           <section key={type} className="rounded-xl border border-border bg-surface p-4">
             <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-text">
               {t(`verify.doc.${type}`)} <span className="num text-xs font-bold text-text-muted">({docs.length})</span>
+              {isId ? <Badge tone={idComplete(docs) ? "success" : "neutral"}>{t(idComplete(docs) ? "vendorDocs.idComplete" : "vendorDocs.idIncomplete")}</Badge> : null}
             </h3>
-            {docs.length === 0 ? (
+            {!isId && docs.length === 0 ? (
               <p className="rounded-md border border-dashed border-border px-3 py-3 text-xs text-text-muted">{t("adminVerify.notUploaded")}</p>
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {docs.map((d, i) => {
+                {slots.map(({ key, label, doc: d }) => {
+                  if (!d) {
+                    return (
+                      <li key={key} className="flex flex-col overflow-hidden rounded-lg border border-dashed border-border-strong">
+                        <span className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-surface-alt text-sm font-bold text-text-muted">
+                          <FileIcon className="size-6" />{t("adminVerify.notUploaded")}
+                        </span>
+                        <div className="p-2.5"><span className="text-xs font-bold text-text">{label}</span></div>
+                      </li>
+                    );
+                  }
                   const url = `/api/document?path=${encodeURIComponent(d.path)}&redirect=1`;
                   return (
-                    <li key={d.id} className={`flex flex-col overflow-hidden rounded-lg border ${d.status === "rejected" ? "border-danger/60" : d.status === "verified" ? "border-success/50" : "border-border"}`}>
+                    <li key={key} className={`flex flex-col overflow-hidden rounded-lg border ${d.status === "rejected" ? "border-danger/60" : d.status === "verified" ? "border-success/50" : "border-border"}`}>
                       <a href={url} target="_blank" rel="noreferrer" className="block bg-surface-tint">
                         {isImage(d) ? (
-                          <img src={url} alt={`${t(`verify.doc.${type}`)} ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-contain" />
+                          <img src={url} alt={label} loading="lazy" className="aspect-[4/3] w-full object-contain" />
                         ) : (
                           <span className="flex aspect-[4/3] items-center justify-center gap-2 text-sm font-bold text-action"><FileIcon className="size-6" />PDF</span>
                         )}
                       </a>
                       <div className="flex flex-1 flex-col gap-2 p-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs text-text-muted">{t("verify.imageN", { n: i + 1 })} · {date(d.created_at)}</span>
-                          <Badge tone={d.status === "verified" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{t(`vendorOnboarding.docs.status.${d.status}`)}</Badge>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 text-xs text-text-muted"><b className="block text-text">{label}</b>{date(d.created_at)}</span>
+                          <Badge className="shrink-0 whitespace-nowrap" tone={d.status === "verified" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{t(`vendorOnboarding.docs.status.${d.status}`)}</Badge>
                         </div>
                         {d.status === "rejected" ? (
                           <p className="text-xs"><b className="text-danger">{t(`verify.reason.${d.reject_reason ?? "other"}`)}</b>{d.review_note ? ` — ${d.review_note}` : ""}</p>
                         ) : null}
-                        <div className="mt-auto flex gap-1.5">
+                        <div className="mt-auto flex flex-wrap gap-1.5">
                           <Button size="sm" variant={d.status === "verified" ? "ghost" : "outline"} disabled={busy || d.status === "verified"}
                             onClick={() => post({ intent: "doc_review", doc_id: d.id, decision: "verified" })}>
                             <CheckIcon className="size-3.5" />{t("adminVerify.approve")}

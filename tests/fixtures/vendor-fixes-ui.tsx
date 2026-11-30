@@ -8,6 +8,8 @@ import { createI18n, registerLocale } from "../../app/lib/i18n/config";
 import { ToastProvider } from "../../app/components/ui/Toast";
 import { VendorCommissionEditor } from "../../app/components/admin/VendorCommissionEditor";
 import { Step3Verification } from "../../app/features/vendor/onboarding/steps/step3-verification";
+import { Step4Documents } from "../../app/features/vendor/onboarding/steps/step4-documents";
+import type { VendorDocumentRow } from "../../app/features/vendor/api";
 import { StoreAccessNotice, StoreUnavailable } from "../../app/features/storefront/StoreAccessNotice";
 import { parseVendorConfig } from "../../app/features/vendor/config";
 import { prepareVendorDocument } from "../../app/features/vendor/document-upload.client";
@@ -28,10 +30,16 @@ const data: CommissionData = {
     { id: "furniture", parent_id: "home", depth: 2, name_ar: "الأثاث", name_en: "Furniture", category_rate: 8, override: null, effective: 5 },
   ] }],
 };
+/** ?docs=front shows the ID front uploaded (pending) and the back missing */
+function sampleDocs(): VendorDocumentRow[] {
+  if (new URL(location.href).searchParams.get("docs") !== "front") return [];
+  return [{ id: "d1", vendor_id: "offline", type: "national_id", path: "sample/front.webp", original_name: "front.jpg", mime: "image/webp",
+    size_bytes: 120000, status: "pending", review_note: null, reject_reason: null, created_at: "2026-11-30T09:00:00Z", reviewed_at: null, position: 1 }];
+}
 function Preview() {
   const screen = new URL(location.href).searchParams.get("screen") ?? "commission";
   return <I18nextProvider i18n={createI18n(lang)}><ToastProvider><main className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4">
-    {screen === "commission" ? <VendorCommissionEditor data={new URL(location.href).searchParams.has("empty") ? { ...data, groups: [] } : data} canEdit={!new URL(location.href).searchParams.has("readOnly")} /> : screen === "documents" ? <Step3Verification vendorId="offline" config={parseVendorConfig(null)} documents={[]} graceLabel={lang === "ar" ? "7 أيام" : "7 days"} deadline={lang === "ar" ? "5 ديسمبر 2026" : "5 December 2026"} onSkip={() => {}} onDocumentUploaded={() => {}} />
+    {screen === "commission" ? <VendorCommissionEditor data={new URL(location.href).searchParams.has("empty") ? { ...data, groups: [] } : data} canEdit={!new URL(location.href).searchParams.has("readOnly")} /> : screen === "documents" ? <><Step3Verification vendorId="offline" config={parseVendorConfig(null)} documents={sampleDocs()} onDocumentUploaded={() => {}} /><Step4Documents vendorId="offline" config={parseVendorConfig(null)} documents={sampleDocs()} graceLabel={lang === "ar" ? "7 أيام" : "7 days"} deadline={lang === "ar" ? "5 ديسمبر 2026" : "5 December 2026"} onDocumentUploaded={() => {}} /></>
       : screen === "unavailable" ? <StoreUnavailable lang={lang} /> : <><StoreAccessNotice status="draft" /><StoreUnavailable lang={lang} /></>}
   </main></ToastProvider></I18nextProvider>;
 }

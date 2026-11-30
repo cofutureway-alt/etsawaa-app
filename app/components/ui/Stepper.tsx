@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { CheckIcon } from "./icons";
 
 export interface StepperProps {
@@ -11,6 +12,11 @@ export interface StepperProps {
 export function Stepper({ steps, current, label }: StepperProps) {
   // Scrolls sideways on a phone instead of wrapping: wrapping let each label
   // shrink to its narrowest word and the active step read as a vertical stack.
+  // The current step is scrolled into view, so on a phone it is never cut off.
+  const activeRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [current]);
   return (
     <ol
       className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -20,7 +26,7 @@ export function Stepper({ steps, current, label }: StepperProps) {
         const done = index < current;
         const active = index === current;
         return (
-          <li key={step} className="flex shrink-0 items-center gap-2 whitespace-nowrap" aria-current={active ? "step" : undefined}>
+          <li key={step} ref={active ? activeRef : undefined} className="flex shrink-0 items-center gap-2 whitespace-nowrap" aria-current={active ? "step" : undefined}>
             <span
               className={`flex size-7 items-center justify-center rounded-full border-2 text-xs font-extrabold ${
                 done

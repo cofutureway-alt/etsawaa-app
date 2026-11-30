@@ -54,6 +54,8 @@ export interface VendorDocumentRow {
   reject_reason: string | null;
   created_at: string;
   reviewed_at: string | null;
+  /** national ID only: 1 = front, 2 = back, 0/null = uploaded before the two fields */
+  position?: number | null;
 }
 
 export async function fetchVendorDocuments(
@@ -62,7 +64,7 @@ export async function fetchVendorDocuments(
 ): Promise<VendorDocumentRow[]> {
   const { data } = await client
     .from("vendor_documents")
-    .select("id, vendor_id, type, path, original_name, mime, size_bytes, status, review_note, reject_reason, created_at, reviewed_at")
+    .select("id, vendor_id, type, path, original_name, mime, size_bytes, status, review_note, reject_reason, created_at, reviewed_at, position")
     .eq("vendor_id", vendorId)
     .order("created_at", { ascending: true });
   return (data as VendorDocumentRow[] | null) ?? [];

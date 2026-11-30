@@ -5,28 +5,21 @@ import { DocumentsPanel } from "~/features/vendor/components/DocumentsPanel";
 import type { VendorDocumentRow } from "~/features/vendor/api";
 
 /**
- * step3-verification.tsx — wizard step 3 "verification": document uploads
- * (several images per type, see DocumentsPanel) with a persistent
- * grace-warning, gated on the vendor row already existing (created by the
- * first autosave).
+ * step3-verification.tsx — wizard step 3 "ID card": the front and the back of
+ * the owner's national ID, both required (owner request 2026-11-30). The
+ * commercial register and tax card come next, in the optional step 4.
+ * Gated on the vendor row already existing (created by the first autosave).
  */
 
 export function Step3Verification({
   vendorId,
   config,
   documents,
-  graceLabel,
-  deadline,
-  onSkip,
   onDocumentUploaded,
 }: {
   vendorId: string;
   config: VendorConfig;
   documents: VendorDocumentRow[];
-  graceLabel: string;
-  deadline: string;
-  /** kept for the route's wiring; the step has no skip button any more */
-  onSkip: () => void;
   onDocumentUploaded: () => void;
 }) {
   const { t } = useTranslation();
@@ -36,11 +29,11 @@ export function Step3Verification({
         <ShieldIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-info" />
         <div className="text-sm leading-relaxed text-text">
           <p className="font-extrabold">{t("vendorOnboarding.step3.idRequiredTitle")}</p>
-          <p className="mt-1 text-text-muted">{t("vendorOnboarding.step3.idRequiredBody", { grace: graceLabel })}</p>
+          <p className="mt-1 text-text-muted">{t("vendorOnboarding.step3.idRequiredBody")}</p>
         </div>
       </div>
       {vendorId ? (
-        <DocumentsPanel config={config} documents={documents} onChanged={onDocumentUploaded} deadline={deadline} />
+        <DocumentsPanel config={config} documents={documents} onChanged={onDocumentUploaded} types={["national_id"]} />
       ) : (
         <EmptyState title={t("vendorOnboarding.docs.needStore")} body={t("vendorOnboarding.docs.needStoreBody")} />
       )}

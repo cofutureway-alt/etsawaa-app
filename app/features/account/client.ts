@@ -35,12 +35,15 @@ export function uploadVendorDocument(
   onProgress: (pct: number) => void,
   /** a rejected/pending image of this store this upload replaces */
   replaceId?: string,
+  /** national ID only: which side this image is */
+  side?: "front" | "back",
 ): Promise<UploadResult> {
   const form = new FormData();
   form.append("op", "vendorDocument");
   form.append("docType", docType);
   form.append("file", file);
   if (replaceId) form.append("replaceId", replaceId);
+  if (side) form.append("side", side);
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/upload");

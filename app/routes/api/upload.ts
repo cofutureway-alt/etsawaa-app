@@ -8,6 +8,7 @@ import { processUpload, processedObjectPath, UploadRejected } from "~/lib/media-
 import { loadMediaSettings } from "~/features/media/server-api";
 import { DOCUMENT_TYPES, type DocumentType } from "~/features/vendor/config";
 import { fetchVendorConfig, fetchVendorRow } from "~/features/vendor/api";
+import { ID_SIDE_POSITION } from "~/features/vendor/id-sides";
 import { documentMime, PHONE_DOCUMENT_MAX_BYTES } from "~/features/vendor/documents";
 
 /**
@@ -124,11 +125,15 @@ export async function action({ request }: ActionFunctionArgs) {
     if (stored.error) return data({ ok: false, reason: "upload_failed" }, { status: 502, headers });
     // every image is its own row (a document type may have several pages);
     // `replaceId` swaps out one rejected/pending image of this store
+    // the national ID is two images, front and back (position 1 / 2)
+    const side = docType === "national_id" ? String(form.get("side") ?? "") : "";
+    const position = side === "front" || side === "back" ? ID_SIDE_POSITION[side] : 0;
     const { data: row, error } = await client.from("vendor_documents").insert({
       vendor_id: vendor.id,
       type: docType as DocumentType,
       bucket: "documents",
       path, original_name: file.name, mime: out.mime, size_bytes: out.bytes.length,
+      position,
     }).select("id").single();
     if (error || !row) {
       // no row points at the object — don't leave it orphaned
@@ -137,6 +142,13 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     const replaceId = String(form.get("replaceId") ?? "");
     if (replaceId) await removeDocument(client, vendor.id, replaceId);
+    // a new image of an ID side replaces the earlier one of that side (verified ones stay)
+    if (position) {
+      const { data: same } = await client.from("vendor_documents").select("id")
+        .eq("vendor_id", vendor.id).eq("type", "national_id").eq("position", position)
+        .neq("status", "verified").neq("id", (row as { id: string }).id);
+      for (const old of (same ?? []) as Array<{ id: string }>) await removeDocument(client, vendor.id, old.id);
+    }
     return data({ ok: true, path, id: (row as { id: string }).id }, { headers });
   }
 

@@ -12,13 +12,16 @@ import { ErrorSummary, WizardShell } from "~/features/vendor/onboarding/step-she
 import { Step1Store } from "~/features/vendor/onboarding/steps/step1-store";
 import { Step2Details } from "~/features/vendor/onboarding/steps/step2-details";
 import { Step3Verification } from "~/features/vendor/onboarding/steps/step3-verification";
+import { Step4Documents } from "~/features/vendor/onboarding/steps/step4-documents";
 import { Step4Terms } from "~/features/vendor/onboarding/steps/step4-terms";
+import { idComplete } from "~/features/vendor/id-sides";
 import { Step5Review } from "~/features/vendor/onboarding/steps/step5-review";
 import { StepDone } from "~/features/vendor/onboarding/steps/step-done";
 import { VendorOnboardingSkeleton } from "~/skeletons/vendor/onboarding";
 
 /**
- * /vendor/onboarding — the forced 5-step wizard (V-02..V-09).
+ * /vendor/onboarding — the forced 6-step wizard (V-02..V-09): store, details,
+ * ID card (front + back, required), business documents (optional), terms, review.
  * Own full-screen shell (no panel navigation — US-01), autosave + resume,
  * optional verification with a persistent warning, terms + typed signature,
  * review & submit into `fn_vendor_onboard`.
@@ -40,6 +43,7 @@ const STEP_KEYS = [
   "vendorOnboarding.steps.store",
   "vendorOnboarding.steps.details",
   "vendorOnboarding.steps.verification",
+  "vendorOnboarding.steps.documents",
   "vendorOnboarding.steps.terms",
   "vendorOnboarding.steps.review",
 ] as const;
@@ -51,7 +55,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
   const config = loaderData.config;
   const isAr = lang === "ar";
 
-  const wizard = useOnboarding({ vendor, config, hasNationalId: loaderData.documents.some((d) => d.type === "national_id") });
+  const wizard = useOnboarding({ vendor, config, hasNationalId: idComplete(loaderData.documents) });
 
   const vendorId = vendor?.id ?? "";
   const areas = loaderData.areas.filter((a) => a.governorate_id === wizard.form.governorate_id);
@@ -83,7 +87,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
 
         <div className="flex items-center justify-between text-xs text-text-faint" aria-live="polite">
           <span>
-            {t("vendorOnboarding.stepOf", { current: wizard.step, total: 5 })}
+            {t("vendorOnboarding.stepOf", { current: wizard.step, total: STEP_KEYS.length })}
           </span>
           <span>
             {wizard.saving
@@ -97,7 +101,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
         <ErrorSummary items={wizard.stepErrors} />
 
         <Card>
-          <CardBody className="flex flex-col gap-4 p-5">
+          <CardBody className="flex flex-col gap-4 p-3.5 sm:p-5">
             {wizard.step === 1 ? (
               <Step1Store
                 form={wizard.form}
@@ -125,14 +129,22 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
                 vendorId={vendorId}
                 config={config}
                 documents={loaderData.documents}
-                graceLabel={graceLabel}
-                deadline={new Date(loaderData.documentDeadline).toLocaleDateString(isAr ? "ar-EG" : "en-GB", { dateStyle: "long" })}
-                onSkip={wizard.goNext}
                 onDocumentUploaded={wizard.handleDocumentUploaded}
               />
             ) : null}
 
             {wizard.step === 4 ? (
+              <Step4Documents
+                vendorId={vendorId}
+                config={config}
+                documents={loaderData.documents}
+                graceLabel={graceLabel}
+                deadline={new Date(loaderData.documentDeadline).toLocaleDateString(isAr ? "ar-EG" : "en-GB", { dateStyle: "long" })}
+                onDocumentUploaded={wizard.handleDocumentUploaded}
+              />
+            ) : null}
+
+            {wizard.step === 5 ? (
               <Step4Terms
                 form={wizard.form}
                 config={config}
@@ -141,10 +153,10 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
               />
             ) : null}
 
-            {wizard.step === 5 ? (
+            {wizard.step === 6 ? (
               <Step5Review
                 form={wizard.form}
-                documentsCount={loaderData.documents.length}
+                documents={loaderData.documents}
                 graceLabel={graceLabel}
                 termsVersion={config.terms_version}
                 onEdit={wizard.setStepAndSave}
@@ -162,7 +174,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
           >
             {t("common.back")}
           </Button>
-          {wizard.step < 5 ? (
+          {wizard.step < STEP_KEYS.length ? (
             <Button type="button" onClick={wizard.goNext}>
               {t("common.next")}
             </Button>

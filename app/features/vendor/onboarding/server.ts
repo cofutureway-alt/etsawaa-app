@@ -12,6 +12,7 @@ import {
 } from "~/features/vendor/api";
 import { documentDeadline, type VendorConfig, type VendorRow } from "~/features/vendor/config";
 import { getViewer } from "~/lib/auth/guards";
+import { idComplete } from "~/features/vendor/id-sides";
 
 /**
  * server.ts — server-side bodies for the /vendor/onboarding wizard route
@@ -138,7 +139,8 @@ export async function handleOnboardingAction(request: Request, params: { lang?: 
   if (intent === "submit") {
     const vendor = await fetchVendorRow(client, userId);
     const documents = vendor ? await fetchVendorDocuments(client, vendor.id) : [];
-    if (!documents.some((doc) => doc.type === "national_id")) {
+    // both sides of the national ID (owner request 2026-11-30)
+    if (!idComplete(documents)) {
       return data<ActionData>({ ok: false, error: "national_id_required" }, { status: 400 });
     }
     let payload: Record<string, unknown>;

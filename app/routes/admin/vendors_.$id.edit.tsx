@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from "~/components/ui";
 import { Badge } from "~/components/ui/Badge";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AdminVendorEditSkeleton } from "~/skeletons/admin/vendor-edit";
+import { idSideOf } from "~/features/vendor/id-sides";
 
 
 /**
@@ -63,7 +64,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .select("id, source, status, started_at, ends_at, ad_packages(name_ar, name_en)")
     .eq("vendor_id", id).order("created_at", { ascending: false }).limit(10);
   const docs = await client.from("vendor_documents")
-    .select("id, type, path, status, review_note, created_at").eq("vendor_id", id);
+    .select("id, type, path, status, review_note, created_at, position").eq("vendor_id", id);
 
   const row = v as unknown as Record<string, unknown>;
   const lvl = row.vendor_levels as { name_ar: string; name_en: string } | null;
@@ -375,7 +376,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
                 <ul className="flex flex-col gap-1 text-sm text-text">
                   {loaderData.docs.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-2">
-                      <span>{t(`onboarding.doc_${d.type}`)}</span>
+                      <span>{t(`verify.doc.${d.type === "residence" ? "national_id" : d.type}`)}{((side) => side ? ` — ${t(`vendorDocs.side.${side}`)}` : "")(idSideOf(d))}</span>
                       <span className="flex items-center gap-2">
                         <Badge tone={d.status === "verified" ? "success" : d.status === "rejected" ? "danger" : "warning"}>
                           {t(`ve.docStatus_${d.status}`)}

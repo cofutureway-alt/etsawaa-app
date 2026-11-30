@@ -85,7 +85,7 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
 
   if (vendorId && tab === "verification") {
     const [docs, hist] = await Promise.all([
-      client.from("vendor_documents").select("id, type, path, original_name, mime, status, reject_reason, review_note, created_at, reviewed_at")
+      client.from("vendor_documents").select("id, type, path, original_name, mime, status, reject_reason, review_note, created_at, reviewed_at, position")
         .eq("vendor_id", vendorId).order("type").order("created_at"),
       client.from("vendor_status_history").select("id, field, from_value, to_value, reason, created_at, actor")
         .eq("vendor_id", vendorId).order("created_at", { ascending: false }).limit(50),

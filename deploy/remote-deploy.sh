@@ -2,6 +2,9 @@
 # runs on the VPS in /opt/etsawaa: swap in the uploaded build, rebuild the runtime image, restart
 set -e
 cd /opt/etsawaa
+# config files uploaded from Windows: drop any CR (a CRLF clamd.conf stops the
+# virus scanner, and every upload then fails)
+sed -i 's/\r$//' clamd.conf Dockerfile docker-compose.yml 2>/dev/null || true
 # keep the previous builds' hashed assets: a visitor whose page was loaded
 # before this deploy still fetches its old route chunks on the next click —
 # without them that click fails ("404" on a valid page)

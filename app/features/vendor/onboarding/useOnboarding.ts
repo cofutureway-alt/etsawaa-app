@@ -12,12 +12,15 @@ import {
 import type { VendorConfig, VendorRow } from "~/features/vendor/config";
 
 /**
- * useOnboarding.ts — client-side wizard controller for the 5-step onboarding
+ * useOnboarding.ts — client-side wizard controller for the 6-step onboarding
  * flow (V-02..V-09). Owns the form state, the debounced autosave fetcher, the
  * per-step Zod validation (double validation with `fn_vendor_onboard`), the
  * unsaved-changes guard and step navigation, so the route file stays a thin
  * orchestrator and every step component can receive explicit props.
  */
+
+/** store, details, ID card, business documents (optional), terms, review */
+export const LAST_STEP = 6;
 
 export interface FormState {
   store_name_ar: string;
@@ -110,7 +113,7 @@ function stateFromVendor(vendor: VendorRow | null): FormState {
 
 export function useOnboarding(args: { vendor: VendorRow | null; config: VendorConfig; hasNationalId?: boolean }): OnboardingWizard {
   const { vendor, config } = args;
-  // owner request: the national ID image is mandatory — the step cannot be skipped
+  // owner request: both sides of the national ID are mandatory — step 3 cannot be skipped
   const hasNationalId = args.hasNationalId ?? false;
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -217,7 +220,8 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
     if (current === 3 && !hasNationalId) {
       push("national_id", "national_id_required");
     }
-    if (current === 4) {
+    // step 4 (commercial register, tax card) is optional: nothing to check
+    if (current === 5) {
       const parsed = onboardingTermsSchema.safeParse(form);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
@@ -237,11 +241,11 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
     }
     setStepErrors([]);
     setDirty(true);
-    setStep((s) => Math.min(s + 1, 5));
+    setStep((s) => Math.min(s + 1, LAST_STEP));
   }
 
   function submitAll() {
-    const all = [...validateStep(1), ...validateStep(2), ...validateStep(3), ...validateStep(4)];
+    const all = [...validateStep(1), ...validateStep(2), ...validateStep(3), ...validateStep(5)];
     if (all.length > 0) {
       setStepErrors(all);
       return;
