@@ -45,11 +45,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .order("created_at", { ascending: false })
     .limit(200);
   if (["pending", "approved", "cancelled"].includes(tab)) q = q.eq("status", tab);
-  const [{ data: rows, error }, { data: statRows }] = await Promise.all([
+  const [{ data: rows, error }, { data: stats, error: statsError }] = await Promise.all([
     q,
-    client.from("withdrawal_requests").select("status, amount_piastres"),
+    client.rpc("fn_admin_withdrawal_totals"),
   ]);
   if (error) throw new Error(error.message);
+  if (statsError || !stats) throw new Error(statsError?.message ?? "Withdrawal totals unavailable");
   const wd: WdRow[] = ((rows ?? []) as unknown as Array<Record<string, unknown>>).map((r) => {
     const v = r.vendors as { store_name_ar: string; store_name_en: string } | null;
     return {
@@ -64,14 +65,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       created_at: r.created_at as string,
     };
   });
-  // H-15: per-status counters + held sums — measured server-side over ALL
-  // requests, not derived from the displayed page slice
-  const stats = { pending: 0, approved: 0, cancelled: 0, pendingSum: 0, approvedSum: 0 };
-  for (const r of (statRows ?? []) as Array<{ status: string; amount_piastres: number }>) {
-    if (r.status === "pending") { stats.pending += 1; stats.pendingSum += r.amount_piastres; }
-    else if (r.status === "approved") { stats.approved += 1; stats.approvedSum += r.amount_piastres; }
-    else if (r.status === "cancelled") stats.cancelled += 1;
-  }
   return { lang, tab, wd, stats };
 }
 
@@ -143,6 +136,7 @@ export default function AdminWithdrawals({ loaderData }: Route.ComponentProps) {
       </div>
 
       {/* H-15 stats strip — per-status counts + held sums (server-computed) */}
+      <p className="text-sm text-text-muted">{t("wd.totalsAllTime")}</p>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { key: "pending", label: t("wd.tabPending"), value: loaderData.stats.pending, moneyVal: loaderData.stats.pendingSum, tone: "text-warning-strong", border: "border-t-warning" },
