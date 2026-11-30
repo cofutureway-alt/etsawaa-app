@@ -9,8 +9,8 @@ import { supabaseFetch } from "~/lib/supabase/fetch.server";
  * Memory budgets — the store is bounded so a video-heavy or bursty deployment
  * cannot OOM the server process (video/* used to be admitted with no per-item
  * or total cap, and eviction scanned an order array with O(n) shift()):
- * - per item: objects larger than MAX_ITEM_BYTES are still served to the
- *   caller but never cached;
+ * - per item: only known small images are buffered for the cache; larger
+ *   objects and videos stream through proxyMedia; warmups cancel them;
  * - total bytes: inserts evict least-recently-used entries until the store is
  *   under CACHE_MAX_BYTES (a single item larger than the whole budget is
  *   refused — unreachable while MAX_ITEM_BYTES < CACHE_MAX_BYTES, kept as a
@@ -22,7 +22,7 @@ import { supabaseFetch } from "~/lib/supabase/fetch.server";
  */
 
 const MAX_PATH = 300;
-/** per-item cap: larger objects bypass the cache (they are still served) */
+/** Per-item image cache cap; larger objects stream through the proxy. */
 const MAX_ITEM_BYTES = 2 * 1024 * 1024;
 /** total byte budget across all cached entries */
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -77,7 +77,7 @@ async function resolveMedia(path: string): Promise<{ bytes: ArrayBuffer; type: s
   // Warmups never download videos or unknown/oversized images.
   if (!type.startsWith("image/") || !size || size > MAX_ITEM_BYTES) { await res.body?.cancel(); return null; }
   const bytes = await res.arrayBuffer();
-  // oversized objects (mostly video/*) still reach the caller — just uncached
+  // The image-size cap is checked again before insertion.
   if (bytes.byteLength <= MAX_ITEM_BYTES) cachePut(path, { bytes, type });
   return { bytes, type };
 }
