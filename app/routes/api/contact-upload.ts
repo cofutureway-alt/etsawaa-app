@@ -48,7 +48,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (videos > CONTACT_LIMITS.videosTotal) return data({ ok: false, reason: "videos_total" }, { status: 400 });
     // extension from the checked MIME type, never from the visitor's file name
     const ext = EXT_BY_TYPE[type] ?? (kind === "image" ? "img" : "vid");
-    const path = `inbox/${month}/${crypto.randomUUID()}.${ext}`;
+    const path = `quarantine/${month}/${crypto.randomUUID()}.${ext}`;
     const { data: slot, error } = await admin.storage.from("contact").createSignedUploadUrl(path);
     if (error || !slot) return data({ ok: false, reason: "storage" }, { status: 502 });
     slots.push({ path, url: slot.signedUrl, token: slot.token });

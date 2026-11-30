@@ -21,15 +21,15 @@ export async function syncGoogleProfile(client: SupabaseClient, user: User): Pro
 
   const { data: profile } = await client
     .from("profiles")
-    .select("full_name, avatar_url")
+    .select("full_name, avatar_url, status")
     .eq("id", user.id)
-    .maybeSingle<{ full_name: string | null; avatar_url: string | null }>();
-  if (!profile) return;
+    .maybeSingle<{ full_name: string | null; avatar_url: string | null; status: string }>();
+  if (!profile || profile.status === "blocked") return;
 
   const patch: Record<string, string> = {};
   if (!profile.full_name?.trim() && googleName) patch.full_name = googleName;
   if (!profile.avatar_url && googlePhoto) {
-    const path = await copyGooglePhoto(client, user.id, googlePhoto);
+    const path = await copyGooglePhoto(user.id, googlePhoto);
     if (path) patch.avatar_url = path;
   }
   if (Object.keys(patch).length) {
@@ -37,7 +37,7 @@ export async function syncGoogleProfile(client: SupabaseClient, user: User): Pro
   }
 }
 
-async function copyGooglePhoto(client: SupabaseClient, uid: string, raw: string): Promise<string | null> {
+async function copyGooglePhoto(uid: string, raw: string): Promise<string | null> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -60,7 +60,10 @@ async function copyGooglePhoto(client: SupabaseClient, uid: string, raw: string)
     const { processUpload, processedObjectPath } = await import("~/lib/media-pipeline.server");
     const out = await processUpload(new Uint8Array(buf), type.split(";")[0] ?? type, `google.${ext}`);
     const path = processedObjectPath(uid, out.ext);
-    const { error } = await client.storage.from("media").upload(path, out.bytes, { contentType: out.mime, upsert: false });
+    const { getSupabaseAdminClient } = await import("~/lib/supabase/admin");
+    const storage = getSupabaseAdminClient();
+    if (!storage) return null;
+    const { error } = await storage.storage.from("media").upload(path, out.bytes, { contentType: out.mime, upsert: false });
     return error ? null : path;
   } catch {
     return null;

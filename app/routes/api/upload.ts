@@ -1,3 +1,4 @@
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { databaseError } from "~/lib/error-log.server";
 import { data, type ActionFunctionArgs } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -121,7 +122,9 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     if (out.bytes.length > maxMb * 1024 * 1024) return data({ ok: false, reason: "too_large", max: maxMb }, { status: 400, headers });
     const path = processedObjectPath(uid, out.ext);
-    const stored = await client.storage.from("documents").upload(path, out.bytes, { contentType: out.mime, upsert: false });
+    const storage = getSupabaseAdminClient();
+    if (!storage) return data({ ok: false, reason: "db_unavailable" }, { status: 503, headers });
+    const stored = await storage.storage.from("documents").upload(path, out.bytes, { contentType: out.mime, upsert: false });
     if (stored.error) return data({ ok: false, reason: "upload_failed" }, { status: 502, headers });
     // every image is its own row (a document type may have several pages);
     // `replaceId` swaps out one rejected/pending image of this store
@@ -177,7 +180,9 @@ async function store(client: SupabaseClient, bucket: string, uid: string, file: 
     throw e;
   }
   const path = processedObjectPath(uid, out.ext);
-  const { error } = await client.storage.from(bucket).upload(path, out.bytes, {
+  const storage = getSupabaseAdminClient();
+  if (!storage) return { reason: "db_unavailable", status: 503 };
+  const { error } = await storage.storage.from(bucket).upload(path, out.bytes, {
     contentType: out.mime,
     upsert: false,
   });
