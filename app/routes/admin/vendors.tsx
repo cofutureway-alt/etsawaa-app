@@ -15,6 +15,9 @@ import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
+import { StaffTrail } from "~/components/admin/StaffTrail";
 import { getI18n } from "~/lib/i18n/config";
 import { createUserFromAdmin } from "~/features/admin/create-user.server";
 import { handleStoreAction, storeAccess, vendorDirectory, type StoreActionResult } from "~/features/admin/vendor-stores.server";
@@ -65,7 +68,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const [report, { data: governorates, error }] = await Promise.all([
     vendorDirectory(client, { p_filters: directoryFilters(search), p_page: page }),
     client.from("governorates").select("id, name_ar, name_en").order("sort"),
+    syncStaffAttributionQuickly(getSupabaseAdminClient()),
   ]);
+  const staff = await loadVendorStaff(client, report.rows.map((r) => r.id));
   const listing = redactDirectory(report, access.finance);
   if (error) throw new Error(error.message);
   if (page > 1 && !listing.rows.length) {
@@ -73,7 +78,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw redirect(url.pathname + url.search);
   }
   return {
-    lang, listing, access, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
+    lang, listing, access, staff, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
     filters: directoryFilters(search, listing.finance), page, now: Date.now(), supabaseUrl: process.env.SUPABASE_URL ?? "",
   };
 }
@@ -110,7 +115,7 @@ function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number;
 
 export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { lang, listing, filters, page, governorates, now, supabaseUrl, access } = loaderData;
+  const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff } = loaderData;
   const { totals, rows, finance } = listing;
   const base = `/${lang}/admin/vendors`;
   const [open, setOpen] = useState<string | null>(null);
@@ -267,6 +272,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
               <div className="flex min-w-0 flex-col">
                 <Link to={detail} className="break-words font-extrabold leading-snug text-text hover:text-action hover:underline">{name}</Link>
                 {geo ? <span className="text-xs text-text-muted">{geo}</span> : null}
+                <div className="mt-1"><StaffTrail staff={staff[row.id]} lang={lang} /></div>
               </div>
             </div>
             <div className="col-span-full flex min-w-0 flex-col items-start gap-1 sm:col-span-1">
@@ -311,6 +317,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                   <dt className="text-xs text-text-muted">{label}</dt><dd className="break-all text-sm font-bold">{value}</dd>
                 </div>)}
               </dl>
+              <StaffTrail staff={staff[row.id]} lang={lang} full />
               {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(reminder === "completion" ? "stores.remindCompletion" : "stores.remindVerification")} /> : null}
               <div className="flex flex-wrap gap-2">
                 <StoreManagementLinks lang={lang} id={row.id} ownerId={row.owner_id} edit={access.edit} users={access.users} />

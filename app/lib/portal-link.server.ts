@@ -146,16 +146,26 @@ export interface VendorStaffInfo { addedBy: StaffBadge | null; approvedBy: Staff
 
 /**
  * Who added (portal), who approved (vendors.reviewed_by) and who last acted (audit log)
- * for each vendor. `client` is the viewer's RLS client (needs vendors.view).
+ * for each vendor. `client` is the viewer's RLS client (needs vendors.view). Never throws.
  */
 export async function loadVendorStaff(
   client: SupabaseClient,
-  vendors: Array<{ id: string; reviewed_by?: string | null; reviewed_at?: string | null }>,
+  ids: string[],
 ): Promise<Record<string, VendorStaffInfo>> {
-  const ids = vendors.map((v) => v.id);
+  try {
+    return await readVendorStaff(client, ids);
+  } catch (e) {
+    console.warn("[vendor-staff] read failed", e instanceof Error ? e.message : "unknown");
+    return Object.fromEntries(ids.map((id) => [id, { addedBy: null, approvedBy: null, lastAction: null }]));
+  }
+}
+
+async function readVendorStaff(client: SupabaseClient, ids: string[]): Promise<Record<string, VendorStaffInfo>> {
   const out: Record<string, VendorStaffInfo> = {};
   for (const id of ids) out[id] = { addedBy: null, approvedBy: null, lastAction: null };
   if (!ids.length) return out;
+  const { data: reviewed } = await client.from("vendors").select("id, reviewed_by, reviewed_at").in("id", ids);
+  const vendors = (reviewed ?? []) as Array<{ id: string; reviewed_by: string | null; reviewed_at: string | null }>;
   const reviewerIds = [...new Set(vendors.map((v) => v.reviewed_by).filter((x): x is string => !!x))];
   const [attr, last, reviewers] = await Promise.all([
     client.from("vendor_staff_attribution").select("vendor_id, added_by, added_by_name, onboarded_on").in("vendor_id", ids),
@@ -186,4 +196,10 @@ export async function loadVendorStaff(
     if (slot) slot.lastAction = { id: r.actor, name: r.actor_name ?? "", avatar: r.actor_avatar, at: r.acted_at, action: r.action };
   }
   return out;
+}
+
+/** Run the throttled sync, but never hold the page longer than `ms`. */
+export async function syncStaffAttributionQuickly(admin: SupabaseClient | null, ms = 2500): Promise<void> {
+  if (!admin) return;
+  await Promise.race([syncStaffAttribution(admin), new Promise((resolve) => setTimeout(resolve, ms))]);
 }

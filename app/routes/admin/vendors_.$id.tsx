@@ -9,6 +9,9 @@ import {
 import { NationalIdPanel, RegistrationPanel, VerificationPanel, type StoreDocument } from "~/components/admin/VendorStorePanels";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
+import { StaffTrail } from "~/components/admin/StaffTrail";
 import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
@@ -73,7 +76,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.from("ad_campaigns").select("id,source,status,started_at,ends_at,impressions,clicks,ad_packages(name_ar,name_en)")
       .eq("vendor_id", id).order("started_at", { ascending: false }).limit(10),
     access.levels ? client.from("vendor_levels").select("id,name_ar,name_en,rewards").order("sort") : Promise.resolve({ data: [] }),
+    syncStaffAttributionQuickly(getSupabaseAdminClient()),
   ]);
+  const staff = (await loadVendorStaff(client, [id]))[id];
   if (store.error || stats.error || docs.error) throw new Error(store.error?.message ?? stats.error?.message ?? docs.error?.message);
   if (!store.data) throw new Response("Store not found", { status: 404 });
   const vendor = store.data as unknown as Vendor;
@@ -83,7 +88,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const summary = stats.data as Summary;
   const { sales, orders, commission, first_order, wallet, recent_orders, ...publicStats } = summary;
   return data({
-    lang, vendor, access, stats: publicStats,
+    lang, vendor, access, staff, stats: publicStats,
     finance: summary.finance && access.finance ? { sales, orders, commission, firstOrder: first_order, wallet, recentOrders: recent_orders ?? [] } : null,
     docs: (docs.data ?? []) as StoreDocument[], categories: (cats.data ?? []) as Bilingual[],
     penalties: (penalties.data ?? []) as Penalty[], ads: (ads.data ?? []) as unknown as Ad[],
@@ -119,7 +124,7 @@ const ORDER_STATUSES = ["pending", "preparing", "handed_to_carrier", "out_for_de
 
 export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { vendor: v, stats, finance, access, docs, categories, lang, penalties, ads, levels, supabaseUrl, now } = loaderData;
+  const { vendor: v, stats, finance, access, docs, categories, lang, penalties, ads, levels, supabaseUrl, now, staff } = loaderData;
   const levelFetcher = useFetcher<StoreActionResult>();
   const money = (p?: number) => formatPiastres(p ?? 0, lang);
   const name = storeName(v, lang);
@@ -202,6 +207,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           {v.phone ? <> · <bdi dir="ltr">{v.phone}</bdi></> : null}
         </p>
         {legacy ? <p className="mt-1 text-sm font-extrabold text-warning-strong">{t("stores.legacy")}</p> : null}
+        <div className="mt-3"><StaffTrail staff={staff} lang={lang} full /></div>
       </div>
       <div className="flex flex-wrap gap-2">
         {phone.ok ? <>
