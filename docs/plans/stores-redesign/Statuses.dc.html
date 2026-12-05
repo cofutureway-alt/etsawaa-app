@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>حالات المتجر</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.box{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid #e5e7eb;background:#fff;min-width:0}
+.box strong{font-size:15px}.box span{font-size:13px;color:#4b5563;line-height:1.6}
+.arrow{align-self:center;color:#9ca3af;font-size:22px;font-weight:800}
+</style>
+</helmet>
+<div dir="rtl" style="width: 1280px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 24px; font-family: Cairo, system-ui, sans-serif; color: #1f2937; background: #f6f6f7">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; font-weight: 700; color: #be0404">شرح الحالات</span>
+<h1 style="margin: 0; font-size: 30px; font-weight: 800">مرحلتان واضحتان بدل حالتين متداخلتين</h1>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 16px; background: #fef2f2; border: 1px solid #fecaca">
+<strong style="font-size: 16px; color: #991b1b">ماذا يحدث الآن؟ ولماذا لم يصلك أي متجر للمراجعة؟</strong>
+<span style="font-size: 14px; line-height: 1.8">كل المتاجر النشطة (12) دخلت «قيد المراجعة» فعلًا، لكن وافق عليها خلال دقائق حسابات أخرى لديها صلاحية مراجعة المتاجر: 6 من حسابات الموظفين و6 من حساب الإدارة الآخر. والموافقة لا تنتظر مراجعة البطاقة: 3 متاجر فُعّلت وبطاقتها ما زالت «قيد المراجعة»، و4 بدون أي بطاقة. وإشعار المتجر الجديد يصل للمديرين فقط.</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: #fff; border: 1px solid #e5e7eb">
+<strong style="font-size: 16px">المرحلة الأولى: التسجيل وصورة البطاقة (شرط للبيع)</strong>
+<div style="display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; gap: 10px">
+<div class="box" style="background: #f9fafb"><strong>تسجيل غير مكتمل</strong><span>يحفظ تلقائيًا ويظهر لك أين توقف بالضبط (الخطوة 3 من 5) وما الناقص.</span></div>
+<span class="arrow">←</span>
+<div class="box" style="background: #fffbeb"><strong>بانتظار مراجعة البطاقة</strong><span>أرسل الطلب. المتجر مخفي. يصلك إشعار وبريد.</span></div>
+<span class="arrow">←</span>
+<div class="box" style="background: #fef2f2"><strong>أُعيد للتعديل / رُفض</strong><span>بسبب مكتوب يصل للتاجر. يعدّل ويرسل فيعود إليك.</span></div>
+<span class="arrow">←</span>
+<div class="box" style="background: #f0fdf4"><strong>يبيع الآن</strong><span>فقط بعد قبول البطاقة. القبول يفعّل المتجر في نفس الخطوة.</span></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: #fff; border: 1px solid #e5e7eb">
+<strong style="font-size: 16px">المرحلة الثانية: التوثيق بالسجل التجاري والبطاقة الضريبية (يبيع خلال المهلة)</strong>
+<div style="display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; gap: 10px">
+<div class="box"><strong>غير موثّق · لم يرفع المستندات</strong><span>تبدأ مهلة 90 يومًا عند قبول البطاقة. تظهر في الجدول بتاريخ الانتهاء والأيام المتبقية.</span></div>
+<span class="arrow">←</span>
+<div class="box"><strong>المستندات بانتظار مراجعتك</strong><span>رفع السجل والبطاقة الضريبية.</span></div>
+<span class="arrow">←</span>
+<div class="box" style="background: #f0fdf4"><strong>موثّق</strong><span>يظهر له شعار «متجر موثّق» وتنتهي المهلة.</span></div>
+<span class="arrow">←</span>
+<div class="box" style="background: #fef2f2"><strong>انتهت المهلة</strong><span>تتوقف منتجاته عن البيع. يمكنك تمديد المهلة في أي وقت من صفحة المتجر.</span></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: #1f2937; color: #fff">
+<strong style="font-size: 17px">الحل المقترح للتنفيذ</strong>
+<span style="font-size: 14px; line-height: 1.9; color: #e5e7eb">1. قبول المتجر = قبول صورة البطاقة، في زر واحد. لا يمكن تفعيل متجر بدون بطاقة مقبولة.<br>2. صلاحية مراجعة المتاجر تحددها أنت: لك وحدك أو لأشخاص تختارهم.<br>3. إشعار وبريد لكل طلب جديد، وبطاقة «بانتظار مراجعتك» أعلى الصفحة.<br>4. المتاجر الحالية التي فُعّلت بدون بطاقة مقبولة (7 متاجر) تظهر لك للمراجعة، وتقرر أنت إبقاءها أو إيقافها.<br>5. «موثّق» يصبح للسجل التجاري والبطاقة الضريبية فقط، لا لصورة البطاقة.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

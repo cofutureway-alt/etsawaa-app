@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>إدارة المتاجر</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f6f6f7}
+a{color:#be0404}a:hover{color:#8d0504}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #e5e7eb;background:#fff;color:#374151;font:600 14px Cairo,sans-serif;cursor:pointer}
+.chip.on{background:#1f2937;border-color:#1f2937;color:#fff}.chip b{font-weight:800;font-size:12px;padding:1px 8px;border-radius:999px;background:#f3f4f6;color:#374151}.chip.on b{background:rgba(255,255,255,.18);color:#fff}
+.chip.hot{border-color:#f59e0b;background:#fffbeb}.chip.hot b{background:#f59e0b;color:#fff}
+.stage{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px;white-space:nowrap}
+.st-active{background:#dcfce7;color:#15803d}.st-draft{background:#f3f4f6;color:#4b5563}.st-review{background:#fef3c7;color:#92400e}.st-returned{background:#fee2e2;color:#b91c1c}.st-suspended{background:#1f2937;color:#fff}
+.vf-ok{color:#15803d}.vf-wait{color:#92400e}.vf-none{color:#6b7280}.vf-bad{color:#b91c1c}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border-radius:8px;font:700 13px Cairo,sans-serif;cursor:pointer;white-space:nowrap;border:1px solid #e5e7eb;background:#fff;color:#1f2937;text-decoration:none;box-sizing:border-box}
+.btn.primary{background:#be0404;border-color:#be0404;color:#fff}.btn.soft{background:#fff4f4;border-color:#fecaca;color:#8d0504}.btn:hover{border-color:#9ca3af}
+.grid{display:grid;grid-template-columns:34px minmax(190px,1.5fr) 150px minmax(170px,1.2fr) minmax(150px,1fr) 70px 100px 100px 96px 190px;align-items:center;gap:0 14px;padding:12px 16px;min-width:1240px;box-sizing:border-box}
+.head{font:700 12px Cairo,sans-serif;color:#6b7280;background:#fafafa;border-bottom:1px solid #e5e7eb}
+.line{border-bottom:1px solid #f0f0f1;font-size:14px}.line:hover{background:#fafafa}.line.picked{background:#fff4f4}
+.namebtn{color:#1f2937;font-weight:800;font-size:15px;text-decoration:none}.namebtn:hover{color:#be0404;text-decoration:underline}
+select,input[type=search]{font:600 14px Cairo,sans-serif;min-height:40px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;color:#1f2937;padding:0 10px}
+.mini{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid #eef0f2}.mini span{font-size:12px;color:#6b7280}.mini strong{font-size:16px}
+</style>
+</helmet>
+<div dir="rtl" style="min-height: 100vh; box-sizing: border-box; padding: 28px clamp(16px, 3vw, 40px) 48px; font-family: Cairo, system-ui, sans-serif; color: #1f2937; background: #f6f6f7">
+<div style="max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; font-weight: 700; color: #be0404">لوحة الإدارة · المتاجر</span>
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.3">المتاجر</h1>
+<p style="margin: 0; color: #6b7280; font-size: 15px">المرحلة الأولى: لا يبدأ أي متجر البيع قبل أن تراجع صورة بطاقته. المرحلة الثانية: السجل التجاري والبطاقة الضريبية خلال مهلة.</p>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button type="button" class="btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>تصدير القائمة</button>
+<button type="button" class="btn primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>إضافة متجر</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 18px 20px; border-radius: 16px; background: #fffbeb; border: 2px solid #f59e0b">
+<span style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #f59e0b; color: #fff"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="12" r="2.5"></circle><path d="M14 10h4M14 14h3"></path></svg></span>
+<div style="display: flex; flex-direction: column; flex: 1 1 380px"><strong style="font-size: 18px; color: #78350f">3 تجار ينتظرون مراجعتك لصورة البطاقة</strong>
+<span style="font-size: 14px; color: #92400e">لن تظهر متاجرهم ولن يبيعوا حتى تقبل البطاقة. يصلك إشعار وبريد عند كل طلب جديد.</span></div>
+<button type="button" class="btn primary" onClick="{{showReview}}" style="min-height: 44px; padding: 0 20px">ابدأ المراجعة</button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="7">
+<button type="button" onClick="{{k.pick}}" style="all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 14px; background: #fff; border: 1px solid #e5e7eb; box-sizing: border-box">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; color: #6b7280">{{k.label}}<span style="width: 10px; height: 10px; border-radius: 50%; background: {{k.dot}}"></span></span>
+<strong style="font-size: 28px; font-weight: 800; line-height: 1.1; color: #111827">{{k.value}}</strong>
+<span style="font-size: 12.5px; color: #4b5563">{{k.sub}}</span>
+</button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 14px; background: #fff; border: 1px solid #e5e7eb">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="font-size: 13px; font-weight: 800; color: #6b7280; margin-inline-end: 4px">المرحلة</span>
+<sc-for list="{{stages}}" as="s" hint-placeholder-count="6">
+<button type="button" class="{{s.cls}}" aria-pressed="{{s.on}}" onClick="{{s.pick}}">{{s.label}} <b>{{s.count}}</b></button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<label style="position: relative; flex: 1 1 240px; display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">بحث</span>
+<input type="search" placeholder="ابحث باسم المتجر أو المحافظة" value="{{q}}" onChange="{{setQ}}" style="flex: 1; padding-inline-start: 38px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position: absolute; inset-inline-start: 12px; top: 11px"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></label>
+<label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #6b7280">السجل والضريبية
+<select value="{{vf}}" onChange="{{setVf}}"><option value="">الكل</option><option value="verified">موثّق</option><option value="unverified">لم يوثّق بعد</option><option value="soon">تنتهي مهلته خلال 30 يومًا</option></select></label>
+<label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #6b7280">المحافظة
+<select value="{{gov}}" onChange="{{setGov}}"><option value="">الكل</option><option>القاهرة</option><option>الجيزة</option><option>الإسكندرية</option><option>المنوفية</option><option>دمياط</option><option>سوهاج</option></select></label>
+<label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #6b7280">النشاط
+<select value="{{act}}" onChange="{{setAct}}"><option value="">الكل</option><option value="sales">لديه مبيعات</option><option value="noprod">لم ينشر أي منتج</option><option value="waiting">لديه منتجات تنتظر المراجعة</option></select></label>
+<label style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: #1f2937; margin-inline-start: auto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"></path></svg>ترتيب
+<select value="{{sort}}" onChange="{{setSort}}"><option value="new">الأحدث تسجيلًا</option><option value="old">الأقدم تسجيلًا</option><option value="sales">الأعلى مبيعات</option><option value="comm">الأعلى عمولة لنا</option><option value="orders">الأكثر طلبات</option><option value="products">الأكثر منتجات منشورة</option><option value="grace">أقرب انتهاء لمهلة التوثيق</option></select></label>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #6b7280">
+<span>يظهر <strong style="color: #111827">{{shown}}</strong> من 21 متجرًا</span>
+<sc-if value="{{filtered}}" hint-placeholder-val="{{ false }}"><button type="button" class="btn" onClick="{{clear}}" style="min-height: 32px">مسح كل الفلاتر</button></sc-if>
+</div>
+</div>
+
+<sc-if value="{{hasPicked}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: #1f2937; color: #fff">
+<strong style="font-size: 14px">تم اختيار {{pickedCount}} متجر</strong>
+<button type="button" class="btn" style="background: transparent; color: #fff; border-color: #4b5563">إرسال تذكير</button>
+<button type="button" class="btn" style="background: transparent; color: #fff; border-color: #4b5563">تمديد مهلة التوثيق</button>
+<button type="button" class="btn" style="background: transparent; color: #fff; border-color: #4b5563">تصدير المحدد</button>
+<button type="button" class="btn" onClick="{{unpick}}" style="margin-inline-start: auto; background: transparent; color: #d1d5db; border-color: transparent">إلغاء الاختيار</button>
+</div>
+</sc-if>
+
+<div style="border-radius: 14px; background: #fff; border: 1px solid #e5e7eb; overflow-x: auto">
+<div class="grid head"><span></span><span>المتجر</span><span>المرحلة</span><span>السجل التجاري والضريبية</span><span>المنتجات</span><span>الطلبات</span><span>المبيعات</span><span>عمولتنا</span><span>التسجيل</span><span style="text-align: end">الإجراءات</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<div>
+<div class="{{r.lineCls}}">
+<input type="checkbox" checked="{{r.picked}}" onChange="{{r.toggle}}" aria-label="اختيار {{r.name}}" style="width: 18px; height: 18px; accent-color: #be0404">
+<div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+<span style="flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: {{r.tint}}; color: #fff; font-weight: 800">{{r.initial}}</span>
+<span style="display: flex; flex-direction: column; min-width: 0"><a class="namebtn" href="StorePage.dc.html">{{r.name}}</a><span style="font-size: 12.5px; color: #6b7280">{{r.gov}}</span></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px; align-items: flex-start"><span class="{{r.stageCls}}">{{r.stage}}</span><span style="font-size: 12px; color: #6b7280">{{r.stageNote}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 3px"><span class="{{r.vfCls}}" style="font-weight: 800; font-size: 13px">{{r.vf}}</span><span style="font-size: 12px; color: #4b5563">{{r.vfNote}}</span>
+<sc-if value="{{r.hasGrace}}" hint-placeholder-val="{{ false }}"><span style="display: block; width: 120px; height: 5px; border-radius: 9px; background: #fde68a; overflow: hidden"><span style="display: block; height: 100%; width: {{r.gracePct}}; background: #d97706"></span></span></sc-if></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 800">{{r.pub}} منشور</span><span style="font-size: 12px; color: #6b7280">{{r.prodNote}}</span></div>
+<span style="font-weight: 700">{{r.orders}}</span>
+<span style="font-weight: 800; white-space: nowrap">{{r.salesText}}</span>
+<span style="font-weight: 800; white-space: nowrap; color: #15803d">{{r.commText}}</span>
+<span style="font-size: 13px; color: #4b5563; white-space: nowrap">{{r.created}}</span>
+<div style="display: flex; gap: 6px; justify-content: flex-end">
+<button type="button" class="btn" onClick="{{r.peek}}" aria-expanded="{{r.open}}">{{r.peekLabel}}</button>
+<a class="{{r.actCls}}" href="StorePage.dc.html">{{r.action}}</a>
+</div>
+</div>
+<sc-if value="{{r.open}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 14px 16px 18px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; min-width: 1240px; box-sizing: border-box">
+<div class="mini"><span>خطوات التسجيل</span><strong>{{r.regText}}</strong></div>
+<div class="mini"><span>صورة البطاقة</span><strong>{{r.idText}}</strong></div>
+<div class="mini"><span>مهلة التوثيق تنتهي</span><strong>{{r.graceEnd}}</strong></div>
+<div class="mini"><span>المنتجات بالتفصيل</span><strong style="font-size: 13px">{{r.prodFull}}</strong></div>
+<div class="mini"><span>المبيعات ← عمولتنا</span><strong>{{r.salesText}} ← {{r.commText}}</strong></div>
+<div class="mini"><span>المستوى</span><strong>{{r.level}}</strong></div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 40px; text-align: center; color: #6b7280">لا توجد متاجر بهذه الفلاتر.</p></sc-if>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2300}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { stage: '', q: '', vf: '', gov: '', act: '', sort: 'new', picked: [], open: 'كيرو' }; }
+  renderVals() {
+    // name, stage, verified, regStep, graceDays, published, draftP, pendingP, orders, sales, commission, level, gov, created, idState
+    const D = [
+      ['كلام','active',0,6,90,0,0,0,0,0,0,'تاجر جديد','القاهرة','2026-12-04','ok'],
+      ['تباركــ','draft',0,3,null,0,0,0,0,0,0,'—','دمياط','2026-12-04','none'],
+      ['بسام بوتيك','review',0,6,90,0,0,0,0,0,0,'—','القاهرة','2026-12-04','wait'],
+      ['شاڤو','review',0,6,90,0,0,0,0,0,0,'—','الجيزة','2026-12-04','wait'],
+      ['انوثه Love','draft',0,3,null,0,0,0,0,0,0,'—','القاهرة','2026-12-04','none'],
+      ['الاختي','draft',0,1,null,0,0,0,0,0,0,'—','سوهاج','2026-12-03','none'],
+      ['سويت هوم','active',0,6,89,8,0,0,0,0,0,'تاجر جديد','الجيزة','2026-12-03','ok'],
+      ['سمسم براند','draft',0,3,null,0,0,0,0,0,0,'—','الجيزة','2026-12-03','none'],
+      ['سالي جيفتس','draft',0,3,null,0,0,0,0,0,0,'—','الجيزة','2026-12-03','none'],
+      ['رودي استور','draft',0,1,null,0,0,0,0,0,0,'—','المنوفية','2026-12-02','none'],
+      ['الفا','draft',0,3,null,0,0,0,0,0,0,'—','الجيزة','2026-12-01','none'],
+      ['فيسكا','draft',0,3,null,0,0,0,0,0,0,'—','القاهرة','2026-11-30','ok'],
+      ['اخر العنقود','active',0,6,86,0,0,0,0,0,0,'تاجر جديد','الجيزة','2026-11-30','ok'],
+      ['كاسيل للنظارات','draft',0,3,null,0,0,0,0,0,0,'—','القاهرة','2026-11-30','none'],
+      ['فيجو استور','active',0,6,86,0,1,1,0,0,0,'تاجر جديد','الإسكندرية','2026-11-28','ok'],
+      ['العم جوزيف','review',0,6,70,2,0,0,1,450,31,'تاجر جديد','الجيزة','2026-11-14','wait'],
+      ['اتسوء','active',0,6,64,67,0,0,0,0,0,'تاجر جديد','القاهرة','2026-11-08','ok'],
+      ['ايجي','active',0,6,64,58,0,0,1,1200,120,'تاجر جديد','القاهرة','2026-11-08','ok'],
+      ['كيرو','active',0,6,63,57,3,0,2,8005,888,'تاجر جديد','القاهرة','2026-11-07','ok'],
+      ['ميكي 123','active',0,6,61,0,2,0,0,0,0,'تاجر جديد','الجيزة','2026-11-06','ok'],
+      ['متجر إتسوء','active',0,6,-24,0,1,0,0,0,0,'تاجر جديد','القاهرة','2026-11-03','ok']
+    ];
+    const steps = ['بيانات المتجر', 'البيانات الشخصية', 'صورة البطاقة', 'السجل والضريبية', 'العقد'];
+    const tints = ['#be0404','#1f2937','#0f766e','#7c3aed','#b45309','#2563eb'];
+    const stageName = { active: 'يبيع الآن', draft: 'تسجيل غير مكتمل', review: 'بانتظار مراجعة البطاقة', returned: 'أُعيد للتعديل', suspended: 'موقوف' };
+    const s = this.state, set = (p) => this.setState(p);
+    const money = (n) => n ? n.toLocaleString('en-US') + ' ج.م' : '—';
+    const addDays = (n) => { const d = new Date(Date.UTC(2026, 11, 5 + n)); return d.toISOString().slice(0, 10); };
+    const all = D.map((d, i) => {
+      const [name, st, verified, step, grace, pub, dr, pend, orders, sales, comm, level, gov, created, idState] = d;
+      const live = st === 'active' || st === 'review';
+      const hasGrace = !verified && st === 'active';
+      const prodBits = [dr && dr + ' مسودة', pend && pend + ' تنتظر المراجعة'].filter(Boolean);
+      return { name, st, verified, step, grace, pub, orders, sales, comm, level, gov, created,
+        initial: name.trim().slice(0, 1), tint: tints[i % tints.length], stage: stageName[st], stageCls: 'stage st-' + st,
+        stageNote: st === 'draft' ? 'توقف عند «' + steps[step - 1] + '» (' + step + ' من 5)' : st === 'review' ? 'أرسل الطلب، والمتجر مخفي' : 'منذ ' + created,
+        vf: verified ? 'موثّق' : hasGrace && grace < 0 ? 'انتهت المهلة' : st === 'active' ? 'غير موثّق · لم يرفع المستندات' : '—',
+        vfNote: verified ? 'السجل والبطاقة الضريبية مقبولان' : hasGrace ? (grace < 0 ? 'انتهت في ' + addDays(grace) + ' · منذ ' + (-grace) + ' يومًا' : 'تنتهي المهلة ' + addDays(grace) + ' · متبقي ' + grace + ' يومًا') : 'تبدأ المهلة بعد قبول البطاقة',
+        vfCls: verified ? 'vf-ok' : hasGrace && grace < 0 ? 'vf-bad' : hasGrace ? 'vf-wait' : 'vf-none', hasGrace, gracePct: Math.max(0, Math.round((grace || 0) / 90 * 100)) + '%',
+        graceEnd: verified ? 'موثّق، لا توجد مهلة' : hasGrace ? addDays(grace) + (grace < 0 ? ' (انتهت)' : ' (' + grace + ' يومًا)') : 'لم تبدأ',
+        prodNote: prodBits.length ? prodBits.join(' · ') : pub ? 'كلها منشورة' : 'لم يضف منتجات',
+        prodFull: pub + ' منشور · ' + dr + ' مسودة · ' + pend + ' تنتظر المراجعة',
+        salesText: money(sales), commText: money(comm),
+        regText: st === 'draft' ? step + ' من 5 · ' + steps[step - 1] : 'أكمل الخطوات الخمس',
+        idText: idState === 'ok' ? 'مقبولة' : idState === 'wait' ? 'تنتظر مراجعتك' : 'لم ترفع بعد',
+        action: st === 'review' ? 'راجع البطاقة' : st === 'draft' ? 'ذكّر بالإكمال' : hasGrace ? 'ذكّر بالتوثيق' : 'التفاصيل',
+        actCls: st === 'review' ? 'btn primary' : (st === 'draft' || hasGrace) ? 'btn soft' : 'btn' };
+    });
+    const q = s.q.trim();
+    let rows = all.filter((r) => (!s.stage || r.st === s.stage)
+      && (!s.vf || (s.vf === 'verified' ? r.verified : s.vf === 'soon' ? r.hasGrace && r.grace <= 30 : !r.verified))
+      && (!s.gov || r.gov === s.gov) && (!q || r.name.includes(q) || r.gov.includes(q))
+      && (!s.act || (s.act === 'sales' ? r.sales > 0 : s.act === 'noprod' ? r.pub === 0 : r.prodNote.includes('تنتظر'))));
+    const by = { new: (a, b) => b.created.localeCompare(a.created), old: (a, b) => a.created.localeCompare(b.created), sales: (a, b) => b.sales - a.sales,
+      comm: (a, b) => b.comm - a.comm, orders: (a, b) => b.orders - a.orders, products: (a, b) => b.pub - a.pub,
+      grace: (a, b) => (a.hasGrace ? a.grace : 999) - (b.hasGrace ? b.grace : 999) };
+    rows = [...rows].sort(by[s.sort]).map((r) => ({ ...r, picked: s.picked.includes(r.name), open: s.open === r.name,
+      lineCls: 'grid line' + (s.picked.includes(r.name) ? ' picked' : ''), peekLabel: s.open === r.name ? 'إخفاء اللمحة' : 'لمحة',
+      toggle: () => set({ picked: s.picked.includes(r.name) ? s.picked.filter((x) => x !== r.name) : [...s.picked, r.name] }),
+      peek: () => set({ open: s.open === r.name ? '' : r.name }) }));
+    const count = (st) => all.filter((r) => r.st === st).length;
+    const stages = [['', 'الكل', all.length], ['review', 'بانتظار مراجعة البطاقة', count('review')], ['active', 'يبيع الآن', count('active')],
+      ['draft', 'تسجيل غير مكتمل', count('draft')], ['returned', 'أُعيد للتعديل', count('returned')], ['suspended', 'موقوف', count('suspended')]]
+      .map(([key, label, n]) => ({ label, count: n, on: s.stage === key, cls: 'chip' + (s.stage === key ? ' on' : key === 'review' && n ? ' hot' : ''), pick: () => set({ stage: key }) }));
+    const kpis = [
+      { label: 'كل المتاجر', value: '21', sub: '13 سجّلوا خلال آخر 7 أيام', dot: '#1f2937', pick: () => set({ stage: '' }) },
+      { label: 'بانتظار مراجعتك', value: '3', sub: 'صورة البطاقة لم تُراجع', dot: '#f59e0b', pick: () => set({ stage: 'review' }) },
+      { label: 'تبيع الآن', value: '9', sub: 'لم يرفع أي منها السجل والضريبية بعد', dot: '#16a34a', pick: () => set({ stage: 'active' }) },
+      { label: 'تسجيل غير مكتمل', value: '9', sub: '7 منهم توقفوا عند صورة البطاقة', dot: '#9ca3af', pick: () => set({ stage: 'draft' }) },
+      { label: 'مبيعات المتاجر', value: '9,655 ج.م', sub: 'من 4 طلبات غير ملغاة', dot: '#2563eb', pick: () => set({ sort: 'sales' }) },
+      { label: 'عمولتنا', value: '1,039 ج.م', sub: '10.8% من المبيعات', dot: '#be0404', pick: () => set({ sort: 'comm' }) },
+      { label: 'منتجات منشورة', value: '192', sub: 'و8 مسودات ومنتج ينتظر المراجعة', dot: '#7c3aed', pick: () => set({ sort: 'products' }) }
+    ];
+    return { kpis, stages, rows, shown: rows.length, empty: rows.length === 0,
+      q: s.q, vf: s.vf, gov: s.gov, act: s.act, sort: s.sort,
+      filtered: !!(s.stage || s.q || s.vf || s.gov || s.act || s.sort !== 'new'),
+      hasPicked: s.picked.length > 0, pickedCount: s.picked.length,
+      setQ: (e) => set({ q: e.target.value }), setVf: (e) => set({ vf: e.target.value }), setGov: (e) => set({ gov: e.target.value }),
+      setAct: (e) => set({ act: e.target.value }), setSort: (e) => set({ sort: e.target.value }),
+      clear: () => set({ stage: '', q: '', vf: '', gov: '', act: '', sort: 'new' }), unpick: () => set({ picked: [] }),
+      showReview: () => set({ stage: 'review' }) };
+  }
+}
+</script>
+</body>
+</html>
