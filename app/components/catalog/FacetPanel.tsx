@@ -185,12 +185,12 @@ export function FacetPanel({ facets, defs, state, lang, hideCategory = false, on
                     type="button"
                     onClick={() => onChange({ category: selected ? null : c.id, page: 1 })}
                     aria-pressed={selected}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
+                    className={`flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm transition-colors duration-150 ${
                       selected ? "bg-surface-tint font-extrabold text-action" : "text-text hover:bg-surface-tint"
                     }`}
                   >
-                    <span className="truncate">{label}</span>
-                    <span className="num text-2xs text-text-muted">{c.count}</span>
+                    <span className="min-w-0 flex-1 break-words leading-snug">{label}</span>
+                    <span className="num shrink-0 text-2xs text-text-muted">{c.count}</span>
                   </button>
                 </li>
               );
@@ -388,11 +388,11 @@ function OptionList({ options, isSelected, onToggle }: {
           return (
             <li key={option.option_id}>
               <label className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${selected ? "font-extrabold text-action" : "text-text hover:bg-surface-tint"}`}>
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 flex-1 items-center gap-2">
                   <input type="checkbox" checked={selected} onChange={() => onToggle(option.option_id)} className="size-4 accent-[var(--color-action)]" />
-                  <span className="truncate">{option.label}</span>
+                  <span className="min-w-0 break-words leading-snug">{option.label}</span>
                 </span>
-                <span className="num text-2xs text-text-muted">{option.count}</span>
+                <span className="num shrink-0 text-2xs text-text-muted">{option.count}</span>
               </label>
             </li>
           );

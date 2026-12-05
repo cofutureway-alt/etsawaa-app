@@ -284,7 +284,7 @@ function Row({ active, onClick, label, count }: { active: boolean; onClick: () =
         active ? "bg-primary-soft font-extrabold text-action" : "font-semibold text-text hover:bg-surface-tint"
       }`}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 break-words leading-snug">{label}</span>
       {count !== undefined ? <span className="num shrink-0 text-2xs text-text-faint">{count}</span> : null}
     </button>
   );

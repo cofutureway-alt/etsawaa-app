@@ -119,7 +119,7 @@ export function Listing({
       {intro}
 
       <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
-        <aside className="hidden self-start rounded-lg border border-border bg-surface p-3 lg:block" aria-label={t("store.filters.title")}>
+        <aside className="hidden min-w-0 self-start overflow-hidden rounded-lg border border-border bg-surface p-3 lg:block" aria-label={t("store.filters.title")}>
           <h2 className="mb-3 flex items-center gap-1.5 px-1 text-sm font-extrabold text-text">
             <FilterIcon aria-hidden="true" className="size-4" />
             {t("store.filters.title")}
