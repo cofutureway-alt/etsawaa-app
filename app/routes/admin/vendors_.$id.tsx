@@ -221,7 +221,6 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
         {categories.length ? <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t("storeTabs.categories")}>
           {categories.map(localized).filter(Boolean).map((n) => <li key={String(n)} className="rounded-full border border-action/25 bg-surface-tint px-2.5 py-0.5 text-xs font-bold text-action">{n}</li>)}
         </ul> : null}
-        <div className="mt-3"><StaffTrail staff={staff} lang={lang} full /></div>
       </div>
       <div className="flex flex-wrap gap-2">
         {phone.ok ? <>
@@ -231,6 +230,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
         <StoreManagementLinks lang={lang} id={v.id} ownerId={v.owner_id} edit={access.edit} users={access.users} />
         {v.status === "active" ? <Link className={storePrimary} to={`/${lang}/store/${encodeURIComponent(v.slug)}`}>{t("stores.openStore")}</Link> : null}
       </div>
+      <div className="basis-full"><StaffTrail staff={staff} lang={lang} full /></div>
     </header>
 
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(144px,1fr))]">

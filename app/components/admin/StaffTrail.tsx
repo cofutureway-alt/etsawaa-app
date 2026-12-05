@@ -18,7 +18,7 @@ export function StaffTrail({ staff, lang, full = false }: { staff: VendorStaffVi
   const items = ROLES.filter(([key]) => full || staff?.[key]);
   if (!items.length) return null;
   return (
-    <ul className={full ? "grid gap-2 sm:grid-cols-3" : "flex flex-wrap gap-x-3 gap-y-1"}>
+    <ul className={full ? "grid gap-2 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]" : "flex flex-wrap gap-x-3 gap-y-1"}>
       {items.map(([key, label]) => {
         const b = staff?.[key] ?? null;
         return (
