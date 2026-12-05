@@ -12,6 +12,9 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
 import { StaffTrail } from "~/components/admin/StaffTrail";
+import { loadStoreTab, storeTabs } from "~/features/admin/vendor-store-tabs.server";
+import { saveVendorCommission } from "~/features/admin/commission.server";
+import { StoreBadges, StoreCategories, StoreCommission, StoreFinanceTab, StoreHistory, StoreOrdersTab, StoreStatsTab, StoreTabNav, StoreWithdrawalsTab } from "~/components/admin/StoreTabs";
 import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
@@ -86,9 +89,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     ? await client.from("categories").select("name_ar,name_en").in("id", vendor.category_ids)
     : { data: [] };
   const summary = stats.data as Summary;
+  const canFinance = Boolean(summary.finance && access.finance);
+  const tabData = await loadStoreTab(client, id, new URL(request.url), canFinance);
   const { sales, orders, commission, first_order, wallet, recent_orders, ...publicStats } = summary;
   return data({
-    lang, vendor, access, staff, stats: publicStats,
+    lang, vendor, access, staff, tabData, tabs: storeTabs(canFinance), commissionAdmin: viewer.profile.role === "admin", stats: publicStats,
     finance: summary.finance && access.finance ? { sales, orders, commission, firstOrder: first_order, wallet, recentOrders: recent_orders ?? [] } : null,
     docs: (docs.data ?? []) as StoreDocument[], categories: (cats.data ?? []) as Bilingual[],
     penalties: (penalties.data ?? []) as Penalty[], ads: (ads.data ?? []) as unknown as Ad[],
@@ -102,6 +107,12 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!client) throw data({ reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.clone().formData();
+  if (form.get("intent") === "commission") {
+    requirePermission(viewer, "vendors.finance");
+    if (!uuid(params.id)) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    const result = await saveVendorCommission(client, params.id, form, viewer.profile.role === "admin");
+    return data(result, { status: result.ok ? 200 : 400 });
+  }
   if (form.get("intent") === "level") {
     requirePermission(viewer, "levels.manage");
     const level = String(form.get("level") ?? "");
@@ -124,7 +135,7 @@ const ORDER_STATUSES = ["pending", "preparing", "handed_to_carrier", "out_for_de
 
 export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { vendor: v, stats, finance, access, docs, categories, lang, penalties, ads, levels, supabaseUrl, now, staff } = loaderData;
+  const { vendor: v, stats, finance, access, docs, categories, lang, penalties, ads, levels, supabaseUrl, now, staff, tabData, tabs, commissionAdmin } = loaderData;
   const levelFetcher = useFetcher<StoreActionResult>();
   const money = (p?: number) => formatPiastres(p ?? 0, lang);
   const name = storeName(v, lang);
@@ -207,6 +218,9 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           {v.phone ? <> · <bdi dir="ltr">{v.phone}</bdi></> : null}
         </p>
         {legacy ? <p className="mt-1 text-sm font-extrabold text-warning-strong">{t("stores.legacy")}</p> : null}
+        {categories.length ? <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t("storeTabs.categories")}>
+          {categories.map(localized).filter(Boolean).map((n) => <li key={String(n)} className="rounded-full border border-action/25 bg-surface-tint px-2.5 py-0.5 text-xs font-bold text-action">{n}</li>)}
+        </ul> : null}
         <div className="mt-3"><StaffTrail staff={staff} lang={lang} full /></div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -227,15 +241,23 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
       </div>)}
     </dl>
 
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+    <StoreTabNav tabs={tabs} active={tabData.tab} base={`${base}/vendors/${v.id}`} />
+
+    {tabData.tab === "overview" ? <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
       <div className="grid min-w-0 gap-4">
-        <RegistrationPanel fields={registration} step={step} submitted={submitted} lastSaved={v.updated_at} lang={lang}
-          reminderId={reminder === "completion" && access.review ? v.id : undefined} />
+        {stage === "review" || legacy ? <>
         <NationalIdPanel docs={ids} lang={lang} waiting={stage === "review"} legacy={legacy} canReview={access.review} reason={v.rejection_reason}
           owner={[v.first_name, v.last_name].filter(Boolean).join(" ") || stats.owner?.full_name || null} />
-        <VerificationPanel id={v.id} documents={docs} start={v.grace_started_at} end={v.grace_until} verification={v.verification_status}
-          note={v.verification_note} lang={lang} now={now} canVerify={access.verify} canSetGrace={access.verify && ["active","suspended"].includes(v.status)}
-          canRemind={reminder === "verification" && access.verify} />
+        </> : null}
+        {finance ? <dl className="grid gap-3 sm:grid-cols-3">
+          {[["users.fAvailable", finance.wallet?.available_piastres, "border-success/30 bg-success-soft text-success-strong"],
+            ["users.fPending", finance.wallet?.pending_piastres, "border-warning/40 bg-warning-soft text-warning-strong"],
+            ["storeTabs.ourCommission", finance.commission, "border-action/25 bg-surface-tint text-action"]].map(([key, value, tone]) =>
+            <Link key={String(key)} to={`${base}/vendors/${v.id}?tab=finance`} className={`min-w-0 rounded-2xl border p-4 hover:shadow-2 ${String(tone)}`}>
+              <dt className="text-sm font-extrabold">{t(String(key))}</dt>
+              <dd className="num mt-1 text-2xl font-black" dir="ltr">{money(Number(value ?? 0))}</dd>
+            </Link>)}
+        </dl> : null}
         <section className={`${storeCard} grid gap-3`}>
           <CardTitle>{t(finance ? "stores.productsOrders" : "stores.products")}</CardTitle>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -256,7 +278,6 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           </div>
         </section>
       </div>
-
       <aside className="grid min-w-0 gap-4">
         <section className={`${storeCard} grid gap-3`}>
           <CardTitle>{t("stores.timeline")}</CardTitle>
@@ -273,33 +294,30 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
             </li>)}
           </ol>
         </section>
-        <section className={`${storeCard} grid gap-3`}>
-          <CardTitle>{t(finance ? "stores.commissionLevel" : "vd.level")}</CardTitle>
-          <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("vd.level")}</span><strong>{localized(v.vendor_levels) ?? "—"}</strong></p>
-          {finance ? <>
-            <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("stores.commissionRate")}</span><strong>{levelRate == null ? t("stores.categoryRates") : `${levelRate}%`}</strong></p>
-            <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("stores.commission")}</span><strong className="text-success-strong">{money(finance.commission)}</strong></p>
-            {access.commissionEdit ? <Link className={storeLink} to={`${base}/vendors/${v.id}/edit?tab=commissions`}>{t("stores.manageCommission")}</Link> : null}
-          </> : null}
-          {access.levels && levels.length ? <levelFetcher.Form method="post" className="grid gap-2">
-            <input type="hidden" name="intent" value="level" />
-            <label className="grid gap-1 text-xs font-bold">{t("vd.level")}<select name="level" defaultValue={v.level_id ?? ""} className={storeInput} required>
-              <option value="">—</option>
-              {levels.map((level) => <option key={level.id} value={level.id}>{localized(level)}</option>)}
-            </select></label>
-            <label className="grid gap-1 text-xs font-bold">{t("adminProducts.reason")}<input name="reason" className={storeInput} required maxLength={2000} /></label>
-            <Button size="sm" type="submit" loading={levelFetcher.state !== "idle"}>{t("ve.save")}</Button>
-            <ResultMessage result={levelFetcher.state === "idle" ? levelFetcher.data : undefined} />
-          </levelFetcher.Form> : null}
-        </section>
         {["active", "suspended"].includes(v.status) && (access.suspend || access.penalty) ? <section className={`${storeCard} grid gap-3 border-danger/35`}>
           <h2 className="text-lg font-extrabold text-danger">{t("stores.sensitive")}</h2>
           <SensitiveStoreActions id={v.id} name={name} suspended={v.status === "suspended"} hidden={v.hidden_from_listings}
             canSuspend={access.suspend} canPenalty={access.penalty} />
         </section> : null}
       </aside>
-    </div>
+    </div> : null}
 
+    {tabData.tab === "registration" ? <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+      <div className="grid min-w-0 gap-4">
+        <RegistrationPanel fields={registration} step={step} submitted={submitted} lastSaved={v.updated_at} lang={lang}
+          reminderId={reminder === "completion" && access.review ? v.id : undefined} />
+        <NationalIdPanel docs={ids} lang={lang} waiting={stage === "review"} legacy={legacy} canReview={access.review} reason={v.rejection_reason}
+          owner={[v.first_name, v.last_name].filter(Boolean).join(" ") || stats.owner?.full_name || null} />
+        <VerificationPanel id={v.id} documents={docs} start={v.grace_started_at} end={v.grace_until} verification={v.verification_status}
+          note={v.verification_note} lang={lang} now={now} canVerify={access.verify} canSetGrace={access.verify && ["active","suspended"].includes(v.status)}
+          canRemind={reminder === "verification" && access.verify} />
+      </div>
+      <aside className="grid min-w-0 gap-4"><StoreHistory rows={tabData.history} lang={lang} /></aside>
+    </div> : null}
+
+    {tabData.tab === "store" ? <div className="grid min-w-0 gap-4">
+      <StoreCategories names={categories.map(localized).filter((x): x is string => Boolean(x))} />
+      <StoreCommission data={tabData} canEdit={commissionAdmin} collected={finance ? finance.commission ?? 0 : null} lang={lang} />
     <section className={`${storeCard} grid gap-3`}>
       <CardTitle>{t("vd.infoTitle")}</CardTitle>
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
@@ -316,22 +334,25 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
         {access.changes ? <Link to={`${base}/store-changes?vendor=${v.id}`} className={storeLink}>{t("storeChange.adminTitle")}</Link> : null}
       </div>
     </section>
-
-    <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(235px,1fr))]">
-      {finance ? <section className={storeCard}>
-        <CardTitle>{t("vd.wallet")}</CardTitle>
-        <p className="num mt-2 text-lg font-extrabold">{money(finance.wallet?.available_piastres)}</p>
-        <p className="text-sm text-text-muted">{t("vd.pending")} · {money(finance.wallet?.pending_piastres)}</p>
-      </section> : null}
-      <section className={storeCard}>
-        <CardTitle>{t("vd.penalties")}</CardTitle>
-        {penalties.length ? <ul className="mt-2 divide-y divide-border">
-          {penalties.map((item) => <li key={item.id} className="grid gap-1 py-2 text-sm">
-            <div className="flex flex-wrap justify-between gap-2"><strong className="num">{money(item.amount_piastres)}</strong><Badge tone="neutral">{t(`pen.status_${item.status}`)}</Badge></div>
-            <p className="break-words text-xs text-text-muted">{item.reason}</p>
-          </li>)}
-        </ul> : <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>}
-      </section>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+        <section className={`${storeCard} grid gap-3`}>
+          <CardTitle>{t("storeTabs.levelTitle")}</CardTitle>
+          <p className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-text-muted">{t("storeTabs.currentLevel")}</span><strong className="text-base">{localized(v.vendor_levels) ?? "—"}</strong></p>
+          {levelRate != null ? <p className="text-xs text-text-muted">{t("storeTabs.levelRateNote", { rate: levelRate })}</p> : null}
+          {access.levels && levels.length ? <levelFetcher.Form method="post" className="grid gap-2 border-t border-border pt-3">
+            <input type="hidden" name="intent" value="level" />
+            <label className="grid gap-1 text-xs font-bold">{t("storeTabs.changeLevel")}<select name="level" defaultValue={v.level_id ?? ""} className={storeInput} required>
+              <option value="">—</option>
+              {levels.map((level) => <option key={level.id} value={level.id}>{localized(level)}</option>)}
+            </select></label>
+            <label className="grid gap-1 text-xs font-bold">{t("adminProducts.reason")}<input name="reason" className={storeInput} required maxLength={2000} /></label>
+            <Button size="sm" type="submit" loading={levelFetcher.state !== "idle"}>{t("ve.save")}</Button>
+            <ResultMessage result={levelFetcher.state === "idle" ? levelFetcher.data : undefined} />
+          </levelFetcher.Form> : null}
+        </section>
+        <StoreBadges data={tabData} />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
       <section className={storeCard}>
         <CardTitle>{t("vd.ads")}</CardTitle>
         {ads.length ? <ul className="mt-2 divide-y divide-border">
@@ -342,20 +363,24 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           </li>)}
         </ul> : <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>}
       </section>
-    </div>
+        {!finance ? <>
+      <section className={storeCard}>
+        <CardTitle>{t("vd.penalties")}</CardTitle>
+        {penalties.length ? <ul className="mt-2 divide-y divide-border">
+          {penalties.map((item) => <li key={item.id} className="grid gap-1 py-2 text-sm">
+            <div className="flex flex-wrap justify-between gap-2"><strong className="num">{money(item.amount_piastres)}</strong><Badge tone="neutral">{t(`pen.status_${item.status}`)}</Badge></div>
+            <p className="break-words text-xs text-text-muted">{item.reason}</p>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>}
+      </section>
+        </> : null}
+      </div>
+    </div> : null}
 
-    {finance ? <section className={`${storeCard} grid gap-3`}>
-      <CardTitle>{t("vd.ordersTitle")}</CardTitle>
-      {finance.recentOrders.length ? <ul className="divide-y divide-border">
-        {finance.recentOrders.map((order) => <li key={order.id} className="grid grid-cols-2 items-start gap-2 py-2 text-sm sm:grid-cols-5">
-          <Link to={`/${lang}/order/${order.number}`} className="num font-extrabold text-action hover:underline">{order.number}</Link>
-          <Badge tone={order.status === "delivered" ? "success" : order.status === "cancelled" ? "danger" : "neutral"} className="w-fit">{t(`order.status_${order.status}`)}</Badge>
-          <span>{t("vd.colTotal")} · <bdi>{money(order.sales)}</bdi></span>
-          <span>{t("vd.colCommission")} · <bdi>{money(order.commission_piastres)}</bdi></span>
-          <time dateTime={order.created_at} className="text-xs text-text-muted">{storeDate(order.created_at, lang)}</time>
-        </li>)}
-      </ul> : <p className="text-sm text-text-muted">{t("vd.noOrders")}</p>}
-    </section> : null}
+    {tabData.tab === "stats" ? <StoreStatsTab data={tabData} lang={lang} finance={Boolean(finance)} /> : null}
+    {tabData.tab === "orders" && finance ? <StoreOrdersTab data={tabData} lang={lang} base={`${base}/vendors/${v.id}`} /> : null}
+    {tabData.tab === "withdrawals" && finance ? <StoreWithdrawalsTab data={tabData} lang={lang} /> : null}
+    {tabData.tab === "finance" && finance ? <StoreFinanceTab data={tabData} lang={lang} base={`${base}/vendors/${v.id}`} penalties={penalties} /> : null}
   </div>;
 }
 

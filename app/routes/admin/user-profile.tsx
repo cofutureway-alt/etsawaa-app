@@ -401,6 +401,12 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {vendor ? (
+            <Link to={`/${lang}/admin/vendors/${String(vendor.id)}`}
+              className="inline-flex items-center gap-2 rounded-md bg-action px-5 py-2.5 text-sm font-bold text-on-action hover:bg-action-hover">
+              {t("users.openStorePage")}
+            </Link>
+          ) : null}
           {!isSeller ? (
             <a href={`/${lang}/admin/customer-wallets/${encodeURIComponent(profile.id)}`}
               className="inline-flex items-center gap-2 rounded-md border border-action px-5 py-2.5 text-sm font-bold text-action hover:bg-surface-tint">
@@ -443,6 +449,11 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
           <Kpi label={t("users.kpiLastOrder")} value={date(ov.last_order_at)} />
         </dl>
       ) : null}
+
+      {vendor ? <p className="rounded-lg border border-action/25 bg-surface-tint px-4 py-3 text-sm font-bold text-text">
+        {t("users.storeMovedHint")}{" "}
+        <Link to={`/${lang}/admin/vendors/${String(vendor.id)}`} className="text-action underline">{t("users.openStorePage")}</Link>
+      </p> : null}
 
       {/* tabs */}
       <nav className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1.5 shadow-1" aria-label={t("users.sections")}>

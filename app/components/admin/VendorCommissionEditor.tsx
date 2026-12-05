@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button, Card, CardBody, CardHeader, EmptyState, useToast } from "~/components/ui";
 import { commissionErrorKey, parseCommissionPercent, type CommissionData } from "~/features/admin/commission.shared";
 
-export function VendorCommissionEditor({ data, canEdit }: { data: CommissionData; canEdit: boolean }) {
+/** Per-category commission for one store. `bare` drops the outer card (the store page wraps it in its own). */
+export function VendorCommissionEditor({ data, canEdit, bare = false }: { data: CommissionData; canEdit: boolean; bare?: boolean }) {
   const { t, i18n } = useTranslation();
   const en = i18n.language.startsWith("en");
   const toast = useToast();
@@ -39,10 +40,8 @@ export function VendorCommissionEditor({ data, canEdit }: { data: CommissionData
       overrides: JSON.stringify(Object.entries(values).map(([category_id, value]) => ({ category_id, percent: value }))) }, { method: "post" });
   }
 
-  return (
-    <Card className="min-w-0 max-w-full">
-      <CardHeader title={t("vendorCommission.title")} />
-      <CardBody className="flex min-w-0 flex-col gap-5">
+  const body = (
+      <>
         <p className="max-w-prose text-sm leading-relaxed text-text-muted">{t("vendorCommission.explanation")}</p>
         {data.reduction > 0 ? <p className="text-sm leading-relaxed text-text-muted">{t("vendorCommission.reductionHint", { reduction: data.reduction })}</p> : null}
         {!data.available ? <p role="alert" className="text-sm font-bold text-danger">{t("vendorCommission.loadFailed")}</p> : null}
@@ -82,7 +81,13 @@ export function VendorCommissionEditor({ data, canEdit }: { data: CommissionData
             </div>
           </form>
         )}
-      </CardBody>
+      </>
+  );
+  if (bare) return <div className="flex min-w-0 flex-col gap-5">{body}</div>;
+  return (
+    <Card className="min-w-0 max-w-full">
+      <CardHeader title={t("vendorCommission.title")} />
+      <CardBody className="flex min-w-0 flex-col gap-5">{body}</CardBody>
     </Card>
   );
 }

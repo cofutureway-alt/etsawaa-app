@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Form, Link, redirect, useFetcher } from "react-router";
+import { useState, type MouseEvent } from "react";
+import { Form, Link, redirect, useFetcher, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/vendors";
 import { Badge, Button, EmptyState, Pagination } from "~/components/ui";
@@ -116,6 +116,14 @@ function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number;
 export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff } = loaderData;
+  const navigate = useNavigate();
+  // the whole card opens the store; clicks on its own controls (checkbox, buttons, links) keep their job
+  const openRow = (e: MouseEvent<HTMLElement>, to: string) => {
+    if ((e.target as HTMLElement).closest("a, button, input, select, textarea, label, summary, [role=button]")) return;
+    if (window.getSelection()?.toString()) return;
+    if (e.ctrlKey || e.metaKey) { window.open(to, "_blank"); return; }
+    navigate(to);
+  };
   const { totals, rows, finance } = listing;
   const base = `/${lang}/admin/vendors`;
   const [open, setOpen] = useState<string | null>(null);
@@ -261,9 +269,9 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
         const activeManagement = row.status === "active" || row.status === "suspended";
         const geo = lang === "ar" ? row.governorate_ar : row.governorate_en;
         const actionLabel = stage === "review" ? "reviewId" : reminder === "completion" ? "remindCompletion" : reminder === "verification" ? "remindVerification" : "details";
-        const anchor = stage === "review" ? "#id-review" : reminder === "completion" ? "#registration" : reminder === "verification" ? "#verification" : "";
+        const anchor = stage === "review" ? "#id-review" : reminder === "completion" ? "?tab=registration#registration" : reminder === "verification" ? "?tab=registration#verification" : "";
         return <article key={row.id} className="border-b border-border last:border-b-0">
-          <div className={`grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 px-3 py-4 text-sm sm:grid-cols-3 sm:px-4 min-[90rem]:items-center min-[90rem]:gap-2 ${columns} ${checked ? "bg-surface-tint" : ""}`}>
+          <div onClick={(e) => openRow(e, detail)} className={`cursor-pointer transition-colors hover:bg-surface-alt grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 px-3 py-4 text-sm sm:grid-cols-3 sm:px-4 min-[90rem]:items-center min-[90rem]:gap-2 ${columns} ${checked ? "bg-surface-tint" : ""}`}>
             <div className="col-span-full flex min-w-0 items-center gap-2 min-[90rem]:col-span-1">
               <input type="checkbox" className="size-4 shrink-0 accent-action" checked={checked}
                 disabled={!checked && picked.length >= MAX_VENDOR_SELECTION} onChange={() => select(row.id)}

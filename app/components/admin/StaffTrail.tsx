@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { UserAvatar } from "~/components/admin/UserAvatar";
 
-export interface StaffBadgeView { id: string | null; name: string; avatar: string | null; at: string | null; action?: string | null }
+export interface StaffBadgeView { id: string | null; name: string; siteName?: string | null; avatar: string | null; at: string | null; action?: string | null }
 export interface VendorStaffView { addedBy: StaffBadgeView | null; approvedBy: StaffBadgeView | null; lastAction: StaffBadgeView | null }
 
 const ROLES = [["addedBy", "adminVendors.staff.addedBy"], ["approvedBy", "adminVendors.staff.approvedBy"], ["lastAction", "adminVendors.staff.lastAction"]] as const;
@@ -26,10 +26,11 @@ export function StaffTrail({ staff, lang, full = false }: { staff: VendorStaffVi
             {b ? <UserAvatar name={b.name} path={b.avatar} size="sm" /> : null}
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="text-[11px] text-text-muted">{t(label)}</span>
-              <span className="truncate text-xs font-bold text-text" title={b?.name ?? ""}>
+              <span className="truncate text-xs font-bold text-text" title={b ? [b.name, b.siteName].filter(Boolean).join(" · ") : ""}>
                 {b ? b.name : t("adminVendors.staff.none")}
                 {full && b?.at ? <span className="font-normal text-text-muted"> · {when(b.at, lang)}</span> : null}
               </span>
+              {b?.siteName ? <span className="truncate text-[11px] text-text-muted">{t("adminVendors.staff.siteAccount", { name: b.siteName })}</span> : null}
               {full && key === "addedBy" && b && !b.id ? <span className="text-[11px] text-warning-strong">{t("adminVendors.staff.notLinked")}</span> : null}
             </span>
           </li>

@@ -141,7 +141,12 @@ async function runSync(admin: SupabaseClient): Promise<{ ok: boolean; matched: n
   }
 }
 
-export interface StaffBadge { id: string | null; name: string; avatar: string | null; at: string | null; action?: string | null }
+/**
+ * One person in the staff trail. `name` is the employee's name on the employee portal when their
+ * accounts are linked (the real name), otherwise the site account name. `siteName` is the
+ * etsawaa.com account name, shown under it when it differs (e.g. Merna Maged / جورج ماجد).
+ */
+export interface StaffBadge { id: string | null; name: string; siteName?: string | null; avatar: string | null; at: string | null; action?: string | null }
 export interface VendorStaffInfo { addedBy: StaffBadge | null; approvedBy: StaffBadge | null; lastAction: StaffBadge | null }
 
 /**
@@ -177,23 +182,38 @@ async function readVendorStaff(client: SupabaseClient, ids: string[]): Promise<R
     ? await client.from("profiles").select("id, full_name, avatar_url").in("id", addedIds)
     : { data: [] as Array<{ id: string; full_name: string | null; avatar_url: string | null }> };
   const avatarOf = new Map([...(reviewers.data ?? []), ...(addedProfiles ?? [])].map((p) => [p.id, p]));
+  // the portal (real) name of every linked site account in this view
+  const people = [...new Set([
+    ...addedIds, ...reviewerIds,
+    ...((last.data ?? []) as Array<{ actor: string }>).map((r) => r.actor),
+  ])];
+  const { data: links } = people.length
+    ? await client.from("staff_portal_links").select("user_id, portal_name").in("user_id", people)
+    : { data: [] as Array<{ user_id: string; portal_name: string }> };
+  const portalName = new Map((links ?? []).map((l) => [l.user_id as string, l.portal_name as string]));
+  const person = (userId: string | null, siteName: string | null, fallback: string) => {
+    const real = (userId && portalName.get(userId)) || fallback || siteName || "";
+    const site = userId && siteName && siteName.trim() !== real.trim() ? siteName : null;
+    return { name: real, siteName: site };
+  };
   for (const a of attr.data ?? []) {
     const p = a.added_by ? avatarOf.get(a.added_by as string) : undefined;
     const slot = out[a.vendor_id as string];
     if (!slot) continue;
     slot.addedBy = {
-      id: (a.added_by as string | null) ?? null, name: a.added_by_name as string,
+      id: (a.added_by as string | null) ?? null,
+      ...person((a.added_by as string | null) ?? null, p?.full_name ?? null, a.added_by_name as string),
       avatar: p?.avatar_url ?? null, at: (a.onboarded_on as string | null) ?? null,
     };
   }
   for (const v of vendors) {
     const p = v.reviewed_by ? avatarOf.get(v.reviewed_by) : undefined;
     const slot = out[v.id];
-    if (p && slot) slot.approvedBy = { id: p.id, name: p.full_name ?? "", avatar: p.avatar_url ?? null, at: v.reviewed_at ?? null };
+    if (p && slot) slot.approvedBy = { id: p.id, ...person(p.id, p.full_name ?? "", ""), avatar: p.avatar_url ?? null, at: v.reviewed_at ?? null };
   }
   for (const r of (last.data ?? []) as Array<{ vendor_id: string; actor: string; actor_name: string | null; actor_avatar: string | null; action: string; acted_at: string }>) {
     const slot = out[r.vendor_id];
-    if (slot) slot.lastAction = { id: r.actor, name: r.actor_name ?? "", avatar: r.actor_avatar, at: r.acted_at, action: r.action };
+    if (slot) slot.lastAction = { id: r.actor, ...person(r.actor, r.actor_name ?? "", ""), avatar: r.actor_avatar, at: r.acted_at, action: r.action };
   }
   return out;
 }
