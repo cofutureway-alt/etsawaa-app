@@ -1,570 +1,329 @@
-import { useEffect, useRef, useState } from "react";
-import type { Route } from "./+types/vendors";
-import { data, Link, useFetcher } from "react-router";
+import { useState } from "react";
+import { Form, Link, redirect, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Card, CardBody, DataTable, Dialog, EmptyState, useToast } from "~/components/ui";
-import { CashIcon, ChevronLeftIcon, EyeIcon, EyeOffIcon, PencilIcon, ShieldIcon, StoreIcon } from "~/components/ui/icons";
-import { MediaImage } from "~/features/media/components/media-ui";
-import { requireLang } from "~/lib/lang.server";
-import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { requirePanelAccess } from "~/lib/auth/guards";
-import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
+import type { Route } from "./+types/vendors";
+import { Badge, Button, EmptyState, Pagination } from "~/components/ui";
+import { AlertIcon, DownloadIcon, FilterIcon, PlusIcon } from "~/components/ui/icons";
+import { CreateUserDialog } from "~/components/admin/CreateUserDialog";
+import {
+  GraceMeter, ProductNote, ReminderButtons, ResultMessage, SensitiveStoreActions, StageBadge, StoreAvatar,
+  StoreManagementLinks, storeCard, storeInput, storeLink, storePrimary,
+} from "~/components/admin/StoreReviewUI";
 import { PageHeader } from "~/components/layout/PageHeader";
-import { egpToPiastres } from "~/lib/money";
-import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
+import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
+import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
+import { requireLang } from "~/lib/lang.server";
+import { formatPiastres } from "~/lib/money";
+import { createSupabaseServerClient } from "~/lib/supabase/server";
+import { getI18n } from "~/lib/i18n/config";
+import { createUserFromAdmin } from "~/features/admin/create-user.server";
+import { handleStoreAction, storeAccess, vendorDirectory, type StoreActionResult } from "~/features/admin/vendor-stores.server";
+import {
+  MAX_VENDOR_SELECTION, REGISTRATION_STEPS, STORE_ACTIVITIES, STORE_PAGE_SIZE, STORE_SORTS, STORE_STAGES, STORE_VERIFICATION,
+  directoryFilters, redactDirectory, registrationStep, reminderKind, storeDate, storeName, storeStage, vendorCsv, vendorSelection,
+  type StoreDirectoryRow, type StoreLang,
+} from "~/features/admin/vendor-stores";
 import { AdminVendorsSkeleton } from "~/skeletons/admin/vendors";
 
-
-/**
- * Admin vendors (JOURNEYS §16.4): full list with filters, approval queue
- * (phase 03), KYC verify, + phase-07 row actions — edit (3 tabs), ban/unban,
- * hide listings (confirm dialog), apply penalty. Every action audited by the
- * definer RPCs.
- */
-
-interface VendorQueueRow {
-  id: string;
-  store_name_ar: string;
-  store_name_en: string;
-  slug: string;
-  status: "draft" | "pending" | "active" | "rejected" | "suspended";
-  verification_status: string;
-  grace_until: string | null;
-  logo_path: string | null;
-  hidden_from_listings?: boolean;
-  owner_email: string | null;
-  owner_id: string | null;
-  created_at: string;
-}
+const responseHeaders = { "Cache-Control": "private, no-store" };
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
-  if (!client) {
-    throw Response.redirect(new URL(`/${lang}/auth/login?error=db`, request.url).toString(), 302);
-  }
-  await requirePanelAccess(client, lang, "admin", request);
+  if (!client) throw redirect(`/${lang}/auth/login?error=db`);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
+  const url = new URL(request.url);
+  const search = url.searchParams;
+  const access = storeAccess(viewer);
+  const exportMode = search.get("export");
 
-  const status = new URL(request.url).searchParams.get("status") ?? "";
-  const verify = new URL(request.url).searchParams.get("verify");
-  let query = client
-    .from("vendors")
-    .select("id, owner_id, store_name_ar, store_name_en, slug, status, verification_status, grace_until, logo_path, hidden_from_listings, created_at")
-    .order("created_at", { ascending: false })
-    .limit(200);
-  if (["pending", "active", "rejected", "suspended"].includes(status)) query = query.eq("status", status);
-  if (verify) query = query.eq("verification_status", verify);
-
-  const { data: rows, error } = await query;
-  const vendorIds = ((rows ?? []) as Array<{ id: string }>).map((row) => row.id);
-  const emailByVendor = new Map<string, string>();
-  if (vendorIds.length > 0) {
-    // owner email: store_members(owner rows) → profiles (same auth user id)
-    const { data: members } = await client
-      .from("store_members")
-      .select("vendor_id, user_id")
-      .in("vendor_id", vendorIds)
-      .eq("role", "owner");
-    const memberRows = (members ?? []) as Array<{ vendor_id: string; user_id: string }>;
-    const userIds = [...new Set(memberRows.map((m) => m.user_id))];
-    const { data: ownerProfiles } = userIds.length
-      ? await client.from("profiles").select("id, email").in("id", userIds)
-      : { data: [] as Array<{ id: string; email: string | null }> };
-    const emailByUser = new Map(
-      ((ownerProfiles ?? []) as Array<{ id: string; email: string | null }>).map((p) => [p.id, p.email]),
-    );
-    for (const member of memberRows) {
-      const email = emailByUser.get(member.user_id);
-      if (email) emailByVendor.set(member.vendor_id, email);
-    }
+  if (exportMode === "all" || exportMode === "selected") {
+    const selected = vendorSelection(search.getAll("id"));
+    if (exportMode === "selected" && selected.length === 0) throw new Response("Invalid selection", { status: 400 });
+    const [report, i18n] = await Promise.all([
+      vendorDirectory(client, { p_export: true, ...(exportMode === "selected" ? { p_ids: selected } : {}) }),
+      getI18n(lang),
+    ]);
+    const listing = redactDirectory(report, access.finance);
+    const keys = ["adminVendors.col.store", "vd.slug", "stores.governorate", "vd.phone", "vd.email",
+      "stores.stageLabel", "stores.legacy", "stores.phaseTwoShort", "stores.graceEnd", "stores.published", "stores.registered"];
+    if (listing.finance) keys.push("stores.orders", "stores.sales", "stores.commission");
+    const rows = listing.rows.map((row) => [
+      storeName(row, lang), row.slug, lang === "ar" ? row.governorate_ar : row.governorate_en, row.owner_phone, row.owner_email,
+      i18n.t(row.status === "active" && !row.legacy_id && !row.selling ? "stores.stage.salesPaused" : `stores.stage.${storeStage(row)}`),
+      row.legacy_id ? i18n.t("stores.legacy") : "",
+      i18n.t(`stores.verification.${row.verification_status}`), row.grace_until?.slice(0, 10), row.published, row.created_at.slice(0, 10),
+      ...(listing.finance ? [row.orders, (row.sales ?? 0) / 100, (row.commission ?? 0) / 100] : []),
+    ]);
+    return new Response(vendorCsv(keys.map((key) => i18n.t(key)), rows), { headers: {
+      ...responseHeaders, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=stores.csv",
+    } });
   }
 
-  const queue: VendorQueueRow[] = (rows ?? []).map((row: Record<string, unknown>) => {
-    return {
-      id: row.id as string,
-      store_name_ar: row.store_name_ar as string,
-      store_name_en: row.store_name_en as string,
-      slug: row.slug as string,
-      status: row.status as VendorQueueRow["status"],
-      verification_status: row.verification_status as string,
-      grace_until: (row.grace_until as string | null) ?? null,
-      logo_path: (row.logo_path as string | null) ?? null,
-      hidden_from_listings: (row.hidden_from_listings as boolean | null) ?? false,
-      owner_email: emailByVendor.get(row.id as string) ?? null,
-      owner_id: (row.owner_id as string | null) ?? null,
-      created_at: row.created_at as string,
-    };
-  });
-  // المالك: المتاجر النشطة تظهر أولًا دائمًا — ترتيب القائمة بأكملها حسب
-  // وزن الحالة (active=0 … rejected=4) ثم الأحدث داخل كل مجموعة.
-  const statusWeight: Record<VendorQueueRow["status"], number> = {
-    active: 0, pending: 1, suspended: 2, draft: 3, rejected: 4,
+  const n = Number(search.get("page"));
+  const page = Number.isSafeInteger(n) ? Math.max(1, Math.min(n, 2_000_000_000)) : 1;
+  const [report, { data: governorates, error }] = await Promise.all([
+    vendorDirectory(client, { p_filters: directoryFilters(search), p_page: page }),
+    client.from("governorates").select("id, name_ar, name_en").order("sort"),
+  ]);
+  const listing = redactDirectory(report, access.finance);
+  if (error) throw new Error(error.message);
+  if (page > 1 && !listing.rows.length) {
+    search.delete("page");
+    throw redirect(url.pathname + url.search);
+  }
+  return {
+    lang, listing, access, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
+    filters: directoryFilters(search, listing.finance), page, now: Date.now(), supabaseUrl: process.env.SUPABASE_URL ?? "",
   };
-  queue.sort((a, b) =>
-    (statusWeight[a.status] ?? 9) - (statusWeight[b.status] ?? 9) ||
-    b.created_at.localeCompare(a.created_at),
-  );
-  return data({ lang, queue, status, error: error?.message ?? null, supabaseUrl: process.env.SUPABASE_URL ?? "" });
 }
-
-type ActionData = { ok: boolean; error?: string };
 
 export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
-  if (!client) return data<ActionData>({ ok: false, error: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
-  const form = await request.formData();
-  const vendorId = String(form.get("vendorId") ?? "");
-  const intent = String(form.get("intent") ?? "");
-  const reason = String(form.get("reason") ?? "").trim();
-
-  if (intent === "review") {
-    const decision = String(form.get("decision") ?? "");
-    if (!vendorId || !["approve", "reject"].includes(decision)) {
-      return data<ActionData>({ ok: false, error: "input" }, { status: 400 });
-    }
-    const { error } = await client.rpc("fn_admin_review_vendor", {
-      p_vendor_id: vendorId,
-      p_decision: decision,
-      p_reason: reason,
-    });
-    if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
-    return { ok: true };
+  if (!client) throw new Response("Service unavailable", { status: 503 });
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
+  const form = await request.clone().formData();
+  if (form.get("intent") === "create") {
+    requirePermission(viewer, ["vendors.create", "users.create"]);
+    form.set("role", "vendor");
+    const siteUrl = (process.env.SITE_URL ?? new URL(request.url).origin).replace(/\/$/, "");
+    return createUserFromAdmin(client, viewer, form, { lang, siteUrl });
   }
-  if (intent === "verify") {
-    const decision = String(form.get("decision") ?? "");
-    if (!vendorId || !["approve", "reject"].includes(decision)) {
-      return data<ActionData>({ ok: false, error: "input" }, { status: 400 });
-    }
-    const { error } = await client.rpc("fn_admin_verify_vendor", {
-      p_vendor_id: vendorId,
-      p_decision: decision,
-      p_note: reason,
-    });
-    if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
-    return { ok: true };
-  }
-
-  // ── phase 07 (A-04..A-08) ──────────────────────────────────────────────
-  if (intent === "ban" || intent === "unban") {
-    // ban requires a reason server-side (fn_ban_vendor)
-    const { data: res, error } = await client.rpc("fn_ban_vendor", {
-      p_vendor_id: vendorId, p_ban: intent === "ban", p_reason: reason,
-    });
-    if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
-    const r = res as { ok: boolean; reason?: string };
-    return r.ok ? { ok: true } : data<ActionData>({ ok: false, error: r.reason ?? "rpc" }, { status: 400 });
-  }
-  if (intent === "hide" || intent === "unhide") {
-    const { data: res, error } = await client.rpc("fn_hide_vendor_listings", {
-      p_vendor_id: vendorId, p_hide: intent === "hide", p_reason: reason,
-    });
-    if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
-    const r = res as { ok: boolean; reason?: string };
-    return r.ok ? { ok: true } : data<ActionData>({ ok: false, error: r.reason ?? "rpc" }, { status: 400 });
-  }
-  if (intent === "penalty") {
-    const amount = egpToPiastres(form.get("amount_egp")) ?? 0;
-    if (amount <= 0) return data<ActionData>({ ok: false, error: "bad_amount" }, { status: 400 });
-    const { data: res, error } = await client.rpc("fn_admin_apply_penalty", {
-      p_vendor_id: vendorId, p_amount_piastres: amount, p_reason: reason,
-    });
-    if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
-    const r = res as { ok: boolean; reason?: string };
-    return r.ok ? { ok: true } : data<ActionData>({ ok: false, error: r.reason ?? "rpc" }, { status: 400 });
-  }
-  return data<ActionData>({ ok: false, error: "intent" }, { status: 400 });
+  return handleStoreAction(client, viewer, request);
 }
 
-const FILTERS = ["pending", "active", "rejected", "suspended", ""] as const;
+function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number; lang: StoreLang }) {
+  const { t } = useTranslation();
+  const verified = row.verification_status === "verified";
+  const expired = row.grace_until && Date.parse(row.grace_until) <= now;
+  const documents = row.uploaded === 0 ? "noDocuments" : row.pending_documents ? "documentsPending" : row.uploaded === 1 ? "someDocuments" : "documentsUploaded";
+  return <div className="flex min-w-0 flex-col gap-1">
+    <strong className={verified ? "text-success-strong" : expired ? "text-danger" : "text-text"}>{t(`stores.verification.${row.verification_status}`)}</strong>
+    {!verified ? <>
+      <span className="text-xs text-text-muted">{t(`stores.${documents}`)}</span>
+      {row.grace_until ? <GraceMeter start={row.grace_started_at} end={row.grace_until} now={now} lang={lang} />
+        : <span className="text-xs text-text-muted">{t(row.status === "active" ? "stores.graceUnavailable" : "stores.graceWaiting")}</span>}
+    </> : null}
+  </div>;
+}
 
 export default function AdminVendors({ loaderData }: Route.ComponentProps) {
-  const listLoading = useListLoading();
   const { t } = useTranslation();
-  const lang = loaderData.lang;
-  const isAr = lang === "ar";
-  const fetcher = useFetcher<ActionData>();
-  const toast = useToast();
-  const [dialog, setDialog] = useState<null | { row: VendorQueueRow; intent: "review" | "verify" }>(null);
-  const [reason, setReason] = useState("");
-  const [reasonError, setReasonError] = useState(false);
-  // phase-07 action dialogs
-  const [banTarget, setBanTarget] = useState<VendorQueueRow | null>(null);
-  const [hideTarget, setHideTarget] = useState<VendorQueueRow | null>(null);
-  const [penaltyTarget, setPenaltyTarget] = useState<VendorQueueRow | null>(null);
-  const [penaltyAmount, setPenaltyAmount] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
-  const lastToast = useRef<string | null>(null);
-
-  /* one toast + dialog reset per completed action; the lastToast ref guard
-     makes the extra dep-triggered runs (t/locale change) no-ops */
-  useEffect(() => {
-    if (fetcher.state !== "idle" || !fetcher.data) return;
-    const stamp = fetcher.data.ok ? "ok" : (fetcher.data.error ?? "err");
-    if (lastToast.current === stamp) return;
-    lastToast.current = stamp;
-    if (fetcher.data.ok) {
-      toast.showToast("success", t("adminVendors.reviewed"));
-      setDialog(null);
-      setBanTarget(null);
-      setHideTarget(null);
-      setPenaltyTarget(null);
-      setReason("");
-    } else {
-      setActionError(fetcher.data.error ?? "rpc");
-      toast.showToast("error", t("errors.generic"));
+  const { lang, listing, filters, page, governorates, now, supabaseUrl, access } = loaderData;
+  const { totals, rows, finance } = listing;
+  const base = `/${lang}/admin/vendors`;
+  const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [create, setCreate] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(filters.q || filters.gov || filters.verify || filters.activity || filters.sort !== "new"));
+  const bulk = useFetcher<StoreActionResult>();
+  const money = (amount: number | undefined) => formatPiastres(amount ?? 0, lang);
+  const filterKey = JSON.stringify(filters);
+  function href(patch: Record<string, string | number>, reset = false) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries({ ...(reset ? {} : filters), ...patch })) {
+      if (value && !(key === "sort" && value === "new") && !(key === "page" && String(value) === "1")) search.set(key, String(value));
     }
-  }, [fetcher.state, fetcher.data, toast, t]);
-
-  function submit(decision: "approve" | "reject") {
-    if (!dialog) return;
-    const mandatory = dialog.intent === "review" ? decision === "reject" : false;
-    if (mandatory && reason.trim() === "") {
-      setReasonError(true);
-      return;
-    }
-    setReasonError(false);
-    fetcher.submit(
-      { intent: dialog.intent, vendorId: dialog.row.id, decision, reason },
-      { method: "post" },
-    );
+    return search.size ? `${base}?${search}` : base;
   }
-
-  const statusTone = (s: VendorQueueRow["status"]) =>
-    s === "active" ? "success" : s === "pending" ? "warning" : s === "draft" ? "neutral" : "danger";
-
-  /** simple fetcher submit for the three confirm-dialogs */
-  function submitIntent(intent: string, row: VendorQueueRow, extra: Record<string, string> = {}) {
-    setActionError(null);
-    fetcher.submit({ intent, vendorId: row.id, reason, ...extra }, { method: "post" });
+  function select(id: string) {
+    setPicked((old) => old.includes(id) ? old.filter((entry) => entry !== id) : [...old, id]);
   }
+  const kpis = [
+    { label: "all", value: totals.all, note: t("stores.recent", { count: totals.recent }), color: "bg-ink", link: base },
+    { label: "reviewQueue", value: totals.review, color: "bg-warning", link: href({ stage: "review" }, true) },
+    { label: "stage.active", value: totals.active, color: "bg-success", link: href({ stage: "active" }, true) },
+    { label: "stage.draft", value: totals.draft, color: "bg-text-faint", link: href({ stage: "draft" }, true) },
+    { label: "published", value: totals.published, note: <ProductNote drafts={totals.drafts} pending={totals.pending_products} />,
+      color: "bg-action", link: href({ activity: "published", sort: "products" }, true) },
+    ...(finance ? [
+      { label: "sales", value: money(totals.sales), color: "bg-action", link: href({ activity: "sales", sort: "sales" }, true) },
+      { label: "commission", value: money(totals.commission), color: "bg-success", link: href({ sort: "commission" }, true) },
+    ] : []),
+  ];
+  const columns = finance
+    ? "min-[90rem]:grid-cols-[1.35fr_1.15fr_1.4fr_0.9fr_0.55fr_0.8fr_0.8fr_0.75fr_1fr]"
+    : "min-[90rem]:grid-cols-[1.4fr_1.15fr_1.45fr_1fr_0.8fr_1fr]";
+  const cells = finance
+    ? ["store", "stageLabel", "phaseTwoShort", "products", "orders", "sales", "commission", "registered", "actions"]
+    : ["store", "stageLabel", "phaseTwoShort", "products", "registered", "actions"];
+  const chip = "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-bold";
+  const selection = new URLSearchParams({ export: "selected" });
+  picked.forEach((id) => selection.append("id", id));
 
-  return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        title={t("adminVendors.title")}
-        count={loaderData.queue.length}
-        subtitle={t("adminVendors.subtitle")}
-      />
-
-      <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-1" role="tablist" aria-label={t("adminVendors.filter")}>
-        {FILTERS.map((filter) => (
-          <button
-            key={filter || "all"}
-            type="button"
-            role="tab"
-            aria-selected={loaderData.status === filter}
-            onClick={() => {
-              const url = new URL(window.location.href);
-              if (filter) url.searchParams.set("status", filter);
-              else url.searchParams.delete("status");
-              window.history.replaceState(null, "", url.toString());
-              window.location.reload();
-            }}
-            className={`cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              loaderData.status === filter
-                ? "border-action bg-action text-on-action shadow-1"
-                : "border-transparent bg-transparent text-text-muted hover:bg-surface-tint hover:text-text"
-            }`}
-          >
-            {filter ? t(`vendorStates.status.${filter}`) : t("common.all")}
-          </button>
-        ))}
+  return <div className="mx-auto flex w-full min-w-0 max-w-[1480px] flex-col gap-5">
+    <PageHeader title={t("stores.title")} subtitle={t("stores.subtitle")} actions={
+      <div className="flex flex-wrap gap-2">
+        <a href={`${base}?export=all`} className={storeLink}><DownloadIcon />{t("stores.export")}</a>
+        {access.create ? <Button className="min-h-10" onClick={() => setCreate(true)}><PlusIcon />{t("stores.add")}</Button> : null}
       </div>
+    } />
 
-      {listLoading ? <ListSkeleton chrome="toolbar" /> : loaderData.queue.length === 0 ? (
-        <Card>
-          <CardBody>
-            <EmptyState title={t("adminVendors.emptyTitle")} body={t("adminVendors.emptyBody")} />
-          </CardBody>
-        </Card>
-      ) : (
-        <DataTable
-          rows={loaderData.queue}
-          rowKey={(row) => row.id}
-          searchPlaceholder={t("adminVendors.search")}
-          emptyTitle={t("adminVendors.emptySearch")}
-          emptyBody={t("adminVendors.emptySearchBody")}
-          cardTitle={(row) => (isAr ? row.store_name_ar : row.store_name_en)}
-          renderCard={(row) => {
-            const name = isAr ? row.store_name_ar : row.store_name_en;
-            const profile = row.owner_id ? `/${loaderData.lang}/admin/users/${row.owner_id}?tab=verification` : `/${loaderData.lang}/admin/vendors/${row.id}`;
-            const needsReview = row.status === "pending" || row.verification_status === "submitted";
-            const managed = row.status === "active" || row.status === "suspended";
-            const action = "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2 text-sm font-bold text-text transition-colors hover:bg-surface-tint active:bg-surface-tint";
-            return (
-              <article className="overflow-hidden rounded-xl border border-border bg-surface shadow-1">
-                <Link to={profile} className="flex items-center gap-3 p-3.5 active:bg-surface-tint">
-                  <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-tint">
-                    {row.logo_path ? (
-                      <MediaImage path={row.logo_path} alt="" width={56} height={56} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" />
-                    ) : (
-                      <StoreIcon aria-hidden="true" className="size-6 text-text-faint" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-extrabold text-text">{name}</p>
-                    <p className="num truncate text-xs text-text-muted" dir="ltr">{row.owner_email}</p>
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      <Badge tone={statusTone(row.status)}>{t(`vendorStates.status.${row.status}`)}</Badge>
-                      <Badge tone={row.verification_status === "verified" ? "success" : row.verification_status === "grace_expired" ? "danger" : "neutral"}>
-                        {t(`vendorStates.verification.${row.verification_status}`)}
-                      </Badge>
-                      {row.hidden_from_listings ? <Badge tone="warning">{t("adminVendors.productsHidden")}</Badge> : null}
-                    </div>
-                  </div>
-                  <ChevronLeftIcon aria-hidden="true" className="size-5 shrink-0 text-text-faint ltr:rotate-180" />
-                </Link>
+    {totals.review > 0 ? <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-warning bg-warning-soft/45 p-4 text-warning-strong">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-warning text-ink"><AlertIcon className="size-5" /></span>
+      <div className="min-w-0 flex-1 basis-46">
+        <strong className="block text-lg font-extrabold">{t("stores.reviewCount", { count: totals.review })}</strong>
+        <p className="text-sm">{t("stores.reviewIntro")}</p>
+      </div>
+      <Link className={storePrimary} to={href({ stage: "review" }, true)}>{t("stores.startReview")}</Link>
+    </div> : null}
 
-                {needsReview || managed ? (
-                  <div className="flex flex-col gap-2 border-t border-border bg-surface-alt/50 p-3">
-                    {needsReview && row.owner_id ? (
-                      <Link to={profile} className="flex min-h-11 items-center justify-center rounded-md bg-action px-3 text-sm font-bold text-on-action hover:bg-action-hover">
-                        {t("adminVendors.review")}
-                      </Link>
-                    ) : null}
-                    {managed ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <Link to={`/${loaderData.lang}/admin/vendors/${row.id}/edit`} className={action}>
-                          <PencilIcon aria-hidden="true" className="size-4 text-text-muted" />
-                          {t("adminVendors.edit")}
-                        </Link>
-                        {row.hidden_from_listings ? (
-                          <button type="button" onClick={() => submitIntent("unhide", row)} className={action}>
-                            <EyeIcon aria-hidden="true" className="size-4 text-text-muted" />
-                            {t("adminVendors.unhide")}
-                          </button>
-                        ) : (
-                          <button type="button" onClick={() => { setHideTarget(row); setReason(""); setActionError(null); }} className={action}>
-                            <EyeOffIcon aria-hidden="true" className="size-4 text-text-muted" />
-                            {t("adminVendors.hide")}
-                          </button>
-                        )}
-                        <button type="button" onClick={() => { setPenaltyTarget(row); setReason(""); setPenaltyAmount(""); setActionError(null); }} className={action}>
-                          <CashIcon aria-hidden="true" className="size-4 text-text-muted" />
-                          {t("adminVendors.penalty")}
-                        </button>
-                        {row.status === "active" ? (
-                          <button type="button" onClick={() => { setBanTarget(row); setReason(""); setActionError(null); }}
-                            className={`${action} border-danger/40 text-danger hover:bg-danger-soft active:bg-danger-soft`}>
-                            <ShieldIcon aria-hidden="true" className="size-4" />
-                            {t("adminVendors.ban")}
-                          </button>
-                        ) : (
-                          <button type="button" onClick={() => submitIntent("unban", row)} className={action}>
-                            <ShieldIcon aria-hidden="true" className="size-4 text-text-muted" />
-                            {t("adminVendors.unban")}
-                          </button>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </article>
-            );
-          }}
-          columns={[
-            {
-              key: "store",
-              header: t("adminVendors.col.store"),
-              text: (row) => `${row.store_name_ar} ${row.store_name_en} ${row.slug}`,
-              render: (row) => (
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
-                    {row.logo_path ? (
-                      <MediaImage path={row.logo_path} alt="" width={40} height={40} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0">
-                    {/* H-25: the store NAME opens the full detail page */}
-                    <Link to={row.owner_id ? `/${loaderData.lang}/admin/users/${row.owner_id}?tab=verification` : `/${loaderData.lang}/admin/vendors/${row.id}`} className="block truncate text-sm font-bold text-primary hover:underline">
-                      {isAr ? row.store_name_ar : row.store_name_en}
-                    </Link>
-                    <p className="num truncate text-2xs text-text-muted">{row.owner_email}</p>
-                  </div>
-                </div>
-              ),
-            },
-            {
-              key: "status",
-              header: t("adminVendors.col.status"),
-              text: (row) => row.status,
-              render: (row) => (
-                <div className="flex flex-wrap items-center gap-1">
-                  <Badge tone={statusTone(row.status)}>{t(`vendorStates.status.${row.status}`)}</Badge>
-                  <Badge tone={row.verification_status === "verified" ? "success" : row.verification_status === "grace_expired" ? "danger" : "neutral"}>
-                    {t(`vendorStates.verification.${row.verification_status}`)}
-                  </Badge>
-                </div>
-              ),
-            },
-            {
-              key: "actions",
-              header: t("adminVendors.col.actions"),
-              text: () => "",
-              render: (row) => (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {/* review lives on the seller's profile (verification tab), not in a popup */}
-                  {row.owner_id ? (
-                    <Link to={`/${loaderData.lang}/admin/users/${row.owner_id}?tab=verification`}
-                      className={`rounded-md border px-3 py-1.5 text-sm font-bold ${row.status === "pending" || row.verification_status === "submitted" ? "border-action bg-action text-on-action" : "border-border text-text hover:bg-surface-tint"}`}>
-                      {row.status === "pending" || row.verification_status === "submitted" ? t("adminVendors.review") : t("adminVendors.openProfile")}
-                    </Link>
-                  ) : null}
-                  {row.status === "active" || row.status === "suspended" ? (
-                    <>
-                      <Link to={`/${loaderData.lang}/admin/vendors/${row.id}/edit`} className="rounded-md border border-border px-3 py-1.5 text-sm font-bold text-text hover:bg-surface-tint">
-                        {t("adminVendors.edit")}
-                      </Link>
-                      {row.status === "active" ? (
-                        <button type="button" onClick={() => { setBanTarget(row); setReason(""); setActionError(null); }}
-                          className="cursor-pointer rounded-md border border-danger/50 px-3 py-1.5 text-sm font-bold text-danger hover:bg-danger-soft">
-                          {t("adminVendors.ban")}
-                        </button>
-                      ) : (
-                        <button type="button" onClick={() => submitIntent("unban", row)}
-                          className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm font-bold text-text hover:bg-surface-tint">
-                          {t("adminVendors.unban")}
-                        </button>
-                      )}
-                      {row.hidden_from_listings ? (
-                        <button type="button" onClick={() => submitIntent("unhide", row)}
-                          className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm font-bold text-text hover:bg-surface-tint">
-                          {t("adminVendors.unhide")}
-                        </button>
-                      ) : (
-                        <button type="button" onClick={() => { setHideTarget(row); setReason(""); setActionError(null); }}
-                          className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm font-bold text-text hover:bg-surface-tint">
-                          {t("adminVendors.hide")}
-                        </button>
-                      )}
-                      <button type="button" onClick={() => { setPenaltyTarget(row); setReason(""); setPenaltyAmount(""); setActionError(null); }}
-                        className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm font-bold text-text hover:bg-surface-tint">
-                        {t("adminVendors.penalty")}
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ),
-            },
-          ]}
-        />
-      )}
-
-      <Dialog open={dialog !== null} onClose={() => setDialog(null)} title={dialog?.intent === "verify" ? t("adminVendors.verifyTitle") : t("adminVendors.reviewTitle")}>
-        {dialog ? (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm font-extrabold text-text">
-              {isAr ? dialog.row.store_name_ar : dialog.row.store_name_en}
-            </p>
-            <p className="text-sm text-text-muted">
-              {dialog.intent === "verify" ? t("adminVendors.verifyNote") : t("adminVendors.reviewNote")}
-            </p>
-            <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
-              {t("adminProducts.reason")}
-              <textarea
-                className={`min-h-20 rounded-md border bg-surface p-2.5 text-sm text-text outline-none focus:shadow-focus ${
-                  reasonError ? "border-danger" : "border-border"
-                }`}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                aria-invalid={reasonError || undefined}
-              />
-            </label>
-            {reasonError ? (
-              <p role="alert" className="text-xs font-bold text-danger">{t("adminProducts.reasonRequired")}</p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setDialog(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="outline" onClick={() => submit("reject")}>
-                {t("adminProducts.reject")}
-              </Button>
-              <Button onClick={() => submit("approve")}>{t("adminProducts.approve")}</Button>
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      {/* ── phase-07 dialogs: ban / hide listings / manual penalty ───────── */}
-      <Dialog open={banTarget !== null} onClose={() => setBanTarget(null)} title={t("adminVendors.banTitle")}>
-        {banTarget ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-text">
-              {t("adminVendors.banNote", { name: loaderData.lang === "ar" ? banTarget.store_name_ar : banTarget.store_name_en })}
-            </p>
-            <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
-              {t("adminProducts.reason")}
-              <textarea className="min-h-16 rounded-md border border-border bg-surface p-2.5 text-sm text-text outline-none focus:shadow-focus"
-                value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
-            {actionError ? <p role="alert" className="text-xs font-bold text-danger">{actionError}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setBanTarget(null)}>{t("common.cancel")}</Button>
-              <Button variant="outline" disabled={reason.trim().length < 3 || fetcher.state !== "idle"}
-                onClick={() => submitIntent("ban", banTarget)}>{t("adminVendors.banConfirm")}</Button>
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog open={hideTarget !== null} onClose={() => setHideTarget(null)} title={t("adminVendors.hideTitle")}>
-        {hideTarget ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-text">{t("adminVendors.hideNote")}</p>
-            <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
-              {t("adminProducts.reason")}
-              <textarea className="min-h-16 rounded-md border border-border bg-surface p-2.5 text-sm text-text outline-none focus:shadow-focus"
-                value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
-            {actionError ? <p role="alert" className="text-xs font-bold text-danger">{actionError}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setHideTarget(null)}>{t("common.cancel")}</Button>
-              <Button variant="outline" disabled={reason.trim().length < 3 || fetcher.state !== "idle"}
-                onClick={() => submitIntent("hide", hideTarget)}>{t("adminVendors.hideConfirm")}</Button>
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog open={penaltyTarget !== null} onClose={() => setPenaltyTarget(null)} title={t("adminVendors.penaltyTitle")}>
-        {penaltyTarget ? (
-          <div className="flex flex-col gap-3">
-            <label htmlFor="penalty-amount" className="flex flex-col gap-1.5 text-sm font-bold text-text">
-              {t("adminVendors.penaltyAmount")}
-              <input id="penalty-amount" type="number" min={0.01} step="0.01" inputMode="decimal" dir="ltr" value={penaltyAmount}
-                onChange={(e) => setPenaltyAmount(e.target.value)}
-                className="rounded-md border border-border bg-surface p-2.5 text-sm text-text outline-none focus:shadow-focus" />
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
-              {t("adminProducts.reason")}
-              <textarea className="min-h-16 rounded-md border border-border bg-surface p-2.5 text-sm text-text outline-none focus:shadow-focus"
-                value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
-            {actionError ? <p role="alert" className="text-xs font-bold text-danger">{actionError}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setPenaltyTarget(null)}>{t("common.cancel")}</Button>
-              <Button disabled={!(Number(penaltyAmount) > 0) || reason.trim().length < 3 || fetcher.state !== "idle"}
-                onClick={() => submitIntent("penalty", penaltyTarget, { amount_egp: penaltyAmount })}>
-                {t("adminVendors.penaltyConfirm")}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(146px,1fr))] sm:gap-3">
+      {kpis.map((kpi) => <Link key={kpi.label} to={kpi.link} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface p-3 hover:border-action sm:p-4">
+        <span className="flex items-center justify-between gap-1 text-xs font-bold text-text-muted sm:text-sm">
+          {t(`stores.${kpi.label}`)} <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${kpi.color}`} />
+        </span>
+        <strong className="num break-words text-xl font-black leading-tight sm:text-2xl">{kpi.value}</strong>
+        {kpi.note ? <span className="text-xs text-text-muted">{kpi.note}</span> : null}
+      </Link>)}
     </div>
-  );
+
+    <section className={`${storeCard} flex flex-col gap-3`} aria-label={t("stores.filters")}>
+      <nav className="flex flex-wrap items-center gap-2" aria-label={t("stores.stageLabel")}>
+        {STORE_STAGES.map((stage) => <Link key={stage} to={href({ stage })} aria-current={filters.stage === stage ? "true" : undefined}
+          className={`${chip} ${filters.stage === stage ? "border-ink bg-ink text-white" : stage === "review" && totals.review ? "border-warning bg-warning-soft/60 text-warning-strong" : "border-border bg-surface text-text hover:border-action"}`}>
+          {stage ? t(`stores.stage.${stage}`) : t("common.all")}
+          <span className="rounded-full bg-text-faint/20 px-2 text-xs font-extrabold">{totals[stage || "all"]}</span>
+        </Link>)}
+      </nav>
+      <button type="button" aria-expanded={filtersOpen} aria-controls="store-filter-fields" onClick={() => setFiltersOpen(!filtersOpen)}
+        className="flex min-h-10 w-fit items-center gap-2 rounded-lg text-sm font-bold text-action lg:hidden"><FilterIcon />{t("stores.filters")}</button>
+      <Form id="store-filter-fields" method="get" key={filterKey}
+        className={`${filtersOpen ? "grid" : "hidden"} grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid xl:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]`}>
+          <input type="hidden" name="stage" value={filters.stage} />
+          <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("common.search")}
+            <input type="search" name="q" defaultValue={filters.q} placeholder={t("stores.search")} className={storeInput} maxLength={160} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("stores.phaseTwoShort")}
+            <select name="verify" defaultValue={filters.verify} className={storeInput}>
+              <option value="">{t("common.all")}</option>
+              {STORE_VERIFICATION.map((key) => <option key={key} value={key}>{t(`stores.verification.${key}`)}</option>)}
+            </select>
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("stores.governorate")}
+            <select name="gov" defaultValue={filters.gov} className={storeInput}><option value="">{t("common.all")}</option>
+              {governorates.map((g) => <option key={g.id} value={g.id}>{lang === "ar" ? g.name_ar : g.name_en}</option>)}
+            </select>
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("stores.activity")}
+            <select name="activity" defaultValue={filters.activity} className={storeInput}><option value="">{t("common.all")}</option>
+              {STORE_ACTIVITIES.filter((key) => finance || key !== "sales").map((key) => <option key={key} value={key}>{t(`stores.activity.${key}`)}</option>)}
+            </select>
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("stores.sort")}
+            <select name="sort" defaultValue={filters.sort} className={storeInput}>
+              {STORE_SORTS.filter((key) => finance || !["sales", "commission", "orders"].includes(key)).map((key) =>
+                <option key={key} value={key}>{t(`stores.sort.${key}`)}</option>)}
+            </select>
+          </label>
+          <Button type="submit" className="min-h-10">{t("stores.apply")}</Button>
+      </Form>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
+        <span>{t("stores.showing", { shown: rows.length, total: listing.total })}</span>
+        {Object.entries(filters).some(([key, val]) => key === "sort" ? val !== "new" : val) ? <Link className={storeLink} to={base}>{t("stores.clear")}</Link> : null}
+      </div>
+    </section>
+
+    {picked.length ? <section className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl bg-ink p-3 text-white" aria-label={t("stores.selected", { count: picked.length })}>
+      <strong className="text-sm">{t("stores.selected", { count: picked.length })}</strong>
+      {access.review || access.verify ? <ReminderButtons vendorIds={picked} /> : null}
+      {access.verify ? <bulk.Form method="post" className="flex flex-wrap gap-2">
+        <input type="hidden" name="intent" value="bulk_grace" />
+        {picked.map((id) => <input key={id} type="hidden" name="vendorIds" value={id} />)}
+        <span className="self-center text-sm">{t("stores.bulkGrace")}</span>
+        <Button type="submit" name="days" value="30" variant="outline" size="sm" disabled={bulk.state !== "idle"}>{t("stores.extend30")}</Button>
+        <Button type="submit" name="days" value="90" variant="outline" size="sm" disabled={bulk.state !== "idle"}>{t("stores.extend90")}</Button>
+      </bulk.Form> : null}
+      <a href={`${base}?${selection}`} className={storeLink}>{t("stores.exportSelected")}</a>
+      <button type="button" onClick={() => setPicked([])} className="min-h-10 px-2 text-sm font-bold underline">{t("stores.clearSelected")}</button>
+      <ResultMessage result={bulk.state === "idle" ? bulk.data : undefined} mode="bulk" />
+    </section> : null}
+
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-surface" aria-label={t("stores.title")}>
+      <div aria-hidden="true" className={`hidden gap-2 border-b border-border bg-surface-alt px-4 py-3 text-xs font-bold text-text-muted min-[90rem]:grid ${columns}`}>
+        {cells.map((key) => <span key={key}>{t(key === "store" ? "adminVendors.col.store" : `stores.${key}`)}</span>)}
+      </div>
+      {!rows.length ? <div className="p-5"><EmptyState title={t("adminVendors.emptySearch")} body={t("adminVendors.emptySearchBody")} /></div> : null}
+      {rows.map((row) => {
+        const checked = picked.includes(row.id);
+        const name = storeName(row, lang);
+        const stage = storeStage(row);
+        const step = registrationStep(row.onboarding_step);
+        const detail = `${base}/${row.id}`;
+        const reminder = reminderKind(row);
+        const canRemind = reminder === "completion" ? access.review : reminder === "verification" && access.verify;
+        const activeManagement = row.status === "active" || row.status === "suspended";
+        const geo = lang === "ar" ? row.governorate_ar : row.governorate_en;
+        const actionLabel = stage === "review" ? "reviewId" : reminder === "completion" ? "remindCompletion" : reminder === "verification" ? "remindVerification" : "details";
+        const anchor = stage === "review" ? "#id-review" : reminder === "completion" ? "#registration" : reminder === "verification" ? "#verification" : "";
+        return <article key={row.id} className="border-b border-border last:border-b-0">
+          <div className={`grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 px-3 py-4 text-sm sm:grid-cols-3 sm:px-4 min-[90rem]:items-center min-[90rem]:gap-2 ${columns} ${checked ? "bg-surface-tint" : ""}`}>
+            <div className="col-span-full flex min-w-0 items-center gap-2 min-[90rem]:col-span-1">
+              <input type="checkbox" className="size-4 shrink-0 accent-action" checked={checked}
+                disabled={!checked && picked.length >= MAX_VENDOR_SELECTION} onChange={() => select(row.id)}
+                aria-label={t("stores.selectStore", { name })} />
+              <StoreAvatar name={name} path={row.logo_path} supabaseUrl={supabaseUrl} />
+              <div className="flex min-w-0 flex-col">
+                <Link to={detail} className="break-words font-extrabold leading-snug text-text hover:text-action hover:underline">{name}</Link>
+                {geo ? <span className="text-xs text-text-muted">{geo}</span> : null}
+              </div>
+            </div>
+            <div className="col-span-full flex min-w-0 flex-col items-start gap-1 sm:col-span-1">
+              <StageBadge stage={stage} salesPaused={stage === "active" && !row.selling} />
+              {row.hidden_from_listings ? <Badge tone="warning">{t("adminVendors.productsHidden")}</Badge> : null}
+              {row.legacy_id ? <strong className="text-xs text-warning-strong">{t("stores.legacy")}</strong> :
+                stage === "draft" ? <span className="text-xs text-text-muted">{t("stores.draftNote", { current: step, step: t(`vendorOnboarding.steps.${REGISTRATION_STEPS[step - 1]}`) })}</span> :
+                stage === "review" ? <span className="text-xs text-text-muted">{t("stores.reviewNote")}</span> : null}
+            </div>
+            <div className="col-span-full min-w-0 sm:col-span-1"><PhaseTwoLine row={row} now={now} lang={lang} /></div>
+            <div className="min-w-0">
+              <strong>{t("stores.publishedCount", { count: row.published })}</strong>
+              <ProductNote drafts={row.drafts} pending={row.pending_products} />
+            </div>
+            {finance ? [["orders", row.orders], ["sales", money(row.sales)], ["commission", money(row.commission)]].map(([key, value]) =>
+              <div key={key} className="min-w-0">
+                <span className="block text-xs text-text-muted min-[90rem]:hidden">{t(`stores.${key}`)}</span>
+                <strong className="num break-words">{value}</strong>
+              </div>) : null}
+            <div className="text-xs text-text-muted"><span className="block min-[90rem]:hidden">{t("stores.registered")}</span>
+              <time dateTime={row.created_at}>{storeDate(row.created_at, lang)}</time>
+            </div>
+            <div className="col-span-full flex flex-wrap gap-1.5 min-[90rem]:col-span-1">
+              <button type="button" aria-expanded={open === row.id} aria-controls={`peek-${row.id}`} className={storeLink}
+                onClick={() => setOpen(open === row.id ? null : row.id)}>{t(open === row.id ? "stores.hidePeek" : "stores.peek")}</button>
+              <Link to={detail + anchor} className={stage === "review" ? storePrimary : storeLink}>{t(`stores.${actionLabel}`)}</Link>
+            </div>
+          </div>
+          <div id={`peek-${row.id}`} hidden={open !== row.id}>
+            {open === row.id ? <div className="grid gap-3 border-t border-border bg-surface-alt p-3 sm:p-4">
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+                {[
+                  [t("stores.registrationSteps"), t("stores.stepCount", { count: row.submitted_at ? 5 : step - 1 })],
+                  [t("stores.idPanel"), t(`stores.id.${row.id_status}`)],
+                  [t("stores.graceEnd"), row.grace_until ? storeDate(row.grace_until, lang) : "—"],
+                  [t("vd.level"), (lang === "ar" ? row.level_ar : row.level_en) ?? "—"],
+                  [t("vd.email"), row.owner_email ?? "—"], [t("vd.phone"), row.owner_phone ?? "—"],
+                ].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-border bg-surface p-2.5">
+                  <dt className="text-xs text-text-muted">{label}</dt><dd className="break-all text-sm font-bold">{value}</dd>
+                </div>)}
+              </dl>
+              {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(`stores.${actionLabel}`)} /> : null}
+              <div className="flex flex-wrap gap-2">
+                <StoreManagementLinks lang={lang} id={row.id} ownerId={row.owner_id} edit={access.edit} users={access.users} />
+                {activeManagement ? <SensitiveStoreActions id={row.id} name={name} suspended={row.status === "suspended"}
+                  hidden={row.hidden_from_listings} canSuspend={access.suspend} canPenalty={access.penalty} /> : null}
+              </div>
+            </div> : null}
+          </div>
+        </article>;
+      })}
+    </section>
+    <Pagination page={page} total={listing.total} perPage={STORE_PAGE_SIZE} hrefFor={(next) => href({ page: next })} />
+    {access.create ? <CreateUserDialog open={create} onClose={() => setCreate(false)} lang={lang} roles={["vendor"]}
+      staffDefaults={[]} actionUrl={base} /> : null}
+  </div>;
 }
 
-
-/** H-06: friendly route error page (500s log a CORERR id; 403/404 keep their message) */
-export function ErrorBoundary() {
-  return <RouteErrorBoundary />;
-}
-
-/** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
-export function HydrateFallback() {
-  return <AdminVendorsSkeleton />;
-}
+export function ErrorBoundary() { return <RouteErrorBoundary />; }
+export function HydrateFallback() { return <AdminVendorsSkeleton />; }

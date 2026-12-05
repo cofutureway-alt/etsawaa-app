@@ -31,12 +31,13 @@ function generatePassword(): string {
  * now (optionally emailed) or an invite link the person uses to choose one.
  * Staff can start from the role defaults or a customised permission set.
  */
-export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staffDefaults, customRoles = [] }: {
+export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staffDefaults, customRoles = [], actionUrl }: {
   open: boolean;
   onClose: () => void;
   lang: string;
   roles: Role[];
   defaultRole?: Role;
+  actionUrl?: string;
   staffDefaults: readonly string[];
   /** roles made in admin → Roles (staff sub-roles); offered when staff may be created */
   customRoles?: CustomRole[];
@@ -96,7 +97,7 @@ export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staf
           </div>
         </div>
       ) : (
-        <fetcher.Form key={formKey} method="post" action={`/${lang}/admin/users`} className="flex flex-col gap-5" noValidate>
+        <fetcher.Form key={formKey} method="post" action={actionUrl ?? `/${lang}/admin/users`} className="flex flex-col gap-5" noValidate>
           <input type="hidden" name="intent" value="create" />
           <input type="hidden" name="role" value={customRole ? customRole.slug : role} />
           <input type="hidden" name="method" value={method} />
