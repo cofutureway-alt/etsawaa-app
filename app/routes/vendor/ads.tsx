@@ -11,7 +11,8 @@ import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { parseMediaSettings, type MediaSettings } from "~/lib/media.shared";
 import { getSiteUrl } from "~/lib/env.server";
-import { loadKashierSettings, reconcileKashierOrder, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { loadKashierSettings, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { usePaymentRefreshOnReturn } from "~/features/checkout/payment-refresh";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { MediaPickerDialog } from "~/features/media/components/media-ui";
 import { POPUP_TEMPLATES } from "~/components/catalog/AdPopup";
@@ -68,12 +69,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const { data: ownVendor } = await client.rpc("own_vendor_id");
   const vendorId = (ownVendor as string | null) ?? null;
   const url = new URL(request.url);
-  // back from Kashier: settle the order now instead of waiting for the webhook
   const returned = url.searchParams.get("order");
-  if (returned && url.searchParams.get("kashier") === "return") {
-    const admin = getSupabaseAdminClient();
-    if (admin) await reconcileKashierOrder(admin, "ad", returned).catch(() => null);
-  }
   const [pkgs, places, orders, camps, prods, cats, wallet, media, kashier, store] = await Promise.all([
     client.from("ad_packages").select("id, name_ar, name_en, desc_ar, desc_en, duration_days, price_piastres, discount_percent, discount_ends_at, items, pricing_model, impressions_included, is_featured")
       .eq("is_active", true).eq("visibility", "vendors").order("sort").order("price_piastres"),
@@ -180,6 +176,9 @@ export default function VendorAds({ loaderData }: Route.ComponentProps) {
   const en = lang === "en";
   const money = (p: number) => formatPiastres(p, en ? "en" : "ar");
   const [params, setParams] = useSearchParams();
+  const returnedOrder = loaderData.returnedOrder;
+  const needsRefresh = params.get("kashier") === "return" && orders.some(o => o.number === returnedOrder && o.payment_status === "unpaid");
+  usePaymentRefreshOnReturn("ad", needsRefresh ? returnedOrder : null);
   const tab = (["packages", "orders", "campaigns"] as const).find((x) => x === params.get("tab")) ?? "packages";
   const [buying, setBuying] = useState<PackageRow | null>(null);
   const place = (code: string) => placements.find((p) => p.code === code);

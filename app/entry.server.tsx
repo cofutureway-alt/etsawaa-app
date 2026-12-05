@@ -6,7 +6,6 @@ import { ServerRouter } from "react-router";
 import { isbot } from "isbot";
 import type { RenderToPipeableStreamOptions } from "react-dom/server";
 import { renderToPipeableStream } from "react-dom/server";
-import { applyRefreshedCookies } from "~/lib/supabase/session-cookies.server";
 import { logServerError } from "~/lib/error-log.server";
 // both i18n dictionaries, registered before any request renders
 import "~/lib/i18n/dictionaries.server";
@@ -22,9 +21,6 @@ export default function handleRequest(
   // If you have middleware enabled:
   // loadContext: RouterContextProvider
 ) {
-  // a session refreshed by any loader reaches the browser (see session-cookies.server)
-  applyRefreshedCookies(request, responseHeaders);
-
   // https://httpwg.org/specs/rfc9110.html#HEAD
   if (request.method.toUpperCase() === "HEAD") {
     return new Response(null, {
@@ -101,10 +97,4 @@ export async function handleError(error: unknown, { request }: { request: Reques
   const e = error as { status?: unknown; init?: { status?: unknown } | null } | null;
   const status = typeof error === "object" && error !== null ? Number(e?.status ?? e?.init?.status ?? 500) || 500 : 500;
   if (status >= 500) await logServerError(error, { request, status });
-}
-
-/** Client navigations (.data requests): same refreshed-session cookies. */
-export function handleDataRequest(response: Response, { request }: { request: Request }): Response {
-  applyRefreshedCookies(request, response.headers);
-  return response;
 }

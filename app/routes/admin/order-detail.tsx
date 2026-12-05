@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { data } from "react-router";
 import type { Route } from "./+types/order-detail";
@@ -152,9 +153,9 @@ export async function action({ request, params }: Route.ActionArgs) {
       order_id: order.id, body, is_internal: isInternal, author: viewer.user.id,
     });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", {
-      p_action: "order.note.added", p_entity: "orders", p_entity_id: order.id,
-      p_before: null, p_after: { internal: isInternal },
+    await recordAppAudit(viewer.user.id, {
+      action: "order.note.added", entity: "orders", entity_id: order.id,
+      before: null, after: { internal: isInternal },
     });
     return { ok: true as const };
   }

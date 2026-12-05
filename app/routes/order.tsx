@@ -13,6 +13,7 @@ import { Button } from "~/components/ui/Button";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { RotateIcon } from "~/components/ui/icons";
 import { walletAvailable } from "~/features/wallet/split";
+import { refreshKashierPayment } from "~/features/checkout/payment-refresh";
 import { OrderSkeleton } from "~/skeletons/order";
 
 /** an order whose money is settled: nothing is left to pay */
@@ -49,16 +50,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     const url = new URL(request.url);
     throw redirect(`/${lang}/auth/login?next=${encodeURIComponent(url.pathname)}`);
   }
-  let order = ownOrder;
+  const order = ownOrder;
   if (!order) throw new Response("Not found", { status: 404 });
-  if (order.payment_method === "kashier" && order.payment_status === "unpaid") {
-    // settle from Kashier's own record (server-to-server), then re-read
-    const { getSupabaseAdminClient } = await import("~/lib/supabase/admin");
-    const { reconcileKashierOrder } = await import("~/features/checkout/kashier.server");
-    const admin = getSupabaseAdminClient();
-    const res = admin ? await reconcileKashierOrder(admin, "order", order.number) : null;
-    if (res?.ok) order = (await getOwnOrder(client, order.number)) ?? order;
-  }
 
   const [parts, geo, exchange] = await Promise.all([
     getOrderParts(client, order.id),
@@ -205,20 +198,18 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
     || liveStatus.status === "cancelled" || order.status === "cancelled"
     ? 0 : Math.max(0, order.total_piastres - (order.wallet_paid_piastres ?? 0));
 
-  // Kashier return: poll until the webhook lands (never trust the query)
+  // Refresh through the owner's POST while the order awaits confirmation.
   const awaitingWebhook =
     order.payment_method === "kashier" &&
     liveStatus.payment_status === "unpaid" &&
     liveStatus.status === "pending_payment";
   useEffect(() => {
     if (!awaitingWebhook) return;
-    let alive = true;
+    const controller = new AbortController();
     const tick = async () => {
       try {
-        const res = await fetch(`/api/order-status?number=${encodeURIComponent(order.number)}`);
-        if (!res.ok) return;
-        const j = (await res.json()) as { status?: string; payment_status?: string };
-        if (alive && j.status && j.payment_status) {
+        const j = await refreshKashierPayment("order", order.number, controller.signal);
+        if (!controller.signal.aborted && j?.status && j.payment_status) {
           setLiveStatus({
             status: j.status as typeof order.status,
             payment_status: j.payment_status as typeof order.payment_status,
@@ -226,9 +217,10 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
         }
       } catch { /* transient — next tick retries */ }
     };
+    void tick();
     const iv = setInterval(tick, 3000);
     const stop = setTimeout(() => clearInterval(iv), 60000);
-    return () => { alive = false; clearInterval(iv); clearTimeout(stop); };
+    return () => { controller.abort(); clearInterval(iv); clearTimeout(stop); };
   }, [awaitingWebhook, order.number]);
 
   const itemsByGroup = useMemo(() => {

@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/events";
@@ -76,7 +77,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 
@@ -90,7 +91,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       status: "active",
     });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "event.created", p_entity: "events", p_entity_id: null, p_before: null, p_after: { bf: true } });
+    await recordAppAudit(viewer.user.id, { action: "event.created", entity: "events", entity_id: null, before: null, after: { bf: true } });
     return { ok: true as const };
   }
 
@@ -98,9 +99,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     const status = String(form.get("status") ?? "");
     if (!["draft", "active", "ended"].includes(status)) return data({ ok: false, reason: "bad_status" }, { status: 400 });
-    const { error } = await client.from("events").update({ status }).eq("id", id);
+    const { error, count } = await client.from("events").update({ status }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "event.status", p_entity: "events", p_entity_id: id, p_before: null, p_after: { status } });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "event.status", entity: "events", entity_id: id, before: null, after: { status } });
     return { ok: true as const };
   }
 

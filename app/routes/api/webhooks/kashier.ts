@@ -25,9 +25,9 @@ export async function action({ request }: ActionFunctionArgs) {
     return data({ received: false, reason: verdict.reason }, { status: verdict.reason === "not_configured" ? 503 : 400 });
   }
 
-  // only payment outcomes move our state; refunds / voids are started by us
-  // and recorded where they are started. PENDING waits for the final event.
-  if (!["pay", "authorize", "capture"].includes(verdict.event) || verdict.status === "pending") {
+  // An authorization holds the funds. Pay and capture carry the outcome
+  // which can change payment state here. Refunds and voids have separate flows.
+  if (!["pay", "capture"].includes(verdict.event) || verdict.status === "pending") {
     return data({ received: true, ignored: verdict.event || "pending" });
   }
 

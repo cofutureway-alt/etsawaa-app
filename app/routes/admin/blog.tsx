@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { errorText } from "~/lib/errors";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
@@ -70,7 +71,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 
@@ -112,7 +113,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       feature_on_sell: form.get("feature_on_sell") === "on",
       status,
       published_at: publishedAt,
-      author: (await getViewer(client))?.viewer?.user.id ?? null,
+      author: viewer.user.id,
     };
     if (!payload.title_ar || !payload.slug_ar) return data({ ok: false, reason: "title_required" }, { status: 400 });
     if (!payload.slug_en) payload.slug_en = payload.slug_ar;
@@ -126,9 +127,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (res.error) {
       return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }, res.error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     }
-    await client.rpc("fn_audit", {
-      p_action: id ? "blog_post.updated" : "blog_post.created", p_entity: "blog_posts", p_entity_id: res.data.id,
-      p_before: null, p_after: { status, feature_on_sell: payload.feature_on_sell },
+    await recordAppAudit(viewer.user.id, {
+      action: id ? "blog_post.updated" : "blog_post.created", entity: "blog_posts", entity_id: res.data.id,
+      before: null, after: { status, feature_on_sell: payload.feature_on_sell },
     });
     return { ok: true as const, intent };
   }
@@ -136,20 +137,22 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "publish") {
     const id = String(form.get("id") ?? "");
     const status = String(form.get("status") ?? "draft");
-    const { error } = await client.from("blog_posts").update({
+    const { error, count } = await client.from("blog_posts").update({
       status, published_at: status === "published" ? new Date().toISOString() : null,
-    }).eq("id", id);
+    }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "blog_post.status", p_entity: "blog_posts", p_entity_id: id, p_before: null, p_after: { status } });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "blog_post.status", entity: "blog_posts", entity_id: id, before: null, after: { status } });
     return { ok: true as const, intent };
   }
 
   if (intent === "feature") {
     const id = String(form.get("id") ?? "");
     const on = String(form.get("on") ?? "") === "1";
-    const { error } = await client.from("blog_posts").update({ feature_on_sell: on }).eq("id", id);
+    const { error, count } = await client.from("blog_posts").update({ feature_on_sell: on }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "blog_post.feature_on_sell", p_entity: "blog_posts", p_entity_id: id, p_before: null, p_after: { feature_on_sell: on } });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "blog_post.feature_on_sell", entity: "blog_posts", entity_id: id, before: null, after: { feature_on_sell: on } });
     return { ok: true as const, intent };
   }
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });

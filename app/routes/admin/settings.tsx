@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/settings";
 import { data, useFetcher, useRevalidator } from "react-router";
@@ -52,7 +53,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data<SettingsActionData>({ ok: false, reason: "db_not_connected" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
 
   const form = await request.formData();
   const site: SiteGeneral = {
@@ -78,12 +79,12 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!result.ok) return data<SettingsActionData>({ ok: false, reason: result.error });
   // No DB trigger records settings writes, so audit explicitly — this page used
   // to bypass fn_admin_set_setting and leave no trace (AGENT §12).
-  await client.rpc("fn_audit", {
-    p_action: "settings.update",
-    p_entity: "settings",
-    p_entity_id: "site.general+design",
-    p_before: null,
-    p_after: { site, design: designRaw },
+  await recordAppAudit(viewer.user.id, {
+    action: "settings.update",
+    entity: "settings",
+    entity_id: "site.general+design",
+    before: null,
+    after: { site, design: designRaw },
   });
   return data<SettingsActionData>({ ok: true });
 }

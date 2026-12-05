@@ -12,6 +12,8 @@ import { test } from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME } from "../app/lib/supabase/cookie-name";
+import { currentSessionCookies, rememberSessionCookie, sessionCookieMiddleware } from "../app/lib/supabase/session-cookies.server";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AUTH_DIR = join(ROOT, "app/routes/auth");
@@ -73,4 +75,55 @@ test("auth redirects forward headers", () => {
     }
   }
   assert.deepEqual(offenders, [], "auth redirects missing { headers }:" + NL + offenders.join(NL));
+});
+
+function sessionRequest(cookie: string, handler: () => Promise<Response>) {
+  const request = new Request("https://etsawaa.test/ar", { headers: { Cookie: cookie } });
+  return sessionCookieMiddleware({ request }, handler);
+}
+
+test("concurrent requests with the same preferences keep session writes private", async () => {
+  const preference = "etsawaa_locale=ar";
+  const name = AUTH_COOKIE_NAME;
+  let finish!: () => void;
+  const continueSignIn = new Promise<void>((resolve) => { finish = resolve; });
+
+  const signIn = sessionRequest(preference, async () => {
+    rememberSessionCookie({ name, value: "session-a", serialized: `${name}=session-a; Path=/` });
+    await continueSignIn;
+    assert.deepEqual([...currentSessionCookies()].map(({ value }) => value), ["session-a"]);
+    return Response.redirect("https://etsawaa.test/ar/account", 302);
+  });
+
+  try {
+    const visitor = await sessionRequest(preference, async () => {
+      assert.deepEqual([...currentSessionCookies()], []);
+      return new Response("public");
+    });
+    assert.deepEqual(visitor.headers.getSetCookie(), []);
+  } finally {
+    finish();
+  }
+
+  const response = await signIn;
+  assert.equal(response.status, 302);
+  assert.deepEqual(response.headers.getSetCookie(), [`${name}=session-a; Path=/`]);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.deepEqual([...currentSessionCookies()], []);
+});
+
+test("retired cookie chunks and OAuth verifier expire without deleting a new session", async () => {
+  const retired = [LEGACY_AUTH_COOKIE_NAME, `${LEGACY_AUTH_COOKIE_NAME}.0`, `${LEGACY_AUTH_COOKIE_NAME}-code-verifier`];
+  const newCookie = `${AUTH_COOKIE_NAME}=new; Path=/`;
+  const locale = "etsawaa_locale=ar; Path=/";
+  const response = await sessionRequest(retired.map((name) => `${name}=old`).join("; "), async () => {
+    rememberSessionCookie({ name: AUTH_COOKIE_NAME, value: "new", serialized: newCookie });
+    return new Response(null, {
+      headers: [["Set-Cookie", `${AUTH_COOKIE_NAME}=intermediate`], ["Set-Cookie", locale]],
+    });
+  });
+  const cookies = response.headers.getSetCookie();
+  assert.deepEqual(cookies.slice(0, 2), [locale, newCookie]);
+  assert.deepEqual(cookies.slice(2).map((cookie) => cookie.split("=")[0]), retired);
+  assert.ok(cookies.slice(2).every((cookie) => cookie.includes("Max-Age=0") && cookie.includes("HttpOnly")));
 });

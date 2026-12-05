@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { errorText } from "~/lib/errors";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
@@ -6,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { asRows } from "~/lib/supabase/typed";
-import { getViewer, requirePanelAccess } from "~/lib/auth/guards";
+import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { egpToPiastres, formatPiastres, piastresToEgp } from "~/lib/money";
 import { Button } from "~/components/ui/Button";
@@ -91,7 +92,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 
@@ -159,17 +160,17 @@ export async function action({ request, params }: Route.ActionArgs) {
       status: "active",
       starts_at: new Date().toISOString(),
       ends_at: f.endsAt ? new Date(f.endsAt).toISOString() : null,
-      created_by: (await getViewer(client))?.viewer?.user.id ?? null,
+      created_by: viewer.user.id,
     }).select("id").single();
     if (error) {
       return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_code" : undefined) }, { status: 400 });
     }
     const newId = (res as { id: string }).id;
     await writeScopes(newId, parsedScopes);
-    await client.rpc("fn_audit", {
-      p_action: "coupon.created", p_entity: "coupons", p_entity_id: newId,
-      p_before: null,
-      p_after: { code: f.code, type: f.type, value: f.value, stackable: f.stackable, scopes: parsedScopes },
+    await recordAppAudit(viewer.user.id, {
+      action: "coupon.created", entity: "coupons", entity_id: newId,
+      before: null,
+      after: { code: f.code, type: f.type, value: f.value, stackable: f.stackable, scopes: parsedScopes },
     });
     return { ok: true as const };
   }
@@ -183,7 +184,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
     // Redemptions already issued keep their recorded discount; only future
     // applications use the new numbers (A-12: used coupons don't rewrite history).
-    const { error } = await client.from("coupons").update({
+    const { error, count } = await client.from("coupons").update({
       code: f.code, type: f.type, value: f.value,
       free_shipping: f.free_shipping,
       stackable: f.stackable,
@@ -194,15 +195,16 @@ export async function action({ request, params }: Route.ActionArgs) {
       max_uses_per_user: f.maxUser,
       exclude_sale_items: f.exclude_sale_items,
       ends_at: f.endsAt ? new Date(f.endsAt).toISOString() : null,
-    }).eq("id", id);
+    }, { count: "exact" }).eq("id", id);
     if (error) {
       return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_code" : undefined) }, { status: 400 });
     }
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
     await writeScopes(id, parsedScopes);
-    await client.rpc("fn_audit", {
-      p_action: "coupon.updated", p_entity: "coupons", p_entity_id: id,
-      p_before: null,
-      p_after: { code: f.code, type: f.type, value: f.value, stackable: f.stackable, scopes: parsedScopes },
+    await recordAppAudit(viewer.user.id, {
+      action: "coupon.updated", entity: "coupons", entity_id: id,
+      before: null,
+      after: { code: f.code, type: f.type, value: f.value, stackable: f.stackable, scopes: parsedScopes },
     });
     return { ok: true as const };
   }
@@ -210,10 +212,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "toggle") {
     const id = String(form.get("id") ?? "");
     const status = String(form.get("status") ?? "") === "active" ? "disabled" : "active";
-    const { error } = await client.from("coupons").update({ status }).eq("id", id);
+    const { error, count } = await client.from("coupons").update({ status }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", {
-      p_action: "coupon.status", p_entity: "coupons", p_entity_id: id, p_before: null, p_after: { status },
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, {
+      action: "coupon.status", entity: "coupons", entity_id: id, before: null, after: { status },
     });
     return { ok: true as const };
   }
@@ -222,10 +225,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     if (!id) return data({ ok: false, reason: "bad_id" }, { status: 400 });
     // Soft delete: coupons are referenced by coupon_redemptions and orders.
-    const { error } = await client.from("coupons").update({ status: "disabled" }).eq("id", id);
+    const { error, count } = await client.from("coupons").update({ status: "disabled" }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", {
-      p_action: "coupon.deleted", p_entity: "coupons", p_entity_id: id, p_before: null, p_after: { status: "disabled" },
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, {
+      action: "coupon.deleted", entity: "coupons", entity_id: id, before: null, after: { status: "disabled" },
     });
     return { ok: true as const };
   }

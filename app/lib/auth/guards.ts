@@ -6,7 +6,6 @@ import { adminRoutePerms, firstAdminPath } from "~/features/admin/nav";
 import type { VendorRow } from "~/features/vendor/config";
 import { isSharedClient } from "~/lib/supabase/request-scope";
 import { markSettled, peekSettled, scoped } from "~/lib/supabase/request-scope";
-import { verifyAccessToken, type AccessClaims } from "~/lib/auth/jwt.server";
 
 export interface ProfileRow {
   id: string;
@@ -30,7 +29,7 @@ export interface Viewer {
 }
 
 /**
- * Resolve the current viewer: validated JWT + profile row (RLS-scoped).
+ * Resolve the current viewer through Auth and the RLS-scoped profile row.
  * Returns null for guests. A signed-in user whose profile row is missing
  * (bootstrap pending) is treated as unauthenticated for panel purposes.
  *
@@ -77,14 +76,10 @@ interface ContextResult { ctx: ViewerContext | null; sessionStale?: boolean }
 
 export function getViewerContext(client: SupabaseClient): Promise<ContextResult> {
   return scoped(client, "viewer-context", async (): Promise<ContextResult> => {
-    // fast path: the session cookie's access token, verified locally (no
-    // GoTrue round-trip). getSession() refreshes an expired token first.
+    // Resolve the live Auth session before trusting profile data or permissions.
     const { data: sess } = await client.auth.getSession();
     if (!sess.session) return { ctx: null };
-    const claims = verifyAccessToken(sess.session.access_token);
-    const { data: userData, error } = claims
-      ? { data: { user: userFromClaims(claims) }, error: null }
-      : await client.auth.getUser();
+    const { data: userData, error } = await client.auth.getUser();
     if (error) {
       if (isAuthSessionMissingError(error)) return { ctx: null };
       if (
@@ -113,20 +108,6 @@ export function getViewerContext(client: SupabaseClient): Promise<ContextResult>
     markSettled(client, "viewer-context", ctx);
     return { ctx };
   }, isSharedClient(client));
-}
-
-/** The fields of a Supabase User the app reads (id, email…), from verified claims. */
-function userFromClaims(c: AccessClaims): User {
-  return {
-    id: c.sub,
-    email: c.email,
-    phone: c.phone,
-    role: c.role,
-    aud: Array.isArray(c.aud) ? c.aud[0] ?? "authenticated" : c.aud ?? "authenticated",
-    app_metadata: (c.app_metadata ?? {}) as User["app_metadata"],
-    user_metadata: c.user_metadata ?? {},
-    created_at: "",
-  } as User;
 }
 
 /** Already-resolved context of this request, without waiting (undefined when not loaded yet). */

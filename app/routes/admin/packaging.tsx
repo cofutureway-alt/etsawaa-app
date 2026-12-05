@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { useEffect, useState } from "react";
 import { Link, data, useFetcher } from "react-router";
@@ -67,9 +68,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "toggle") {
     const id = str(form, "id");
     const active = form.get("active") === "true";
-    const { error } = await client.from("packaging_items").update({ is_active: active, updated_at: new Date().toISOString() }).eq("id", id);
+    const { error, count } = await client.from("packaging_items").update({ is_active: active, updated_at: new Date().toISOString() }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "packaging.item_active", p_entity: "packaging_items", p_entity_id: id, p_before: null, p_after: { is_active: active } });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "packaging.item_active", entity: "packaging_items", entity_id: id, before: null, after: { is_active: active } });
     return { ok: true as const };
   }
 
@@ -115,9 +117,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (res.error) {
       return data({ ok: false, reason: await databaseError(res.error, { request, status: 400 }, /duplicate|unique/i.test(res.error.message) ? "sku_taken" : undefined) }, { status: 400 });
     }
-    await client.rpc("fn_audit", {
-      p_action: id ? "packaging.item_updated" : "packaging.item_created", p_entity: "packaging_items",
-      p_entity_id: (res.data as { id: string }).id, p_before: null, p_after: row,
+    await recordAppAudit(viewer.user.id, {
+      action: id ? "packaging.item_updated" : "packaging.item_created", entity: "packaging_items",
+      entity_id: (res.data as { id: string }).id, before: null, after: row,
     });
     return { ok: true as const };
   }

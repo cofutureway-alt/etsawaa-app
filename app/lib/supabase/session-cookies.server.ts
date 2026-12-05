@@ -1,51 +1,66 @@
-/**
- * Refreshed-session cookies, shared by every loader/action of ONE request.
- *
- * A request carries the browser's (possibly expired) session cookie. When any
- * server client refreshes it, the new cookies are remembered here under the
- * request's original Cookie header, so:
- *  - every other client of the same request reads the fresh session instead of
- *    refreshing again (getAll overlay in createSupabaseServerClient), and
- *  - entry.server appends them as Set-Cookie to the response, whatever route
- *    did the refresh. Before this, only 13 of ~200 loaders forwarded the
- *    refreshed cookie, so the browser kept the expired token and EVERY page
- *    load paid one or more token refreshes (0.2–1.2 s each).
- */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { parseCookieHeader, serializeCookieHeader, type CookieOptions } from "@supabase/ssr";
+import { LEGACY_AUTH_COOKIE_NAME } from "./cookie-name";
 
-interface Stored { name: string; value: string; serialized: string }
-const byCookieHeader = new Map<string, { at: number; cookies: Map<string, Stored> }>();
-const TTL_MS = 60_000;
-
-function prune(now: number): void {
-  if (byCookieHeader.size < 500) return;
-  for (const [k, v] of byCookieHeader) if (now - v.at > TTL_MS) byCookieHeader.delete(k);
+interface StoredCookie {
+  name: string;
+  value: string;
+  serialized: string;
 }
 
-export function rememberRefreshedCookies(cookieHeader: string, cookies: Stored[]): void {
-  if (!cookieHeader || cookies.length === 0) return;
-  const now = Date.now();
-  prune(now);
-  const entry = byCookieHeader.get(cookieHeader) ?? { at: now, cookies: new Map<string, Stored>() };
-  entry.at = now;
-  for (const c of cookies) entry.cookies.set(c.name, c);
-  byCookieHeader.set(cookieHeader, entry);
+// React Router can create separate Request objects for actions and loaders.
+// Each HTTP response and all of its handlers share one asynchronous scope.
+const sessionCookies = new AsyncLocalStorage<Map<string, StoredCookie>>();
+
+export const sessionCookieOptions: CookieOptions = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+};
+
+export function rememberSessionCookie(cookie: StoredCookie): void {
+  sessionCookies.getStore()?.set(cookie.name, cookie);
 }
 
-/** Cookies refreshed during this request (name → value; "" = deleted). */
-export function refreshedCookies(cookieHeader: string): Map<string, Stored> | null {
-  const entry = byCookieHeader.get(cookieHeader);
-  if (!entry || Date.now() - entry.at > TTL_MS) return null;
-  return entry.cookies;
+export function currentSessionCookies(): Iterable<StoredCookie> {
+  return sessionCookies.getStore()?.values() ?? [];
 }
 
-/** Add the refreshed session's Set-Cookie headers to a response (entry.server). */
-export function applyRefreshedCookies(request: Request, headers: Headers): void {
-  const cookieHeader = request.headers.get("Cookie") ?? "";
-  const stored = cookieHeader ? refreshedCookies(cookieHeader) : null;
-  if (!stored) return;
-  const already = headers.getSetCookie?.() ?? [];
-  for (const c of stored.values()) {
-    if (already.some((line) => line.startsWith(`${c.name}=`))) continue;
-    headers.append("Set-Cookie", c.serialized);
+function retiredCookie(name: string): boolean {
+  return name === LEGACY_AUTH_COOKIE_NAME ||
+    name.startsWith(`${LEGACY_AUTH_COOKIE_NAME}.`) ||
+    name === `${LEGACY_AUTH_COOKIE_NAME}-code-verifier` ||
+    name.startsWith(`${LEGACY_AUTH_COOKIE_NAME}-code-verifier.`);
+}
+
+export async function sessionCookieMiddleware(
+  { request }: { request: Request },
+  next: () => Promise<Response>,
+): Promise<Response> {
+  const pending = new Map<string, StoredCookie>();
+  const response = await sessionCookies.run(pending, next);
+  const retired = parseCookieHeader(request.headers.get("Cookie") ?? "").filter(({ name }) => retiredCookie(name));
+  if (!pending.size && !retired.length) return response;
+
+  const headers = new Headers(response.headers);
+  // Use the final write for each session cookie, including writes already
+  // forwarded by the route. Keep cookies unrelated to authentication.
+  const otherCookies = headers.getSetCookie().filter((line) => !pending.has(line.slice(0, line.indexOf("="))));
+  headers.delete("Set-Cookie");
+  for (const cookie of otherCookies) headers.append("Set-Cookie", cookie);
+  for (const { serialized } of pending.values()) headers.append("Set-Cookie", serialized);
+  for (const { name } of retired) {
+    headers.append("Set-Cookie", serializeCookieHeader(name, "", {
+      ...sessionCookieOptions,
+      maxAge: 0,
+      expires: new Date(0),
+    }));
   }
+  headers.set("Cache-Control", "private, no-store");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }

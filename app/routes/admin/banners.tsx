@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { BANNER_SIZES } from "~/components/catalog/FitBanner";
 import { data, useFetcher } from "react-router";
@@ -62,7 +63,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
   const id = String(form.get("id") ?? "");
@@ -87,21 +88,23 @@ export async function action({ request, params }: Route.ActionArgs) {
       return data({ ok: false, reason: "bad_dates" }, { status: 400 });
     }
     if (id) {
-      const { error } = await client.from("banners").update(payload).eq("id", id);
+      const { error, count } = await client.from("banners").update(payload, { count: "exact" }).eq("id", id);
       if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
+      if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
     }
     else {
       const { error } = await client.from("banners").insert(payload);
       if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     }
-    await client.rpc("fn_audit", { p_action: id ? "banner.updated" : "banner.created", p_entity: "banners", p_entity_id: id || null, p_before: null, p_after: payload });
+    await recordAppAudit(viewer.user.id, { action: id ? "banner.updated" : "banner.created", entity: "banners", entity_id: id || null, before: null, after: payload });
     return { ok: true as const };
   }
 
   if (intent === "delete") {
-    const { error } = await client.from("banners").delete().eq("id", id);
+    const { error, count } = await client.from("banners").delete({ count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "banner.deleted", p_entity: "banners", p_entity_id: id, p_before: null, p_after: null });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "banner.deleted", entity: "banners", entity_id: id, before: null, after: null });
     return { ok: true as const };
   }
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });

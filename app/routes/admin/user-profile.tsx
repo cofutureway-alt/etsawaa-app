@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
 import { saveVendorCommission } from "~/features/admin/commission.server";
@@ -92,7 +93,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "edit_account") {
     if (viewer.profile.role !== "admin") throw new Response("Forbidden", { status: 403 });
-    return editAccount(client, params.id ?? "", form, request);
+    return editAccount(viewer.user.id, params.id ?? "", form, request);
   }
   if (intent === "commission") {
     const { data: store } = await client.from("vendors").select("id").eq("owner_id", params.id ?? "").maybeSingle();
@@ -144,7 +145,7 @@ export async function action({ request, params }: Route.ActionArgs) {
  * Auth fields (email, password) go through the service role; profile fields are saved
  * to profiles. Empty password = unchanged. Audited without the password.
  */
-async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseServerClient>["client"]>, userId: string, form: FormData, request: Request) {
+async function editAccount(actorId: string, userId: string, form: FormData, request: Request) {
   const admin = getSupabaseAdminClient();
   if (!admin || !userId) return data({ ok: false, reason: "db" }, { status: 503 });
   const value = (k: string) => String(form.get(k) ?? "").trim();
@@ -184,11 +185,12 @@ async function editAccount(client: NonNullable<ReturnType<typeof createSupabaseS
     phone_alternate: phone2.value,
     avatar_url: avatar || before.avatar_url,
   };
-  const { error } = await admin.from("profiles").update(after).eq("id", userId);
+  const { error, count } = await admin.from("profiles").update(after, { count: "exact" }).eq("id", userId);
   if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, /duplicate|unique/i.test(error.message) ? "users.editErrPhoneTaken" : "users.editErrSave") }, { status: 400 });
-  await client.rpc("fn_audit", {
-    p_action: "user.account_edited", p_entity: "profiles", p_entity_id: userId,
-    p_before: before, p_after: { ...after, password_changed: Boolean(password) },
+  if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+  await recordAppAudit(actorId, {
+    action: "user.account_edited", entity: "profiles", entity_id: userId,
+    before: before, after: { ...after, password_changed: Boolean(password) },
   });
   return { ok: true as const };
 }

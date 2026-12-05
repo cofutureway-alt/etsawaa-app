@@ -2,7 +2,7 @@ import { getSupabaseEnv } from "~/lib/env.server";
 
 /**
  * fetch() used by every server-side Supabase client (request clients and the
- * service-role client). Three speed fixes, all transparent to callers:
+ * service-role client).
  *
  * 1. Internal hop — when SUPABASE_INTERNAL_URL is set (production:
  *    http://supabase-envoy:8000 on the shared docker network) calls to the
@@ -15,9 +15,8 @@ import { getSupabaseEnv } from "~/lib/env.server";
  *    refresh token (0.2–1.2 s each). Identical refreshes now share one call;
  *    a successful answer is replayed for 30 s, which also covers the requests
  *    a browser sends before it receives the new session cookie.
- * 3. Short user lookup cache — GET /auth/v1/user (≈150 ms) is answered from a
- *    20 s per-token cache. A token stays valid until it expires anyway; this
- *    only means a revoked session is noticed up to 20 s later.
+ * Auth user lookups go to GoTrue. Viewer lookups are shared within a single
+ * request by getViewerContext.
  */
 
 type Replay = { status: number; headers: Array<[string, string]>; body: string };
@@ -57,15 +56,6 @@ function rewrite(url: string): string {
   return publicOrigin && url.startsWith(publicOrigin) ? internal + url.slice(publicOrigin.length) : url;
 }
 
-function headerOf(init: RequestInit | undefined, name: string): string {
-  const h = init?.headers;
-  if (!h) return "";
-  if (h instanceof Headers) return h.get(name) ?? "";
-  if (Array.isArray(h)) return h.find(([k]) => k.toLowerCase() === name)?.[1] ?? "";
-  const rec = h as Record<string, string>;
-  return Object.entries(rec).find(([k]) => k.toLowerCase() === name)?.[1] ?? "";
-}
-
 export const supabaseFetch: typeof fetch = (input, init) => {
   if (input instanceof Request) {
     const url = rewrite(input.url);
@@ -76,10 +66,6 @@ export const supabaseFetch: typeof fetch = (input, init) => {
 
   if (method === "POST" && url.includes("/auth/v1/token?grant_type=refresh_token") && typeof init?.body === "string") {
     return sharedCall(`refresh:${init.body}`, 30_000, () => fetch(url, init));
-  }
-  if (method === "GET" && /\/auth\/v1\/user(\?|$)/.test(url)) {
-    const auth = headerOf(init, "authorization");
-    if (auth) return sharedCall(`user:${auth}`, 20_000, () => fetch(url, init));
   }
   return fetch(url, init);
 };

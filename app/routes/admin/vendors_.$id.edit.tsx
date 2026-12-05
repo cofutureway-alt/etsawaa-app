@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { errorText } from "~/lib/errors";
 import { databaseError } from "~/lib/error-log.server";
 import { VendorCommissionEditor } from "~/components/admin/VendorCommissionEditor";
@@ -113,10 +114,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     } });
     if (!error && !result?.ok) return data({ ok: false, reason: result?.reason ?? "not_found" }, { status: 400 });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", {
-      p_action: "vendor.general.updated", p_entity: "vendors", p_entity_id: vendorId,
-      p_before: null,
-      p_after: { featured_until: featuredUntil },
+    await recordAppAudit(viewer.user.id, {
+      action: "vendor.general.updated", entity: "vendors", entity_id: vendorId,
+      before: null,
+      after: { featured_until: featuredUntil },
     });
     return { ok: true as const };
   }
@@ -137,9 +138,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { data: result, error } = await client.rpc("fn_admin_edit_vendor", { p_id: vendorId, p_patch: { socials } });
     if (!error && !result?.ok) return data({ ok: false, reason: result?.reason ?? "not_found" }, { status: 400 });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", {
-      p_action: "vendor.social.updated", p_entity: "vendors", p_entity_id: vendorId,
-      p_before: null, p_after: socials,
+    await recordAppAudit(viewer.user.id, {
+      action: "vendor.social.updated", entity: "vendors", entity_id: vendorId,
+      before: null, after: socials,
     });
     return { ok: true as const };
   }

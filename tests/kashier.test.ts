@@ -34,12 +34,14 @@ test("webhook verification tells live from test by the key that signed it", () =
   process.env.KASHIER_TEST_API_KEY = "test-key";
   process.env.KASHIER_TEST_SECRET_KEY = "s\$2";
   process.env.SUPABASE_URL ??= "http://x"; // skip the .env fallback loader
-  const data = { ...DOC_DATA, merchantOrderId: "ETS-26-001_abc", amount: 125.5 };
+  const data = { ...DOC_DATA, merchantOrderId: "ETS-26-001_abc", amount: 125.5, metadata: { reference: "fixture" } };
   const body = JSON.stringify({ event: "pay", data });
   const sign = (k: string) => createHmac("sha256", k).update(webhookSignaturePayload(data)).digest("hex");
 
   const test1 = verifyKashierWebhook(body, sign("test-key"));
   assert.ok(test1.ok && test1.mode === "test" && test1.orderNumber === "ETS-26-001" && test1.amountPiastres === 12550 && test1.status === "succeeded");
+  assert.equal(test1.data.currency, "EGP");
+  assert.equal(Object.hasOwn(test1.data, "metadata"), false);
   const live = verifyKashierWebhook(body, sign("live-key").toUpperCase());
   assert.ok(live.ok && live.mode === "live");
   const forged = verifyKashierWebhook(body, sign("other"));

@@ -330,7 +330,7 @@ function CodeOrderCard(props: MessagesData & { c: MsgCopy }) {
             </select>
           </label>
           <Button type="button" size="md" disabled={!dirty} loading={fetcher.state !== "idle"}
-            onClick={() => fetcher.submit({ intent: "settings", otp_order: order, otp_wa_sender: sender, api_base: settings.api_base, sms_low_balance: String(settings.sms_low_balance) }, { method: "post", preventScrollReset: true })}>
+            onClick={() => fetcher.submit({ intent: "settings", otp_order: order, otp_wa_sender: sender, sms_low_balance: String(settings.sms_low_balance) }, { method: "post", preventScrollReset: true })}>
             {c.save}
           </Button>
         </div>
@@ -611,22 +611,18 @@ function BalanceGrid({ balance, lang, c }: { balance: Balance; lang: "ar" | "en"
 
 function Advanced(props: MessagesData & { c: MsgCopy }) {
   const { c, settings } = props;
-  const fetcher = useFetcher<MessagesResult>();
-  const [base, setBase] = useState(settings.api_base);
-  useResultToast(fetcher, c);
   return (
     <details className="group rounded-md border border-border">
       <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-bold text-text-muted hover:text-text">
         {c.advanced}
         <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <form className="flex flex-col gap-2 border-t border-border p-3 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); fetcher.submit({ intent: "settings", api_base: base, otp_order: settings.otp_channels.join(","), otp_wa_sender: settings.otp_wa_sender ?? "", sms_low_balance: String(settings.sms_low_balance) }, { method: "post", preventScrollReset: true }); }}>
+      <div className="border-t border-border p-3">
         <label className="flex flex-1 flex-col gap-1 text-xs font-bold text-text">
           {c.apiBase}
-          <input value={base} onChange={(e) => setBase(e.target.value)} dir="ltr" className="min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text outline-none focus:border-primary" />
+          <input value={settings.api_base} readOnly dir="ltr" className="min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-xs text-text" />
         </label>
-        <Button type="submit" size="sm" variant="outline" disabled={base === settings.api_base} loading={fetcher.state !== "idle"}>{c.save}</Button>
-      </form>
+      </div>
     </details>
   );
 }
@@ -781,7 +777,7 @@ function LowBalancePanel(props: MessagesData & { c: MsgCopy }) {
   useResultToast(fetcher, c);
   return (
     <Panel title={c.lowBalance} lead={c.lowBalanceLead}>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); fetcher.submit({ intent: "settings", sms_low_balance: value, api_base: settings.api_base, otp_order: settings.otp_channels.join(","), otp_wa_sender: settings.otp_wa_sender ?? "" }, { method: "post", preventScrollReset: true }); }}>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); fetcher.submit({ intent: "settings", sms_low_balance: value, otp_order: settings.otp_channels.join(","), otp_wa_sender: settings.otp_wa_sender ?? "" }, { method: "post", preventScrollReset: true }); }}>
         <input type="number" min={0} step={10} value={value} onChange={(e) => setValue(e.target.value)} dir="ltr" aria-label={c.lowBalance}
           className="num w-36 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary focus:shadow-focus" />
         <Button type="submit" size="md" variant="outline" disabled={value === String(settings.sms_low_balance)} loading={fetcher.state !== "idle"}>{c.save}</Button>

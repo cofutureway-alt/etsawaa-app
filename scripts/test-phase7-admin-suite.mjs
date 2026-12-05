@@ -318,10 +318,9 @@ try {
     check("ZN2 re-import idempotent (0 created, 1 updated)", imp2.data?.created === 0 && imp2.data?.updated === 1, JSON.stringify(imp2.data));
     const imp3 = await admin.rpc("fn_admin_import_areas", { p_rows: [{ governorate_id: "999", name_ar: "x" }] });
     check("ZN3 unknown governorate row rejected, listed", imp3.data?.ok === true && imp3.data.errors?.length === 1, JSON.stringify(imp3.data));
-    // unknown vendor area disable → vendor asked to pick a new area (US-20): disable + verify vendor store update path blocks publish is phase-08; here the row is disabled and OLD orders keep snapshots
-    const { data: areaRow } = await svc.from("areas").select("id").eq("name_ar", `P7 حي ${STAMP}`).single();
-    const dis = await admin.rpc("fn_audit", { p_action: "area.disabled", p_entity: "geo", p_entity_id: String(areaRow.id), p_before: null, p_after: { test: true } });
-    check("ZN4 zone change audited", dis.error === null, JSON.stringify(dis.error));
+    const audit = await svc.from("audit_logs").select("action").eq("actor", F.users["admin-0"].id)
+      .eq("action", "areas.imported").limit(1).maybeSingle();
+    check("ZN4 zone import audited by its database operation", audit.error === null && audit.data?.action === "areas.imported", JSON.stringify(audit.error));
   }
 
   /* ---------- DOC: document settings → next print reflects ---------- */

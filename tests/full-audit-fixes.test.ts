@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AUTH_COOKIE_NAME } from '../app/lib/supabase/cookie-name';
 import { mapConcurrent } from '../app/lib/map-concurrent';
 import { variantSalePrice } from '../app/features/checkout/pricing.server';
 import { childrenFromLoader, childrenPayload } from '../app/features/products/components/wizard/children';
@@ -184,7 +185,7 @@ test('H-04 scanned library uploads use server storage for image/video/document; 
     const user = { id: uid, aud: 'authenticated', role: 'authenticated', email: 'buyer@audit.invalid', user_metadata: {}, app_metadata: {} };
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const jwt = [Buffer.from('{"alg":"HS256"}').toString('base64url'), Buffer.from(JSON.stringify({ sub: uid, aud: 'authenticated', role: 'authenticated', exp })).toString('base64url'), 'local'].join('.');
-    const cookie = `sb-suba-auth-token=base64-${Buffer.from(JSON.stringify({ access_token: jwt, refresh_token: 'local-refresh', token_type: 'bearer', expires_at: exp, expires_in: 3600, user })).toString('base64url')}`;
+    const cookie = `${AUTH_COOKIE_NAME}=base64-${Buffer.from(JSON.stringify({ access_token: jwt, refresh_token: 'local-refresh', token_type: 'bearer', expires_at: exp, expires_in: 3600, user })).toString('base64url')}`;
     let messages = 0;
     const finalPaths: string[] = [];
     const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });

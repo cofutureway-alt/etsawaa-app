@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import type { Route } from "./+types/packaging-print";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
@@ -44,9 +45,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       }),
     }, lang, siteUrl);
   }
-  await client.rpc("fn_audit", {
-    p_action: "packaging.document_printed", p_entity: "packaging_orders", p_entity_id: order.id,
-    p_before: null, p_after: { doc, return: url.searchParams.get("return") },
+  await recordAppAudit(viewer.user.id, {
+    action: "packaging.document_printed", entity: "packaging_orders", entity_id: order.id,
+    before: null, after: { doc, return: url.searchParams.get("return") },
   });
   return new Response(html, {
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },

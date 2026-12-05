@@ -10,7 +10,8 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PayMethodsNote } from "~/components/checkout/PayMethodsNote";
 import { useActionToast } from "~/components/layout/ActionFeedback";
-import { loadKashierSettings, reconcileKashierOrder, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { loadKashierSettings, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { usePaymentRefreshOnReturn } from "~/features/checkout/payment-refresh";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { getSiteUrl } from "~/lib/env.server";
 import { getPackagingOrder } from "~/features/packaging/api.server";
@@ -20,22 +21,15 @@ import { VendorPackagingOrderSkeleton } from "~/skeletons/vendor/packaging-order
 /**
  * Seller → one packaging order: pay (or retry a failed card payment), cancel
  * while unpaid, request a return after delivery, print the invoice and
- * labels, follow every step. Coming back from the card page only shows the
- * state — the webhook is the only writer of payment results.
+ * labels, and follow every step. The loader reads the current payment state.
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) throw data({ reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "vendor", request);
-  let order = await getPackagingOrder(client, decodeURIComponent(params.number ?? ""));
+  const order = await getPackagingOrder(client, decodeURIComponent(params.number ?? ""));
   if (!order) throw new Response("Not found", { status: 404 });
-  if (order.status === "pending_payment") {
-    // settle from Kashier's own record (server-to-server), then re-read
-    const admin = getSupabaseAdminClient();
-    const res = admin ? await reconcileKashierOrder(admin, "packaging", order.number) : null;
-    if (res?.ok) order = (await getPackagingOrder(client, order.number)) ?? order;
-  }
   const kashierMode = resolveKashierMode(await loadKashierSettings(client), viewer.profile.role);
   const { data: cfg } = await client.rpc("fn_packaging_settings");
   const windowDays = (cfg as { return_window_days?: number } | null)?.return_window_days ?? 14;
@@ -102,6 +96,7 @@ export default function VendorPackagingOrder({ loaderData }: Route.ComponentProp
   const busy = fetcher.state !== "idle";
   const failedAttempts = order.payments.filter((p) => p.status === "failed").length;
   const unpaid = order.status === "pending_payment";
+  usePaymentRefreshOnReturn("packaging", unpaid && loaderData.returning ? order.number : null);
 
   const actions = (
     <>

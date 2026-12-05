@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { errorText } from "~/lib/errors";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
@@ -42,7 +43,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
   const id = String(form.get("id") ?? "");
@@ -62,14 +63,15 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (slugAr) payload.slug_ar = slugAr;
     if (slugEn) payload.slug_en = slugEn;
     if (id) {
-      const { error } = await client.from("static_pages").update(payload).eq("id", id);
+      const { error, count } = await client.from("static_pages").update(payload, { count: "exact" }).eq("id", id);
       if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
+      if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
     } else {
       if (!slugAr || !slugEn || !payload.title_ar) return data({ ok: false, reason: "input" }, { status: 400 });
       const { error } = await client.from("static_pages").insert({ ...payload, slug_ar: slugAr, slug_en: slugEn });
       if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.code === "23505" ? "dup_slug" : undefined) }, { status: 400 });
     }
-    await client.rpc("fn_audit", { p_action: id ? "page.updated" : "page.created", p_entity: "static_pages", p_entity_id: id || slugAr, p_before: null, p_after: payload });
+    await recordAppAudit(viewer.user.id, { action: id ? "page.updated" : "page.created", entity: "static_pages", entity_id: id || slugAr, before: null, after: payload });
     return { ok: true as const };
   }
   return data({ ok: false, reason: "bad_intent" }, { status: 400 });

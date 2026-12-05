@@ -149,6 +149,15 @@ export interface KashierPaymentState {
   raw: Record<string, unknown>;
 }
 
+function egpPiastres(amount: unknown, currency: unknown): number | null {
+  if (currency !== "EGP" || (typeof amount !== "string" && typeof amount !== "number")) return null;
+  const decimal = String(amount);
+  if (!/^\d{1,14}(?:\.\d{1,2})?$/.test(decimal)) return null;
+  const [pounds, fraction = ""] = decimal.split(".");
+  const piastres = Number(pounds) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(piastres) ? piastres : null;
+}
+
 /** Server-to-server read of a session's payment (secret key) — trusted like the webhook. */
 export async function readKashierSession(mode: KashierMode, sessionId: string): Promise<KashierPaymentState | null> {
   const ctx = keysFor(mode);
@@ -161,10 +170,12 @@ export async function readKashierSession(mode: KashierMode, sessionId: string): 
     if (!res.ok) return null;
     const json = (await res.json().catch(() => null)) as { data?: Record<string, unknown> } | null;
     const d = json?.data;
-    if (!d || d.merchantId !== ctx.env.merchantId) return null;
+    if (!d || d.merchantId !== ctx.env.merchantId || d.sessionId !== sessionId) return null;
+    const amountPiastres = egpPiastres(d.amount, d.currency);
+    if (amountPiastres === null) return null;
     const status = String(d.status ?? "").toUpperCase();
     const mapped: KashierPaymentState["status"] =
-      ["PAID", "SUCCESS", "SUCCESSFUL", "CAPTURED", "AUTHORIZED"].includes(status) ? "succeeded"
+      ["PAID", "CAPTURED"].includes(status) ? "succeeded"
         : ["FAILED", "FAILURE", "EXPIRED", "ABANDONED", "DECLINED"].includes(status) ? "failed"
           : "pending";
     // the same "TX-…" id the webhook carries as data.transactionId, so a late
@@ -174,7 +185,7 @@ export async function readKashierSession(mode: KashierMode, sessionId: string): 
       status: mapped,
       orderNumber: orderNumberFromRef(String(d.merchantOrderId ?? "")),
       transactionId: tx && tx !== "NA" ? tx : `session:${sessionId}`,
-      amountPiastres: Math.round(Number(d.amount ?? 0) * 100),
+      amountPiastres,
       raw: d,
     };
   } catch {
@@ -200,11 +211,7 @@ export function webhookSignature(apiKey: string, data: Record<string, unknown>):
   return createHmac("sha256", apiKey).update(webhookSignaturePayload(data)).digest("hex");
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a.toLowerCase());
-  const bb = Buffer.from(b.toLowerCase());
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
-}
+const REQUIRED_SIGNED_PAYMENT_FIELDS = ["merchantOrderId", "transactionId", "status", "amount", "currency"];
 
 export type WebhookVerdict =
   | { ok: true; mode: KashierMode; event: string; orderNumber: string; transactionId: string; status: "succeeded" | "failed" | "pending"; amountPiastres: number; data: Record<string, unknown> }
@@ -214,32 +221,40 @@ export type WebhookVerdict =
 export function verifyKashierWebhook(rawBody: string, signatureHeader: string | null): WebhookVerdict {
   const env = getKashierEnv();
   if (!env) return { ok: false, reason: "not_configured" };
-  if (!signatureHeader) return { ok: false, reason: "bad_signature" };
+  const signature = signatureHeader?.trim();
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return { ok: false, reason: "bad_signature" };
   let body: { event?: unknown; data?: unknown };
   try {
     body = JSON.parse(rawBody) as typeof body;
   } catch {
     return { ok: false, reason: "bad_payload" };
   }
-  const data = (body.data && typeof body.data === "object" ? body.data : null) as Record<string, unknown> | null;
-  if (!data || !Array.isArray(data.signatureKeys) || data.signatureKeys.length === 0) return { ok: false, reason: "bad_payload" };
+  const data = body?.data && typeof body.data === "object" && !Array.isArray(body.data)
+    ? body.data as Record<string, unknown> : null;
+  if (!data || !Array.isArray(data.signatureKeys)) return { ok: false, reason: "bad_payload" };
+  const fields = new Set<unknown>(data.signatureKeys);
+  if (fields.size !== data.signatureKeys.length ||
+      !data.signatureKeys.every((key): key is string => typeof key === "string" && /^[a-z][a-z0-9_]*$/i.test(key) && Object.hasOwn(data, key)) ||
+      !REQUIRED_SIGNED_PAYMENT_FIELDS.every((key) => fields.has(key))) {
+    return { ok: false, reason: "bad_payload" };
+  }
 
-  const mode = (["live", "test"] as const).find((m) => {
+  const modes = (["live", "test"] as const).filter((m) => {
     const keys = env[m];
-    return keys ? safeEqual(webhookSignature(keys.apiKey, data), signatureHeader.trim()) : false;
+    return keys ? timingSafeEqual(Buffer.from(webhookSignature(keys.apiKey, data), "hex"), Buffer.from(signature, "hex")) : false;
   });
-  if (!mode) return { ok: false, reason: "bad_signature" };
+  const [mode] = modes;
+  if (!mode || modes.length !== 1) return { ok: false, reason: "bad_signature" };
 
-  const ref = String(data.merchantOrderId ?? "");
-  const transactionId = String(data.transactionId ?? "");
-  if (!ref || !transactionId) return { ok: false, reason: "bad_payload" };
-  const st = String(data.status ?? "").toUpperCase();
+  const { merchantOrderId: ref, transactionId } = data;
+  const amountPiastres = egpPiastres(data.amount, data.currency);
+  if (typeof ref !== "string" || !ref.trim() || typeof transactionId !== "string" || !transactionId.trim() ||
+      typeof data.status !== "string" || amountPiastres === null) return { ok: false, reason: "bad_payload" };
+  const st = data.status.toUpperCase();
   const status = st === "SUCCESS" ? "succeeded" as const : st === "FAILURE" ? "failed" as const : "pending" as const;
-  const amountPiastres = Math.round(Number(data.amount) * 100);
-  if (!Number.isFinite(amountPiastres)) return { ok: false, reason: "bad_payload" };
   return {
     ok: true, mode, event: String(body.event ?? ""), orderNumber: orderNumberFromRef(ref),
-    transactionId, status, amountPiastres, data,
+    transactionId, status, amountPiastres, data: Object.fromEntries(data.signatureKeys.map((key) => [key, data[key]])),
   };
 }
 
@@ -248,6 +263,10 @@ export function verifyKashierWebhook(rawBody: string, signatureHeader: string | 
 /** What a Kashier payment settles, and the table that holds it. */
 export type KashierOrderKind = "order" | "packaging" | "ad" | "service";
 const KASHIER_TABLE: Record<KashierOrderKind, string> = { order: "orders", packaging: "packaging_orders", ad: "ad_orders", service: "service_orders" };
+
+export function kashierOrderOwner(kind: KashierOrderKind) {
+  return { table: KASHIER_TABLE[kind], column: kind === "order" ? "user_id" : "vendor_id" } as const;
+}
 
 export type ConfirmResult = { ok: boolean; idempotent?: boolean; reason?: string };
 
@@ -275,16 +294,16 @@ export async function applyKashierResult(admin: SupabaseClient, r: {
 }
 
 /**
- * Ask Kashier for the latest session of an unpaid order and apply a final
- * result. Safe to call on every page view: it only reads, and the confirm
- * RPCs are idempotent on the transaction id.
+ * Ask Kashier for an unpaid order's latest session and apply a final result.
+ * Recheck the owner at the service-role boundary.
  */
-export async function reconcileKashierOrder(admin: SupabaseClient, kind: KashierOrderKind, orderNumber: string): Promise<ConfirmResult | null> {
-  const table = KASHIER_TABLE[kind];
-  const { data: row } = await admin.from(table).select("number, payment_mode, kashier_session_id, payment_status").eq("number", orderNumber).maybeSingle();
+export async function reconcileKashierOrder(admin: SupabaseClient, kind: KashierOrderKind, orderNumber: string, ownerId: string): Promise<ConfirmResult | null> {
+  const { table, column } = kashierOrderOwner(kind);
+  const { data: row } = await admin.from(table).select("number, payment_mode, kashier_session_id, payment_status")
+    .eq("number", orderNumber).eq(column, ownerId).maybeSingle();
   const order = row as { number: string; payment_mode: KashierMode; kashier_session_id: string | null; payment_status: string } | null;
   if (!order?.kashier_session_id) return null;
-  if (kind === "order" ? order.payment_status === "paid" : order.payment_status !== "unpaid") return null;
+  if (order.payment_status !== "unpaid") return null;
   const state = await readKashierSession(order.payment_mode, order.kashier_session_id);
   if (!state || state.status === "pending" || state.orderNumber !== order.number) return null;
   return applyKashierResult(admin, {

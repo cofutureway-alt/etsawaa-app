@@ -8,7 +8,7 @@ import {
 import { getSupabaseEnv } from "~/lib/env.server";
 import { AUTH_COOKIE_NAME } from "./cookie-name";
 import { supabaseFetch } from "./fetch.server";
-import { refreshedCookies, rememberRefreshedCookies } from "./session-cookies.server";
+import { currentSessionCookies, rememberSessionCookie, sessionCookieOptions } from "./session-cookies.server";
 import { forgetScope, forgetSettled, isReadRequest, markClientShared } from "./request-scope";
 
 export interface SupabaseServer {
@@ -78,45 +78,28 @@ function buildServerClient(request: Request): SupabaseServer {
     // The session cookie is read by our own server client (getAll parses the
     // raw Cookie header), so httpOnly costs us nothing and removes XSS token
     // theft. `secure` stays on in production only — HTTP localhost can't set it.
-    cookieOptions: {
-      name: AUTH_COOKIE_NAME,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    },
+    cookieOptions: { name: AUTH_COOKIE_NAME, ...sessionCookieOptions },
     cookies: {
       getAll() {
-        const parsed = parseCookieHeader(cookieHeader).filter(
-          (cookie): cookie is { name: string; value: string } => typeof cookie.value === "string",
-        );
-        // another loader of this same request already refreshed the session:
-        // read the fresh tokens instead of refreshing again
-        const fresh = cookieHeader ? refreshedCookies(cookieHeader) : null;
-        if (!fresh) return parsed;
-        const merged = new Map(parsed.map((c) => [c.name, c.value]));
-        for (const c of fresh.values()) {
+        const merged = new Map<string, string>();
+        for (const { name, value } of parseCookieHeader(cookieHeader)) {
+          if (typeof value === "string") merged.set(name, value);
+        }
+        for (const c of currentSessionCookies()) {
           if (c.value) merged.set(c.name, c.value);
           else merged.delete(c.name);
         }
         return [...merged].map(([name, value]) => ({ name, value }));
       },
       setAll(cookiesToSet: Array<{ name: string; value: string; options: CookieOptionsWithName }>) {
-        const stored = [];
         for (const { name, value, options } of cookiesToSet) {
           const serialized = serializeCookieHeader(name, value, {
             ...options,
-            httpOnly: true,
-            sameSite: "lax",
-            secure: process.env.NODE_ENV === "production",
-            path: "/",
+            ...sessionCookieOptions,
           });
           headers.append("Set-Cookie", serialized);
-          stored.push({ name, value, serialized });
+          rememberSessionCookie({ name, value, serialized });
         }
-        // entry.server sends these with the response even when the route that
-        // refreshed never forwards `headers`
-        rememberRefreshedCookies(cookieHeader, stored);
       },
     },
   });

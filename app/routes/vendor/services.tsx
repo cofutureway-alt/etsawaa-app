@@ -9,7 +9,8 @@ import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
 import { parseMediaSettings, type MediaSettings } from "~/lib/media.shared";
 import { getSiteUrl } from "~/lib/env.server";
-import { loadKashierSettings, reconcileKashierOrder, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { loadKashierSettings, resolveKashierMode, startKashierPayment } from "~/features/checkout/kashier.server";
+import { usePaymentRefreshOnReturn } from "~/features/checkout/payment-refresh";
 import { MediaImg, mediaUrl } from "~/components/catalog/MediaImg";
 import { MediaPickerDialog } from "~/features/media/components/MediaPickerDialog";
 import { Badge, Button, Dialog, Drawer } from "~/components/ui";
@@ -45,13 +46,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const viewer = await requirePanelAccess(client, lang, "vendor", request);
   const { data: ownVendor } = await client.rpc("own_vendor_id");
   const vendorId = (ownVendor as string | null) ?? null;
-  const url = new URL(request.url);
-  // back from Kashier: settle the order now instead of waiting for the webhook
-  const returned = url.searchParams.get("order");
-  if (returned && url.searchParams.get("kashier") === "return") {
-    const admin = getSupabaseAdminClient();
-    if (admin) await reconcileKashierOrder(admin, "service", returned).catch(() => null);
-  }
   const [groups, services, orders, prods, wallet, media, kashier] = await Promise.all([
     client.from("service_groups").select("id, code, name_ar, name_en, desc_ar, desc_en, icon, sort, is_active").eq("is_active", true).order("sort"),
     client.from("services").select("id, group_id, code, name_ar, name_en, desc_ar, desc_en, pricing, price_piastres, unit_ar, unit_en, min_qty, max_qty, includes, badge_ar, badge_en, delivery_days, cover_path, needs_products, sort, is_active, is_featured, upload_mode, units_included")
@@ -157,6 +151,8 @@ export default function VendorServices({ loaderData }: Route.ComponentProps) {
   const [ordering, setOrdering] = useState<Service | null>(null);
   const openNumber = params.get("order");
   const openOrder = orders.find((o) => o.number === openNumber) ?? null;
+  const needsRefresh = params.get("kashier") === "return" && openOrder?.payment_status === "unpaid";
+  usePaymentRefreshOnReturn("service", needsRefresh ? openNumber : null);
   const active = orders.filter((o) => OPEN_STATUSES.includes(o.status)).length;
   const setTab = (k: string) => setParams((sp) => { sp.set("tab", k); sp.delete("order"); sp.delete("kashier"); return sp; }, { replace: true, preventScrollReset: true });
 

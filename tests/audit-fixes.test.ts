@@ -21,6 +21,7 @@ test("audit migration: installed bodies, cron documents, ACLs, views, dedupe, da
   const db = new PGlite();
   try {
     await db.exec(`
+      set time zone 'Africa/Cairo';
       create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth;
       create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true),'')::uuid $$;

@@ -73,8 +73,8 @@ export async function isPhoneVerified(admin: SupabaseClient, userId: string, pho
  * a channel on. Until then checkout and sign-up never block on a phone code.
  */
 export async function codesAvailable(admin: SupabaseClient, purpose: CodePurpose): Promise<boolean> {
-  const { apiKey } = await rasvioSecrets();
-  if (!apiKey) return false;
+  const { apiKey, apiBase } = await rasvioSecrets();
+  if (!apiKey || !apiBase) return false;
   const routing = await loadRouting(admin);
   const route = routeFor(routing, EVENT[purpose], "account");
   return route.enabled && routing.otpChannels.some((c) => route[c]);

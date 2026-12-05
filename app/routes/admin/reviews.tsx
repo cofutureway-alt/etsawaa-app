@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/reviews";
@@ -87,7 +88,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const id = String(form.get("id") ?? "");
   const decision = String(form.get("decision") ?? "");
@@ -98,10 +99,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (decision !== "published" && reason.length < 3) {
     return data({ ok: false, reason: "reason_required" }, { status: 400 });
   }
-  const { error } = await client.from("reviews").update({ status: decision }).eq("id", id);
+  const { error, count } = await client.from("reviews").update({ status: decision }, { count: "exact" }).eq("id", id);
   if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-  await client.rpc("fn_audit", {
-    p_action: "review.moderated", p_entity: "reviews", p_entity_id: id, p_before: null, p_after: { decision },
+  if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+  await recordAppAudit(viewer.user.id, {
+    action: "review.moderated", entity: "reviews", entity_id: id, before: null, after: { decision },
   });
   return { ok: true as const };
 }

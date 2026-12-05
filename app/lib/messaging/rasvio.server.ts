@@ -9,27 +9,34 @@ import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 
 export const DEFAULT_API_BASE = "https://vjbzpwcbqtbqkwpxbkug.supabase.co/functions/v1/api";
 
-interface Secrets { apiKey: string | null; webhookSecret: string | null; apiBase: string }
+interface Secrets { apiKey: string | null; webhookSecret: string | null; apiBase: string | null }
 let cache: { value: Secrets; expiresAt: number } | null = null;
 
 export function forgetRasvioSecrets(): void { cache = null; }
+
+function readApiBase(): string | null {
+  try {
+    const url = new URL(process.env.RASVIO_API_BASE?.trim() || DEFAULT_API_BASE);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
 
 export async function rasvioSecrets(): Promise<Secrets> {
   if (cache && cache.expiresAt > Date.now()) return cache.value;
   const admin = getSupabaseAdminClient();
   let apiKey = process.env.RASVIO_API_KEY?.trim() || null;
   let webhookSecret = process.env.RASVIO_WEBHOOK_SECRET?.trim() || null;
-  let apiBase = DEFAULT_API_BASE;
+  const apiBase = readApiBase();
   if (admin) {
-    const [k, s, cfg] = await Promise.all([
+    const [k, s] = await Promise.all([
       apiKey ? null : admin.rpc("fn_messaging_secret", { p_name: "rasvio_api_key" }),
       webhookSecret ? null : admin.rpc("fn_messaging_secret", { p_name: "rasvio_webhook_secret" }),
-      admin.from("settings").select("value").eq("key", "messaging").maybeSingle(),
     ]);
     if (k && typeof k.data === "string" && k.data) apiKey = k.data;
     if (s && typeof s.data === "string" && s.data) webhookSecret = s.data;
-    const base = (cfg.data?.value as { api_base?: string } | null)?.api_base;
-    if (typeof base === "string" && /^https:\/\/[^\s]+$/.test(base)) apiBase = base.replace(/\/$/, "");
   }
   const value = { apiKey, webhookSecret, apiBase };
   cache = { value, expiresAt: Date.now() + 60_000 };
@@ -44,10 +51,11 @@ const notConfigured = { ok: false as const, code: "not_configured", message_ar: 
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string): Promise<RasvioResult<T>> {
   const { apiKey, apiBase } = await rasvioSecrets();
-  if (!apiKey) return notConfigured;
+  if (!apiKey || !apiBase) return notConfigured;
   try {
     const res = await fetch(`${apiBase}${path}`, {
       method,
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",

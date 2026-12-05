@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { errorText } from "~/lib/errors";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
@@ -72,11 +73,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
   const audit = (act: string, id: string, after: unknown) =>
-    client.rpc("fn_audit", { p_action: act, p_entity: "geo", p_entity_id: id, p_before: null, p_after: after });
+    recordAppAudit(viewer.user.id, { action: act, entity: "geo", entity_id: id, before: null, after });
 
   if (intent === "gov_save") {
     const id = Number(form.get("id") ?? 0) || null;
@@ -87,8 +88,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       is_active: form.get("is_active") === "on",
       sort: Math.max(0, Math.trunc(Number(form.get("sort") ?? 0))),
     };
-    const { error } = id
-      ? await client.from("governorates").update(payload).eq("id", id)
+    const { error, count } = id
+      ? await client.from("governorates").update(payload, { count: "exact" }).eq("id", id)
       : await client.from("governorates").insert({
           ...payload,
           id: Number(form.get("new_id") ?? 0) || undefined,
@@ -96,6 +97,7 @@ export async function action({ request, params }: Route.ActionArgs) {
           name_en: String(form.get("name_en") ?? "").trim(),
         });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
+    if (id && count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
     await audit("gov.updated", String(id ?? form.get("new_id")), payload);
     return { ok: true as const };
   }
@@ -115,8 +117,9 @@ export async function action({ request, params }: Route.ActionArgs) {
       payload.pickup_fee_piastres = fee;
     }
     if (id) {
-      const { error } = await client.from("areas").update(payload).eq("id", id);
+      const { error, count } = await client.from("areas").update(payload, { count: "exact" }).eq("id", id);
       if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
+      if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
       await audit("area.updated", String(id), payload);
     } else {
       const { data: maxSort } = await client.from("areas").select("sort").eq("governorate_id", govId).order("sort", { ascending: false }).limit(1);
@@ -134,8 +137,9 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "area_disable" || intent === "area_enable") {
     const id = Number(form.get("id") ?? 0);
     // US-17: rows referenced by vendors/orders are DISABLED, never deleted
-    const { error } = await client.from("areas").update({ is_active: intent === "area_enable" }).eq("id", id);
+    const { error, count } = await client.from("areas").update({ is_active: intent === "area_enable" }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
     await audit(intent === "area_disable" ? "area.disabled" : "area.enabled", String(id), {});
     return { ok: true as const };
   }

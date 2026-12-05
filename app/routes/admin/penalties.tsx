@@ -1,3 +1,4 @@
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { databaseError } from "~/lib/error-log.server";
 import { data, useFetcher } from "react-router";
 import { useEffect, useState } from "react";
@@ -75,7 +76,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "admin", request);
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 
@@ -94,8 +95,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       is_active: form.get("is_active") === "on",
     };
     if (!payload.name_ar || !payload.name_en) return data({ ok: false, reason: "name_required" }, { status: 400 });
-    const { error } = id
-      ? await client.from("penalty_rules").update(payload).eq("id", id)
+    const { error, count } = id
+      ? await client.from("penalty_rules").update(payload, { count: "exact" }).eq("id", id)
       : await client.from("penalty_rules").insert({
           ...payload,
           key: `rule_${Date.now().toString(36)}`,
@@ -103,9 +104,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (error) {
       return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.message.includes("responsible_not_staff") ? "responsible_not_staff" : undefined) }, { status: 400 });
     }
-    await client.rpc("fn_audit", {
-      p_action: id ? "penalty_rule.updated" : "penalty_rule.created",
-      p_entity: "penalty_rules", p_entity_id: id || null, p_before: null, p_after: payload,
+    if (id && count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, {
+      action: id ? "penalty_rule.updated" : "penalty_rule.created",
+      entity: "penalty_rules", entity_id: id || null, before: null, after: payload,
     });
     return { ok: true as const };
   }
@@ -113,9 +115,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "rule_soft_delete") {
     const id = String(form.get("id") ?? "");
     // SOFT delete — history preserved (AGENT §18)
-    const { error } = await client.from("penalty_rules").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id);
+    const { error, count } = await client.from("penalty_rules").update({ deleted_at: new Date().toISOString(), is_active: false }, { count: "exact" }).eq("id", id);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await client.rpc("fn_audit", { p_action: "penalty_rule.deleted", p_entity: "penalty_rules", p_entity_id: id, p_before: null, p_after: { soft: true } });
+    if (count !== 1) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    await recordAppAudit(viewer.user.id, { action: "penalty_rule.deleted", entity: "penalty_rules", entity_id: id, before: null, after: { soft: true } });
     return { ok: true as const };
   }
 

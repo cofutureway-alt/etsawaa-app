@@ -10,7 +10,7 @@ import { normalizeEgyptianPhone } from "~/lib/phone";
 import { MESSAGE_EVENT_MAP, type Audience } from "~/lib/messaging/catalog";
 import { unknownVariables } from "~/lib/messaging/text";
 import { forgetRouting, sendText } from "~/lib/messaging/dispatch.server";
-import { DEFAULT_API_BASE, forgetRasvioSecrets, rasvio, rasvioSecrets } from "~/lib/messaging/rasvio.server";
+import { forgetRasvioSecrets, rasvio, rasvioSecrets } from "~/lib/messaging/rasvio.server";
 import { MessagesPage, type MessagesData, type MessagesResult } from "~/features/messages/MessagesPage";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AdminMessagesSkeleton } from "~/skeletons/admin/messages";
@@ -54,18 +54,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     log,
     isAdmin ? client.rpc("fn_admin_messaging_secrets") : Promise.resolve({ data: null }),
   ]);
-  const { apiKey } = await rasvioSecrets();
+  const { apiKey, apiBase } = await rasvioSecrets();
   const cfg = (settings.data?.value ?? {}) as Record<string, unknown>;
   const page: MessagesData = {
     lang,
     isAdmin,
-    connected: Boolean(apiKey),
+    connected: Boolean(apiKey && apiBase),
     routes: (routes.data ?? []) as MessagesData["routes"],
     texts: (texts.data ?? []) as MessagesData["texts"],
     senders: (senders.data ?? []) as MessagesData["senders"],
     templates: Object.fromEntries(((templates.data ?? []) as Array<{ key: string; is_active: boolean }>).map((t) => [t.key, t.is_active])),
     settings: {
-      api_base: typeof cfg.api_base === "string" ? cfg.api_base : DEFAULT_API_BASE,
+      api_base: apiBase ?? "",
       otp_channels: Array.isArray(cfg.otp_channels) ? (cfg.otp_channels as string[]).filter((c) => c === "sms" || c === "whatsapp") as Array<"sms" | "whatsapp"> : ["whatsapp", "sms"],
       otp_wa_sender: typeof cfg.otp_wa_sender === "string" ? cfg.otp_wa_sender : null,
       sms_low_balance: Number(cfg.sms_low_balance ?? 200) || 0,
@@ -159,12 +159,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "settings") {
     const order = String(form.get("otp_order") ?? "whatsapp,sms").split(",").filter((c) => c === "sms" || c === "whatsapp");
-    const base = String(form.get("api_base") ?? "").trim() || DEFAULT_API_BASE;
-    if (!/^https:\/\/[^\s]+$/.test(base)) return fail("bad_url");
     const low = Math.max(0, Math.min(1_000_000, Math.round(Number(form.get("sms_low_balance") ?? 0) || 0)));
     const otpSender = String(form.get("otp_wa_sender") ?? "") || null;
     const { data: current } = await admin.from("settings").select("value").eq("key", "messaging").maybeSingle();
-    const value = { ...((current?.value as object) ?? {}), api_base: base.replace(/\/$/, ""), otp_channels: order.length ? [...new Set(order)] : ["whatsapp", "sms"], sms_low_balance: low, otp_wa_sender: otpSender };
+    const value = { ...((current?.value as object) ?? {}), otp_channels: order.length ? [...new Set(order)] : ["whatsapp", "sms"], sms_low_balance: low, otp_wa_sender: otpSender };
     const { error } = await admin.from("settings").upsert({ key: "messaging", value }, { onConflict: "key" });
     if (error) return fail("save_failed", 500);
     forgetRasvioSecrets(); forgetRouting();

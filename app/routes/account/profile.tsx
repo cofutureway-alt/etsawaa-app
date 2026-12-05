@@ -118,7 +118,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       password: current,
     });
     if (signInError) return data({ ok: false, reason: "wrong_current" }, { status: 400 });
-    const { error } = await client.auth.updateUser({ password: next });
+    const { error } = await client.auth.updateUser({ password: next, current_password: current });
     return error ? data({ ok: false, reason: "failed" }, { status: 400 }) : { ok: true as const };
   }
 
