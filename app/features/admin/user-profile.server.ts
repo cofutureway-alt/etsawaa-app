@@ -20,6 +20,7 @@ export interface ProfileData {
   };
   auth: { last_sign_in_at: string | null; email_confirmed_at: string | null } | null;
   vendor: Record<string, unknown> | null;
+  vendorFinance: boolean;
   tab: ProfileTab;
   overview: Record<string, unknown> | null;
   commissions: CommissionData | null;
@@ -41,7 +42,9 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
   const [{ data: profile }, { data: vendor }] = await Promise.all([
     client.from("profiles").select("id, full_name, email, phone, phone_alternate, avatar_url, role, staff_role, status, locale, created_at").eq("id", userId).maybeSingle(),
     client.from("vendors")
-      .select(`*, vendor_levels(id, name_ar, name_en, icon, color), governorates(name_ar, name_en), areas(name_ar, name_en)`)
+      .select(`id, owner_id, store_name_ar, store_name_en, slug, status, first_name, last_name, phone, address1,
+        hidden_from_listings, verification_status, verification_note, suspension_reason, level_id, reviewed_at, created_at,
+        vendor_levels(id, name_ar, name_en, icon, color), governorates(name_ar, name_en), areas(name_ar, name_en)`)
       .eq("owner_id", userId).maybeSingle(),
   ]);
   if (!profile) return null;
@@ -51,7 +54,9 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
   const authUser = admin ? (await admin.auth.admin.getUserById(userId)).data.user : null;
 
   const isSeller = Boolean(vendor);
-  const tabs = profileTabs(isSeller, String((profile as { role?: string }).role ?? ""));
+  const finance = isSeller ? await client.rpc("fn_can_view_vendor_finance") : null;
+  const vendorFinance = finance?.data === true && !finance.error;
+  const tabs = profileTabs(isSeller, String((profile as { role?: string }).role ?? ""), vendorFinance);
   const requested = url.searchParams.get("tab") ?? "personal";
   const tab = (tabs.includes(requested) ? requested : "personal") as ProfileTab;
   const page = Math.max(1, Math.trunc(Number(url.searchParams.get("page"))) || 1);
@@ -61,7 +66,7 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
   const out: ProfileData = {
     profile: profile as ProfileData["profile"],
     auth: authUser ? { last_sign_in_at: authUser.last_sign_in_at ?? null, email_confirmed_at: authUser.email_confirmed_at ?? null } : null,
-    vendor: (vendor as Record<string, unknown> | null) ?? null,
+    vendor: (vendor as Record<string, unknown> | null) ?? null, vendorFinance,
     tab, overview: null, commissions: null, levels: [], badges: [], orders: [], ordersTotal: 0, page, perPage: PAGE,
     withdrawals: [], transactions: [], addresses: [], documents: [], statusHistory: [],
   };
@@ -74,7 +79,7 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
 
   if (vendorId && tab === "store") {
     const [commissions, { data: levels }, { data: badges }] = await Promise.all([
-      loadVendorCommission(client, vendorId),
+      vendorFinance ? loadVendorCommission(client, vendorId) : Promise.resolve(null),
       client.from("vendor_levels").select("id, name_ar, name_en, icon, color, sort").eq("is_active", true).order("sort"),
       client.from("vendor_badges").select("badges(id, name_ar, name_en, icon, color, description_ar, description_en)").eq("vendor_id", vendorId),
     ]);

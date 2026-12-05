@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useFetcher } from "react-router";
+import { Link, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, Dialog, Input } from "~/components/ui";
 import { AlertIcon, CheckIcon, FileIcon, ShieldIcon, XIcon } from "~/components/ui/icons";
@@ -30,8 +30,7 @@ type Dialogs =
   | { kind: "reject_doc"; doc: AdminDoc }
   | { kind: "needs_changes" }
   | { kind: "suspend" }
-  | { kind: "reinstate" }
-  | { kind: "reject_application" };
+  | { kind: "reinstate" };
 
 export function AdminVerificationPanel({ vendorId, status, verification, note, suspension, documents, history, lang }: {
   vendorId: string;
@@ -69,12 +68,9 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
         {suspended && suspension ? <p className="text-sm text-text"><b>{t("adminVerify.suspensionReason")}:</b> {suspension}</p> : null}
         {!suspended && note ? <p className="text-sm text-text"><b>{t("adminVerify.noteToSeller")}:</b> {note}</p> : null}
         <div className="flex flex-wrap gap-2">
-          {status === "pending" ? (
-            <Button size="sm" loading={busy} onClick={() => post({ intent: "store_review", decision: "approve" })}>
-              <CheckIcon className="size-4" />{t("adminVerify.approveStore")}
-            </Button>
-          ) : null}
-          {!suspended ? (
+          {status === "pending" || status === "active" ? <Link to={`/${lang}/admin/vendors/${vendorId}#id-review`}
+            className="inline-flex min-h-9 items-center rounded-md border border-action px-3 text-sm font-bold text-action">{t("stores.reviewId")}</Link> : null}
+          {!suspended && status !== "declined" ? (
             <>
               {verification !== "verified" ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => post({ intent: "set_verification", status: "verified" })}>
@@ -93,9 +89,9 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
                 <AlertIcon className="size-4" />{t("adminVerify.rejectSuspend")}
               </Button>
             </>
-          ) : (
+          ) : suspended ? (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setDialog({ kind: "reinstate" })}>{t("adminVerify.reinstate")}</Button>
-          )}
+          ) : null}
         </div>
       </section>
 
@@ -153,7 +149,7 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
                         {d.status === "rejected" ? (
                           <p className="text-xs"><b className="text-danger">{t(`verify.reason.${d.reject_reason ?? "other"}`)}</b>{d.review_note ? ` — ${d.review_note}` : ""}</p>
                         ) : null}
-                        <div className="mt-auto flex flex-wrap gap-1.5">
+                        {d.type !== "national_id" && status !== "declined" ? <div className="mt-auto flex flex-wrap gap-1.5">
                           <Button size="sm" variant={d.status === "verified" ? "ghost" : "outline"} disabled={busy || d.status === "verified"}
                             onClick={() => post({ intent: "doc_review", doc_id: d.id, decision: "verified" })}>
                             <CheckIcon className="size-3.5" />{t("adminVerify.approve")}
@@ -162,7 +158,7 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
                             onClick={() => setDialog({ kind: "reject_doc", doc: d })}>
                             <XIcon className="size-3.5" />{t("adminVerify.reject")}
                           </Button>
-                        </div>
+                        </div> : null}
                       </div>
                     </li>
                   );

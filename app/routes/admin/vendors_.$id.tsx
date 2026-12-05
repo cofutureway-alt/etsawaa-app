@@ -1,301 +1,357 @@
-import { data, Link } from "react-router";
-import type { Route } from "./+types/vendors_.$id";
+import { data, Link, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
+import type { Route } from "./+types/vendors_.$id";
+import { Badge, Button, Rating } from "~/components/ui";
+import { ChevronLeftIcon, MessageCircleIcon, PhoneIcon } from "~/components/ui/icons";
+import {
+  ProductNote, ResultMessage, SensitiveStoreActions, StageBadge, StoreAvatar, StoreManagementLinks, storeCard, storeInput, storeLink, storePrimary,
+} from "~/components/admin/StoreReviewUI";
+import { NationalIdPanel, RegistrationPanel, VerificationPanel, type StoreDocument } from "~/components/admin/VendorStorePanels";
+import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { requirePanelAccess } from "~/lib/auth/guards";
+import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
-import { Badge } from "~/components/ui/Badge";
-import { Rating } from "~/components/ui/Rating";
-import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
+import { normalizeEgyptianPhone } from "~/lib/phone";
+import { handleStoreAction, storeAccess, storeDatabaseError, type StoreActionResult } from "~/features/admin/vendor-stores.server";
+import { registrationStep, reminderKind, selectCurrentId, storeDate, storeName, storeStage, uuid } from "~/features/admin/vendor-stores";
+import type { VendorStatus } from "~/features/vendor/config";
 import { MediaImage } from "~/features/media/components/media-ui";
 import { AdminVendorDetailSkeleton } from "~/skeletons/admin/vendor-detail";
 
-/**
- * H-25 (owner) — Vendor DETAIL page: the admin clicks a store in the list and
- * sees EVERYTHING about it in one read-first page: real stats (approved
- * products, order groups, sales, rating), wallet, penalties, ads, and the 10
- * most recent order groups linking to each order. Editing controls stay on
- * the existing 3-tab edit page (linked from here) — this page is read-only.
- */
-
-interface GroupRow {
-  id: string; order_id: string; status: string;
-  items_subtotal_piastres: number; commission_piastres: number; created_at: string;
-  orders: { number: string };
+type Bilingual = { name_ar: string; name_en: string };
+type Level = Bilingual & { id: string; rewards: { commission_percent?: number } | null };
+type Penalty = { id: string; amount_piastres: number; reason: string; status: string; created_at: string };
+type Ad = { id: string; source: string; status: string; started_at: string; ends_at: string; impressions: number; clicks: number; ad_packages: Bilingual | null };
+type TimelineEntry = { id: string; action: string; created_at: string; status?: VendorStatus; reason?: string; grace_until?: string };
+interface Summary {
+  finance: boolean;
+  id_verified: boolean;
+  products: Record<string, number>;
+  rating_avg: number | null;
+  rating_count: number;
+  owner: { email: string | null; phone: string | null; full_name: string | null } | null;
+  timeline: TimelineEntry[];
+  orders?: Record<string, number>;
+  sales?: number;
+  commission?: number;
+  first_order?: string;
+  wallet?: { available_piastres: number; pending_piastres: number } | null;
+  recent_orders?: Array<{ id: string; status: string; sales: number; commission_piastres: number; created_at: string; number: string }>;
+}
+interface Vendor {
+  id: string; owner_id: string; slug: string; store_name_ar: string; store_name_en: string;
+  short_desc_ar: string; short_desc_en: string; welcome_msg_ar: string; welcome_msg_en: string;
+  logo_path: string | null; banner_path: string | null; category_ids: string[];
+  first_name: string; last_name: string; phone: string | null; address1: string; address2: string; postal_code: string;
+  status: VendorStatus; verification_status: string; verification_note: string | null; rejection_reason: string | null;
+  grace_started_at: string | null; grace_until: string | null; level_id: string | null; hidden_from_listings: boolean;
+  socials: Record<string, string> | null; created_at: string; updated_at: string; submitted_at: string | null; reviewed_at: string | null;
+  terms_signature: string | null; terms_accepted_at: string | null; onboarding_step: number;
+  vendor_levels: Level | null; areas: Bilingual | null; governorates: Bilingual | null;
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) throw data({ reason: "db" }, { status: 503 });
-  const vendorId = String(params.id ?? "");
-  const SUPABASE_URL = process.env.SUPABASE_URL ?? "";
-
-  // ONE parallel round: the guard, the store row, the totals (computed in SQL
-  // by fn_admin_vendor_summary instead of pulling every order group and review
-  // row into Node) and the three recent lists. Nothing here needs the store
-  // row first; if the guard throws, Promise.all rejects with its redirect/403.
-  const [, vendorRes, summaryRes, { data: penalties }, { data: ads }, { data: recentGroups }] = await Promise.all([
-    requirePanelAccess(client, lang, "admin", request),
-    client
-      .from("vendors")
-      .select(`id, slug, store_name_ar, store_name_en, short_desc_ar, short_desc_en,
-               logo_path, banner_path, phone, status, verification_status, verification_note,
-               level_id, hidden_from_listings, is_featured,
-               socials, created_at, submitted_at, reviewed_at,
-               vendor_levels(name_ar, name_en),
-               areas(name_ar, name_en)`)
-      .eq("id", vendorId)
-      .maybeSingle(),
-    client.rpc("fn_admin_vendor_summary", { p_vendor: vendorId }),
-    client.from("vendor_penalties").select("id, amount_piastres, reason, status, created_at")
-      .eq("vendor_id", vendorId).order("created_at", { ascending: false }).limit(10),
-    client.from("ad_campaigns").select("id, source, status, started_at, ends_at, impressions, clicks, ad_packages(name_ar, name_en)")
-      .eq("vendor_id", vendorId)
-      .order("started_at", { ascending: false }).limit(10),
-    client.from("order_vendor_groups")
-      .select(`id, order_id, status, items_subtotal_piastres, commission_piastres, created_at,
-               orders!inner(number)`)
-      .eq("vendor_id", vendorId)
-      .order("created_at", { ascending: false })
-      .limit(10),
+  const id = params.id;
+  if (!uuid(id)) throw new Response("Store not found", { status: 404 });
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
+  const access = storeAccess(viewer);
+  const [store, stats, docs, penalties, ads, levels] = await Promise.all([
+    client.from("vendors").select(`id, owner_id, slug, store_name_ar, store_name_en, short_desc_ar, short_desc_en,
+      welcome_msg_ar, welcome_msg_en, logo_path, banner_path, category_ids, first_name, last_name, phone, address1, address2, postal_code,
+      status, verification_status, verification_note, rejection_reason, grace_started_at, grace_until, level_id, hidden_from_listings,
+      socials, created_at, updated_at, submitted_at, reviewed_at, terms_signature, terms_accepted_at, onboarding_step,
+      vendor_levels(id, name_ar, name_en, rewards), areas(name_ar, name_en), governorates(name_ar, name_en)`).eq("id", id).maybeSingle(),
+    client.rpc("fn_admin_vendor_summary", { p_vendor: id }),
+    client.from("vendor_documents").select("id,type,status,path,mime,position,created_at,review_note").eq("vendor_id", id)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }),
+    client.from("vendor_penalties").select("id,amount_piastres,reason,status,created_at").eq("vendor_id", id)
+      .order("created_at", { ascending: false }).limit(10),
+    client.from("ad_campaigns").select("id,source,status,started_at,ends_at,impressions,clicks,ad_packages(name_ar,name_en)")
+      .eq("vendor_id", id).order("started_at", { ascending: false }).limit(10),
+    access.levels ? client.from("vendor_levels").select("id,name_ar,name_en,rewards").order("sort") : Promise.resolve({ data: [] }),
   ]);
-  if (!vendorRes.data) throw new Response("vendor not found", { status: 404 });
-  if (summaryRes.error) throw new Error(summaryRes.error.message);
-  const v = vendorRes.data as {
-    id: string; slug: string; store_name_ar: string; store_name_en: string;
-    short_desc_ar: string; short_desc_en: string; logo_path: string | null; banner_path: string | null;
-    phone: string | null; status: string; verification_status: string; verification_note: string | null;
-    hidden_from_listings: boolean; is_featured: boolean;
-    socials: Record<string, string> | null; created_at: string; submitted_at: string | null; reviewed_at: string | null;
-    vendor_levels: { name_ar: string; name_en: string } | null;
-    areas: { name_ar: string; name_en: string } | null;
-  };
-  const summary = (summaryRes.data ?? {}) as {
-    products?: number; orders?: number; sales?: number; commission?: number;
-    rating_avg?: number | null; rating_count?: number;
-    wallet?: { available_piastres: number; pending_piastres: number } | null;
-    owner?: { email: string | null; phone: string | null; full_name: string | null } | null;
-  };
-  const productsCount = summary.products ?? 0;
-  const ordersCount = summary.orders ?? 0;
-  const salesSum = Number(summary.sales ?? 0);
-  const commissionSum = Number(summary.commission ?? 0);
-  const ratingAvg = summary.rating_avg == null ? null : Number(summary.rating_avg);
-  const ratingCount = summary.rating_count ?? 0;
-  const wallet = summary.wallet ?? null;
-  const owner = summary.owner ?? null;
-
-  const adsForVendor = ((ads ?? []) as unknown as Array<Record<string, unknown>>);
-
+  if (store.error || stats.error || docs.error) throw new Error(store.error?.message ?? stats.error?.message ?? docs.error?.message);
+  if (!store.data) throw new Response("Store not found", { status: 404 });
+  const vendor = store.data as unknown as Vendor;
+  const cats = vendor.category_ids.length > 0
+    ? await client.from("categories").select("name_ar,name_en").in("id", vendor.category_ids)
+    : { data: [] };
+  const summary = stats.data as Summary;
+  const { sales, orders, commission, first_order, wallet, recent_orders, ...publicStats } = summary;
   return data({
-    lang,
-    supabaseUrl: SUPABASE_URL,
-    vendor: JSON.parse(JSON.stringify(v)),
-    stats: {
-      products: productsCount ?? 0,
-      orders: ordersCount,
-      sales: salesSum,
-      commission: commissionSum,
-      ratingAvg,
-      ratingCount,
-    },
-    wallet: JSON.parse(JSON.stringify(wallet ?? { available_piastres: 0, pending_piastres: 0 })),
-    penalties: JSON.parse(JSON.stringify(penalties ?? [])),
-    ads: JSON.parse(JSON.stringify(adsForVendor)),
-    recentOrders: JSON.parse(JSON.stringify(recentGroups ?? [])) as GroupRow[],
-    owner: JSON.parse(JSON.stringify(owner ?? null)),
-  });
+    lang, vendor, access, stats: publicStats,
+    finance: summary.finance && access.finance ? { sales, orders, commission, firstOrder: first_order, wallet, recentOrders: recent_orders ?? [] } : null,
+    docs: (docs.data ?? []) as StoreDocument[], categories: (cats.data ?? []) as Bilingual[],
+    penalties: (penalties.data ?? []) as Penalty[], ads: (ads.data ?? []) as unknown as Ad[],
+    levels: (levels.data ?? []) as Level[], now: Date.now(), supabaseUrl: process.env.SUPABASE_URL ?? "",
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const lang = requireLang(params);
+  const { client } = createSupabaseServerClient(request);
+  if (!client) throw data({ reason: "db" }, { status: 503 });
+  const viewer = await requirePanelAccess(client, lang, "admin", request);
+  const form = await request.clone().formData();
+  if (form.get("intent") === "level") {
+    requirePermission(viewer, "levels.manage");
+    const level = String(form.get("level") ?? "");
+    const reason = String(form.get("reason") ?? "").trim();
+    if (!uuid(params.id) || !uuid(level) || !reason) return data<StoreActionResult>({ ok: false, error: "bad_input" }, { status: 400 });
+    const result = await client.rpc("fn_promote_vendor_level", { p_vendor_id: params.id, p_to_level: level, p_reason: reason.slice(0, 2000) });
+    if (result.error) return data<StoreActionResult>({ ok: false, error: await storeDatabaseError(result.error, request) }, { status: 400 });
+    if (!result.data?.ok) return data<StoreActionResult>({ ok: false, error: result.data?.reason }, { status: 400 });
+    return data<StoreActionResult>({ ok: true });
+  }
+  return handleStoreAction(client, viewer, request, params.id);
+}
+
+function CardTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-lg font-extrabold text-text">{children}</h2>;
+}
+
+const PRODUCT_STATUSES = ["approved", "draft", "pending", "rejected"] as const;
+const ORDER_STATUSES = ["pending", "preparing", "handed_to_carrier", "out_for_delivery", "delivered", "cancelled"] as const;
 
 export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) {
-  const { t, i18n } = useTranslation();
-  const en = i18n.language?.startsWith("en");
-  const money = (p: number | null | undefined) => formatPiastres(Number(p ?? 0), en ? "en" : "ar");
-  const v = loaderData.vendor;
-  const s = loaderData.stats;
-  const socials = (v.socials ?? {}) as Record<string, string>;
-  const statusTone = v.status === "active" ? "success" : v.status === "pending" ? "warning" : v.status === "draft" ? "neutral" : "danger";
-
-  const infoRows: Array<{ label: string; value: React.ReactNode }> = [
-    { label: t("vd.email"), value: <span dir="ltr" className="num">{loaderData.owner?.email ?? "—"}</span> },
-    { label: t("vd.ownerName"), value: loaderData.owner?.full_name ?? "—" },
-    { label: t("vd.phone"), value: v.phone ? <span dir="ltr" className="num">{v.phone}</span> : "—" },
-    { label: t("vd.area"), value: v.areas ? (en ? v.areas.name_en : v.areas.name_ar) : "—" },
-    { label: t("vd.level"), value: v.vendor_levels ? (en ? v.vendor_levels.name_en : v.vendor_levels.name_ar) : "—" },
-    { label: t("vd.slug"), value: <span dir="ltr" className="num">{v.slug}</span> },
-    { label: t("vd.submittedAt"), value: v.submitted_at ? v.submitted_at.slice(0, 10) : "—" },
-    { label: t("vd.reviewedAt"), value: v.reviewed_at ? v.reviewed_at.slice(0, 10) : "—" },
+  const { t } = useTranslation();
+  const { vendor: v, stats, finance, access, docs, categories, lang, penalties, ads, levels, supabaseUrl, now } = loaderData;
+  const levelFetcher = useFetcher<StoreActionResult>();
+  const money = (p?: number) => formatPiastres(p ?? 0, lang);
+  const name = storeName(v, lang);
+  const localized = (item: Bilingual | null) => item ? item[lang === "ar" ? "name_ar" : "name_en"] : null;
+  const governorate = localized(v.governorates);
+  const base = `/${lang}/admin`;
+  const phone = normalizeEgyptianPhone(v.phone || stats.owner?.phone || "");
+  const ids = selectCurrentId(docs);
+  const legacy = v.status === "active" && !stats.id_verified;
+  const stage = storeStage({ status: v.status, legacy_id: legacy });
+  const verified = v.verification_status === "verified";
+  const products = stats.products;
+  const step = registrationStep(v.onboarding_step);
+  const submitted = Boolean(v.submitted_at) && v.status !== "rejected";
+  const reminder = reminderKind(v);
+  const safeSocials = Object.entries(v.socials ?? {}).filter(([, url]) => /^https?:\/\//i.test(url));
+  const levelRate = v.vendor_levels?.rewards?.commission_percent;
+  const field = (key: string, value: React.ReactNode) => ({ label: t(key), value });
+  const docField = (type: string) => ({ label: t(`verify.doc.${type}`), complete: docs.some((doc) => doc.type === type) });
+  const displayMedia = (path: string | null, height: number) => path
+    ? <MediaImage path={path} supabaseUrl={supabaseUrl} alt="" width={128} height={height} className="max-h-16 max-w-full rounded-md object-contain object-start" />
+    : null;
+  const registration = [
+    [field("vendorOnboarding.step1.nameAr", v.store_name_ar), field("vendorOnboarding.step1.nameEn", v.store_name_en),
+      field("stores.field.slug", v.slug ? <bdi>{v.slug}</bdi> : null), field("stores.field.categories", categories.map(localized).join(" · ")),
+      field("stores.field.logo", displayMedia(v.logo_path, 64)), field("stores.field.banner", displayMedia(v.banner_path, 48)),
+      field("vendorOnboarding.step1.shortDescAr", v.short_desc_ar), field("vendorOnboarding.step1.shortDescEn", v.short_desc_en),
+      field("vendorOnboarding.step1.welcomeAr", v.welcome_msg_ar), field("vendorOnboarding.step1.welcomeEn", v.welcome_msg_en)],
+    [field("stores.field.first_name", v.first_name), field("stores.field.last_name", v.last_name),
+      field("stores.field.phone", v.phone ? <bdi dir="ltr">{v.phone}</bdi> : null), field("stores.field.governorate", governorate),
+      field("stores.field.area", localized(v.areas)), field("stores.field.address", v.address1),
+      field("stores.field.address2", v.address2), field("stores.field.postal", v.postal_code),
+      ...["facebook", "instagram", "x", "tiktok", "whatsapp"].map((platform) => field(
+        `vendorOnboarding.socials.${platform}`, v.socials?.[platform] ? <bdi dir="ltr">{v.socials[platform]}</bdi> : null,
+      ))],
+    ids.map((doc, i) => ({ label: t(i === 0 ? "vendorDocs.side.front" : "vendorDocs.side.back"), complete: Boolean(doc),
+      value: doc ? <a className="text-action underline" href="#id-review">{t("stores.idPanel")}</a> : null })),
+    [docField("commercial_register"), docField("tax_card")],
+    [field("stores.field.contract", v.terms_signature),
+      field("stores.field.consent", v.terms_accepted_at ? storeDate(v.terms_accepted_at, lang, true) : null),
+      field("stores.field.submit", v.submitted_at ? storeDate(v.submitted_at, lang, true) : null)],
   ];
+  const overview = [
+    { label: t("stores.published"), value: products.approved ?? 0, note: <ProductNote drafts={products.draft ?? 0} pending={products.pending ?? 0} /> },
+    ...(finance ? [
+      { label: t("stores.completedOrders"), value: finance.orders?.delivered ?? 0 },
+      { label: t("stores.sales"), value: money(finance.sales), note: t("stores.salesBasis") },
+      { label: t("stores.commission"), value: money(finance.commission), note: finance.sales ? t("stores.share", { percent: ((finance.commission ?? 0) / finance.sales * 100).toFixed(1) }) : undefined },
+    ] : []),
+    { label: t("stores.registrationSteps"), value: t("stores.stepCount", { count: submitted ? 5 : step - 1 }) },
+    { label: t("vd.statRating"), value: stats.rating_avg ?? "—", note: stats.rating_count ? <>
+      <Rating value={stats.rating_avg ?? 0} size="sm" />{t("vd.ratingCount", { count: stats.rating_count })}
+    </> : null },
+  ];
+  const timeline: TimelineEntry[] = [...stats.timeline, { id: "created", action: "created", created_at: v.created_at }];
+  if (v.submitted_at && !timeline.some((event) => event.action === "vendor.onboard" && event.created_at === v.submitted_at)) {
+    timeline.push({ id: "submitted", action: "submitted", created_at: v.submitted_at });
+  }
+  if (v.grace_started_at) timeline.push({ id: "grace", action: "grace", created_at: v.grace_started_at });
+  const upload = docs.find((doc) => doc.type === "national_id");
+  if (upload) timeline.push({ id: "id_upload", action: "id_upload", created_at: upload.created_at });
+  if (finance?.firstOrder) timeline.push({ id: "first_order", action: "first_order", created_at: finance.firstOrder });
+  timeline.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 
-  return (
-    <div className="flex flex-col gap-5">
-      {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
-            {v.logo_path ? (
-              <MediaImage path={v.logo_path} alt="" width={56} height={56} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" />
-            ) : (
-              <span aria-hidden="true" className="text-lg font-black text-text-faint">{(en ? v.store_name_en : v.store_name_ar).slice(0, 1)}</span>
-            )}
-          </div>
-          <div>
-            <h1 className="text-lg font-extrabold text-text">{en ? v.store_name_en : v.store_name_ar}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Badge tone={statusTone}>{t(`vendorStates.status.${v.status}`)}</Badge>
-              <Badge tone={v.verification_status === "verified" ? "success" : "neutral"}>
-                {t(`vendorStates.verification.${v.verification_status}`)}
-              </Badge>
-              {v.hidden_from_listings ? <Badge tone="warning">{t("vd.hidden")}</Badge> : null}
-            </div>
-          </div>
+  return <div className="mx-auto flex w-full min-w-0 max-w-[1360px] flex-col gap-4">
+    <Link to={`${base}/vendors`} className="flex w-fit items-center gap-1 text-sm font-extrabold text-action hover:underline">
+      <ChevronLeftIcon className="size-4 rtl:rotate-180" />{t("stores.all")}
+    </Link>
+    <header className={`${storeCard} flex flex-wrap items-center gap-4`}>
+      <StoreAvatar name={name} path={v.logo_path} supabaseUrl={supabaseUrl} large />
+      <div className="min-w-0 flex-1 basis-48">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="min-w-0 break-words text-2xl font-black sm:text-3xl">{name}</h1>
+          <StageBadge stage={stage} salesPaused={stage === "active" && v.verification_status === "grace_expired"} />
+          {verified ? <Badge tone="success">{t("stores.verification.verified")}</Badge> : null}
+          {v.hidden_from_listings ? <Badge tone="warning">{t("vd.hidden")}</Badge> : null}
         </div>
-        <Link
-          to={`/${loaderData.lang}/admin/vendors/${v.id}/edit`}
-          className="rounded-md bg-action px-4 py-2 text-sm font-extrabold text-on-action transition-colors duration-150 hover:bg-action-hover"
-        >
-          {t("vd.editSettings")}
-        </Link>
+        <p className="mt-1 text-sm text-text-muted">
+          {governorate ? <>{governorate} · </> : null}{storeDate(v.created_at, lang)}
+          {v.phone ? <> · <bdi dir="ltr">{v.phone}</bdi></> : null}
+        </p>
+        {legacy ? <p className="mt-1 text-sm font-extrabold text-warning-strong">{t("stores.legacy")}</p> : null}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {phone.ok ? <>
+          <a className={storeLink} href={`tel:${phone.e164}`}><PhoneIcon />{t("stores.call")}</a>
+          <a className={storeLink} href={`https://wa.me/${phone.e164.slice(1)}`} target="_blank" rel="noreferrer"><MessageCircleIcon />{t("stores.whatsapp")}</a>
+        </> : null}
+        <StoreManagementLinks lang={lang} id={v.id} ownerId={v.owner_id} edit={access.edit} users={access.users} />
+        {v.status === "active" ? <Link className={storePrimary} to={`/${lang}/store/${encodeURIComponent(v.slug)}`}>{t("stores.openStore")}</Link> : null}
+      </div>
+    </header>
+
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(144px,1fr))]">
+      {overview.map((item) => <div key={item.label} className="min-w-0 rounded-xl border border-border bg-surface p-3">
+        <dt className="text-xs font-bold text-text-muted">{item.label}</dt>
+        <dd className="num break-words text-xl font-black sm:text-2xl">{item.value}</dd>
+        {item.note ? <dd className="text-xs text-text-muted">{item.note}</dd> : null}
+      </div>)}
+    </dl>
+
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
+      <div className="grid min-w-0 gap-4">
+        <RegistrationPanel fields={registration} step={step} submitted={submitted} lastSaved={v.updated_at} lang={lang}
+          reminderId={reminder === "completion" && access.review ? v.id : undefined} />
+        <NationalIdPanel docs={ids} lang={lang} waiting={stage === "review"} legacy={legacy} canReview={access.review} reason={v.rejection_reason}
+          owner={[v.first_name, v.last_name].filter(Boolean).join(" ") || stats.owner?.full_name || null} />
+        <VerificationPanel id={v.id} documents={docs} start={v.grace_started_at} end={v.grace_until} verification={v.verification_status}
+          note={v.verification_note} lang={lang} now={now} canVerify={access.verify} canSetGrace={access.verify && ["active","suspended"].includes(v.status)}
+          canRemind={reminder === "verification" && access.verify} />
+        <section className={`${storeCard} grid gap-3`}>
+          <CardTitle>{t(finance ? "stores.productsOrders" : "stores.products")}</CardTitle>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {PRODUCT_STATUSES.map((status) => <div key={status} className="rounded-lg border border-border bg-surface-alt p-2.5">
+              <dt className="text-xs font-bold text-text-muted">{access.products ? <Link className="hover:text-action hover:underline" to={`${base}/products?vendor=${v.id}&status=${status}`}>{t(`vendorStates.status.${status}`)}</Link> : t(`vendorStates.status.${status}`)}</dt>
+              <dd className="num text-lg font-extrabold">{products[status] ?? 0}</dd>
+            </div>)}
+          </dl>
+          {finance ? <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {ORDER_STATUSES.map((status) => <div key={status} className="rounded-lg border border-border bg-surface-alt p-2.5">
+              <dt className="text-xs font-bold text-text-muted">{access.orders ? <Link className="hover:text-action hover:underline" to={`${base}/orders?vendor=${v.id}&group=${status}`}>{t(`order.status_${status}`)}</Link> : t(`order.status_${status}`)}</dt>
+              <dd className="num text-lg font-extrabold">{finance.orders?.[status] ?? 0}</dd>
+            </div>)}
+          </dl> : null}
+          <div className="flex flex-wrap gap-2">
+            {access.products ? <Link className={storeLink} to={`${base}/products?vendor=${v.id}`}>{t("stores.productsLink")}</Link> : null}
+            {access.orders && finance ? <Link className={storeLink} to={`${base}/orders?vendor=${v.id}`}>{t("stores.ordersLink")}</Link> : null}
+          </div>
+        </section>
       </div>
 
-      {/* stats tiles */}
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { label: t("vd.statProducts"), value: s.products, money: null as number | null },
-          { label: t("vd.statOrders"), value: s.orders, money: null },
-          { label: t("vd.statSales"), value: null, money: s.sales },
-          { label: t("vd.statRating"), value: s.ratingAvg != null ? s.ratingAvg : "—", money: null },
-        ].map((tile) => (
-          <div key={tile.label} className="rounded-md border border-border bg-surface p-3">
-            <dt className="text-xs font-bold text-text-muted">{tile.label}</dt>
-            <dd className="num mt-1 text-lg font-extrabold text-text">{tile.value ?? money(tile.money)}</dd>
-            {tile.label === t("vd.statRating") && s.ratingCount > 0 ? (
-              <>
-                <dd className="mt-1"><Rating value={s.ratingAvg ?? 0} size="sm" /></dd>
-                <dd className="mt-0.5 text-2xs text-text-faint">{t("vd.ratingCount", { count: s.ratingCount })}</dd>
-              </>
-            ) : null}
-          </div>
-        ))}
+      <aside className="grid min-w-0 gap-4">
+        <section className={`${storeCard} grid gap-3`}>
+          <CardTitle>{t("stores.timeline")}</CardTitle>
+          <ol className="grid gap-3">
+            {timeline.map((event) => <li key={event.id} className="grid grid-cols-[10px_minmax(0,1fr)] gap-2">
+              <span aria-hidden="true" className={`mt-1.5 size-2 rounded-full ${event.action === "vendor.review" ? "bg-action" : "bg-text-faint"}`} />
+              <div className="min-w-0">
+                <strong className="block text-sm">{t(`stores.event.${event.action}`, { defaultValue: t("stores.timeline") })}</strong>
+                {event.status ? <p className="text-xs text-text-muted">{t(`vendorStates.status.${event.status}`)}</p> : null}
+                {event.grace_until ? <p className="text-xs text-text-muted">{storeDate(event.grace_until, lang)}</p> : null}
+                {event.reason ? <p className="break-words text-xs text-text-muted">{event.reason}</p> : null}
+                <time className="text-xs text-text-muted" dateTime={event.created_at}>{storeDate(event.created_at, lang, true)}</time>
+              </div>
+            </li>)}
+          </ol>
+        </section>
+        <section className={`${storeCard} grid gap-3`}>
+          <CardTitle>{t(finance ? "stores.commissionLevel" : "vd.level")}</CardTitle>
+          <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("vd.level")}</span><strong>{localized(v.vendor_levels) ?? "—"}</strong></p>
+          {finance ? <>
+            <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("stores.commissionRate")}</span><strong>{levelRate == null ? t("stores.categoryRates") : `${levelRate}%`}</strong></p>
+            <p className="flex flex-wrap justify-between gap-2 text-sm"><span>{t("stores.commission")}</span><strong className="text-success-strong">{money(finance.commission)}</strong></p>
+            {access.commissionEdit ? <Link className={storeLink} to={`${base}/vendors/${v.id}/edit?tab=commissions`}>{t("stores.manageCommission")}</Link> : null}
+          </> : null}
+          {access.levels && levels.length ? <levelFetcher.Form method="post" className="grid gap-2">
+            <input type="hidden" name="intent" value="level" />
+            <label className="grid gap-1 text-xs font-bold">{t("vd.level")}<select name="level" defaultValue={v.level_id ?? ""} className={storeInput} required>
+              <option value="">—</option>
+              {levels.map((level) => <option key={level.id} value={level.id}>{localized(level)}</option>)}
+            </select></label>
+            <label className="grid gap-1 text-xs font-bold">{t("adminProducts.reason")}<input name="reason" className={storeInput} required maxLength={2000} /></label>
+            <Button size="sm" type="submit" loading={levelFetcher.state !== "idle"}>{t("ve.save")}</Button>
+            <ResultMessage result={levelFetcher.state === "idle" ? levelFetcher.data : undefined} />
+          </levelFetcher.Form> : null}
+        </section>
+        {["active", "suspended"].includes(v.status) && (access.suspend || access.penalty) ? <section className={`${storeCard} grid gap-3 border-danger/35`}>
+          <h2 className="text-lg font-extrabold text-danger">{t("stores.sensitive")}</h2>
+          <SensitiveStoreActions id={v.id} name={name} suspended={v.status === "suspended"} hidden={v.hidden_from_listings}
+            canSuspend={access.suspend} canPenalty={access.penalty} />
+        </section> : null}
+      </aside>
+    </div>
+
+    <section className={`${storeCard} grid gap-3`}>
+      <CardTitle>{t("vd.infoTitle")}</CardTitle>
+      <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        {[[t("vd.email"), stats.owner?.email], [t("vd.ownerName"), stats.owner?.full_name], [t("vd.phone"), v.phone ?? stats.owner?.phone],
+          [t("vd.area"), localized(v.areas)], [t("vd.slug"), v.slug], [t("vd.level"), localized(v.vendor_levels)],
+          [t("vd.submittedAt"), v.submitted_at ? storeDate(v.submitted_at, lang) : null],
+          [t("vd.reviewedAt"), v.reviewed_at ? storeDate(v.reviewed_at, lang) : null]].map(([label, value]) =>
+          <div key={label} className="flex min-w-0 flex-wrap justify-between gap-1 border-b border-border py-2 text-sm">
+            <dt className="font-bold text-text-muted">{label}</dt><dd className="min-w-0 break-all">{value ?? "—"}</dd>
+          </div>)}
       </dl>
-
-      {/* basic info grid */}
-      <section aria-label={t("vd.infoTitle")} className="rounded-md border border-border bg-surface p-4">
-        <h2 className="text-sm font-extrabold text-text">{t("vd.infoTitle")}</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-          {infoRows.map((row) => (
-            <div key={row.label} className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-2">
-              <dt className="text-xs font-bold text-text-muted">{row.label}</dt>
-              <dd className="min-w-0 truncate text-sm font-bold text-text">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-        {Object.keys(socials).length > 0 ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {Object.entries(socials).filter(([, url]) => url).map(([key, url]) => (
-              <a key={key} href={url} target="_blank" rel="noreferrer"
-                className="rounded-md border border-border px-2.5 py-1 text-xs font-bold text-primary hover:bg-surface-tint" dir="ltr">
-                {key}
-              </a>
-            ))}
-          </div>
-        ) : null}
-      </section>
-
-      {/* wallet + penalties + ads (summary; full control lives on the edit page) */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section aria-label={t("vd.wallet")} className="rounded-md border border-border bg-surface p-4">
-          <h2 className="text-sm font-extrabold text-text">{t("vd.wallet")}</h2>
-          <p className="num mt-2 text-lg font-extrabold text-text" dir="ltr">{money(loaderData.wallet.available_piastres)}</p>
-          <p className="mt-0.5 text-2xs text-text-faint">
-            {t("vd.pending")}: <span className="num" dir="ltr">{money(loaderData.wallet.pending_piastres)}</span>
-          </p>
-        </section>
-
-        <section aria-label={t("vd.penalties")} className="rounded-md border border-border bg-surface p-4">
-          <h2 className="text-sm font-extrabold text-text">{t("vd.penalties")}</h2>
-          {loaderData.penalties.length === 0 ? (
-            <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>
-          ) : (
-            <ul className="mt-2 flex flex-col divide-y divide-border/60">
-              {loaderData.penalties.map((p: { id: string; amount_piastres: number; reason: string; status: string; created_at: string }) => (
-                <li key={p.id} className="py-1.5 text-sm">
-                  <span className="num font-bold text-text" dir="ltr">{money(p.amount_piastres)}</span>
-                  <span className="ms-2 rounded-md bg-surface-tint px-1.5 py-0.5 text-2xs font-bold text-text-muted">{t(`pen.status_${p.status}`)}</span>
-                  <span className="block truncate text-xs text-text-muted" title={p.reason}>{p.reason}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section aria-label={t("vd.ads")} className="rounded-md border border-border bg-surface p-4">
-          <h2 className="text-sm font-extrabold text-text">{t("vd.ads")}</h2>
-          {loaderData.ads.length === 0 ? (
-            <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>
-          ) : (
-            <ul className="mt-2 flex flex-col divide-y divide-border/60">
-              {loaderData.ads.map((a: { id: string; source: string; status: string; started_at: string; impressions: number; clicks: number; ad_packages?: { name_ar: string; name_en: string } | null }) => (
-                <li key={a.id} className="py-1.5 text-sm">
-                  <span className="font-bold text-text">{a.ad_packages ? (en ? a.ad_packages.name_en : a.ad_packages.name_ar) : "—"}</span>
-                  <span className="ms-2 rounded-md bg-surface-tint px-1.5 py-0.5 text-2xs font-bold text-text-muted">{t(`ads.source_${a.source}`)}</span>
-                  <p className="text-sm text-text-muted">{t("adStats.totals", { views: a.impressions, clicks: a.clicks })}</p>
-                  <span className="block text-xs text-text-muted">{a.started_at?.slice(0, 10)} · {t(`va.status_${a.status}`, { defaultValue: t("va.status_expired") })}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      <div className="flex flex-wrap gap-2">
+        {safeSocials.map(([channel, url]) => <a key={channel} className={storeLink} href={url} target="_blank" rel="noreferrer">{channel}</a>)}
+        {access.changes ? <Link to={`${base}/store-changes?vendor=${v.id}`} className={storeLink}>{t("storeChange.adminTitle")}</Link> : null}
       </div>
+    </section>
 
-      {/* recent orders */}
-      <section aria-label={t("vd.ordersTitle")} className="rounded-md border border-border bg-surface">
-        <h2 className="border-b border-border px-4 py-3 text-sm font-extrabold text-text">{t("vd.ordersTitle")}</h2>
-        {loaderData.recentOrders.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-text-muted">{t("vd.noOrders")}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-tint">
-                <tr>
-                  <th className="p-2.5 text-start font-bold">{t("vd.colNumber")}</th>
-                  <th className="p-2.5 text-start font-bold">{t("vd.colStatus")}</th>
-                  <th className="p-2.5 text-start font-bold">{t("vd.colTotal")}</th>
-                  <th className="p-2.5 text-start font-bold">{t("vd.colCommission")}</th>
-                  <th className="p-2.5 text-start font-bold">{t("vd.colDate")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loaderData.recentOrders.map((g: GroupRow) => (
-                  <tr key={g.id} className="border-t border-border/60">
-                    <td className="p-2.5">
-                      <Link to={`/${loaderData.lang}/order/${g.orders.number}`} className="num font-bold text-primary hover:underline" dir="ltr">
-                        {g.orders.number}
-                      </Link>
-                    </td>
-                    <td className="p-2.5"><Badge tone={g.status === "delivered" ? "success" : g.status === "cancelled" ? "danger" : "info"}>{t(`order.status_${g.status}`, { defaultValue: g.status })}</Badge></td>
-                    <td className="num p-2.5 font-bold text-text" dir="ltr">{money(g.items_subtotal_piastres)}</td>
-                    <td className="num p-2.5 text-text-muted" dir="ltr">{money(g.commission_piastres)}</td>
-                    <td className="num p-2.5 text-xs text-text-muted" dir="ltr">{g.created_at.slice(0, 10)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+    <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(235px,1fr))]">
+      {finance ? <section className={storeCard}>
+        <CardTitle>{t("vd.wallet")}</CardTitle>
+        <p className="num mt-2 text-lg font-extrabold">{money(finance.wallet?.available_piastres)}</p>
+        <p className="text-sm text-text-muted">{t("vd.pending")} · {money(finance.wallet?.pending_piastres)}</p>
+      </section> : null}
+      <section className={storeCard}>
+        <CardTitle>{t("vd.penalties")}</CardTitle>
+        {penalties.length ? <ul className="mt-2 divide-y divide-border">
+          {penalties.map((item) => <li key={item.id} className="grid gap-1 py-2 text-sm">
+            <div className="flex flex-wrap justify-between gap-2"><strong className="num">{money(item.amount_piastres)}</strong><Badge tone="neutral">{t(`pen.status_${item.status}`)}</Badge></div>
+            <p className="break-words text-xs text-text-muted">{item.reason}</p>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>}
+      </section>
+      <section className={storeCard}>
+        <CardTitle>{t("vd.ads")}</CardTitle>
+        {ads.length ? <ul className="mt-2 divide-y divide-border">
+          {ads.map((ad) => <li key={ad.id} className="grid gap-1 py-2 text-sm">
+            <div className="flex flex-wrap justify-between gap-2"><strong>{localized(ad.ad_packages) ?? "—"}</strong><Badge tone="neutral">{t(`ads.source_${ad.source}`)}</Badge></div>
+            <p className="text-text-muted">{t("adStats.totals", { views: ad.impressions, clicks: ad.clicks })}</p>
+            <p className="text-xs text-text-muted">{ad.started_at?.slice(0, 10)} · {t(`va.status_${ad.status}`, { defaultValue: t("va.status_expired") })}</p>
+          </li>)}
+        </ul> : <p className="mt-2 text-sm text-text-muted">{t("vd.none")}</p>}
       </section>
     </div>
-  );
+
+    {finance ? <section className={`${storeCard} grid gap-3`}>
+      <CardTitle>{t("vd.ordersTitle")}</CardTitle>
+      {finance.recentOrders.length ? <ul className="divide-y divide-border">
+        {finance.recentOrders.map((order) => <li key={order.id} className="grid grid-cols-2 items-start gap-2 py-2 text-sm sm:grid-cols-5">
+          <Link to={`/${lang}/order/${order.number}`} className="num font-extrabold text-action hover:underline">{order.number}</Link>
+          <Badge tone={order.status === "delivered" ? "success" : order.status === "cancelled" ? "danger" : "neutral"} className="w-fit">{t(`order.status_${order.status}`)}</Badge>
+          <span>{t("vd.colTotal")} · <bdi>{money(order.sales)}</bdi></span>
+          <span>{t("vd.colCommission")} · <bdi>{money(order.commission_piastres)}</bdi></span>
+          <time dateTime={order.created_at} className="text-xs text-text-muted">{storeDate(order.created_at, lang)}</time>
+        </li>)}
+      </ul> : <p className="text-sm text-text-muted">{t("vd.noOrders")}</p>}
+    </section> : null}
+  </div>;
 }
 
-/** H-06: friendly route error page */
-export function ErrorBoundary() {
-  return <RouteErrorBoundary />;
-}
-
-/** H-24: stable hydrate fallback */
-export function HydrateFallback() {
-  return <AdminVendorDetailSkeleton />;
-}
+export function ErrorBoundary() { return <RouteErrorBoundary />; }
+export function HydrateFallback() { return <AdminVendorDetailSkeleton />; }

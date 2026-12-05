@@ -122,6 +122,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     return rpc("fn_admin_review_document", { p_doc: String(form.get("doc_id") ?? ""), p_decision: String(form.get("decision") ?? ""), p_reason: text("reason"), p_note: text("note") });
   }
   if (intent === "set_verification") {
+    if (form.get("status") === "verified") {
+      return rpc("fn_admin_verify_vendor", { p_vendor_id: vendorId, p_decision: "approve", p_note: text("note") });
+    }
     return rpc("fn_admin_set_verification", { p_vendor: vendorId, p_status: String(form.get("status") ?? ""), p_note: text("note") });
   }
   if (intent === "suspend") return rpc("fn_admin_suspend_vendor", { p_vendor: vendorId, p_reason: text("reason") ?? "" });
@@ -357,7 +360,7 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
 
   const isSeller = Boolean(vendor);
   // the permissions tab is the admin's alone
-  const tabs = profileTabs(isSeller, profile.role).filter((k) => k !== "permissions" || (allow.permissions && d.staffPerms));
+  const tabs = profileTabs(isSeller, profile.role, d.vendorFinance).filter((k) => k !== "permissions" || (allow.permissions && d.staffPerms));
   const base = `/${lang}/admin/users/${profile.id}`;
   const storeName = vendor ? String((en ? vendor.store_name_en || vendor.store_name_ar : vendor.store_name_ar || vendor.store_name_en) ?? "") : "";
   const hidden = Boolean(vendor?.hidden_from_listings);
@@ -558,16 +561,16 @@ export default function AdminUserProfile({ loaderData }: Route.ComponentProps) {
         ) : null}
 
         {tab === "stats" ? (
-          isSeller && sellerOrders ? (
+          isSeller ? (
             <div className="grid gap-4 md:grid-cols-2">
-              <StatBlock title={t("users.ordersBlock")} rows={[
+              {sellerOrders ? <StatBlock title={t("users.ordersBlock")} rows={[
                 [t("users.kpiOrders"), sellerOrders.total],
                 [t("users.kpiCompleted"), sellerOrders.completed],
                 [t("users.kpiPending"), sellerOrders.pending],
                 [t("users.kpiCancelled"), sellerOrders.cancelled],
                 [t("users.kpiDelivery"), ov.delivery_rate == null ? "—" : `${ov.delivery_rate}%`],
                 [t("users.returns"), Number(ov.returns ?? 0)],
-              ]} />
+              ]} /> : null}
               <StatBlock title={t("users.catalogBlock")} rows={[
                 [t("vendorStates.status.approved"), (ov.products as Record<string, number> | undefined)?.approved ?? 0],
                 [t("vendorStates.status.pending"), (ov.products as Record<string, number> | undefined)?.pending ?? 0],

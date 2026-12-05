@@ -13,6 +13,7 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
 import { ChangeDiff, type ChangeRequest } from "~/features/vendor/components/ChangeDiff";
 import { AdminStoreChangesSkeleton } from "~/skeletons/admin/store-changes";
+import { uuid } from "~/features/admin/vendor-stores";
 
 /**
  * Admin → Store setting changes: sellers' requested edits to an active
@@ -32,21 +33,26 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) throw data({ reason: "db" }, { status: 503 });
   await requirePanelAccess(client, lang, "admin", request);
-  const tab = new URL(request.url).searchParams.get("tab") === "decided" ? "decided" : "pending";
+  const search = new URL(request.url).searchParams;
+  const tab = search.get("tab") === "decided" ? "decided" : "pending";
+  const selected = search.get("vendor");
+  const vendor = uuid(selected) ? selected : "";
 
   let q = client.from("vendor_change_requests")
     .select("id, vendor_id, changes, previous, status, reason, created_at, reviewed_at, requested_by, vendors(store_name_ar, store_name_en, owner_id)")
     .order("created_at", { ascending: tab === "pending" }).limit(100);
   q = tab === "pending" ? q.eq("status", "pending") : q.in("status", ["approved", "rejected"]);
+  if (vendor) q = q.eq("vendor_id", vendor);
+  const pending = client.from("vendor_change_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
   const [rows, cats, govs, areas, pendingCount] = await Promise.all([
     q,
     client.from("categories").select("id, name_ar, name_en").is("deleted_at", null).lte("depth", 2),
     client.from("governorates").select("id, name_ar, name_en"),
     client.from("areas").select("id, name_ar, name_en"),
-    client.from("vendor_change_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    vendor ? pending.eq("vendor_id", vendor) : pending,
   ]);
   return {
-    lang, tab,
+    lang, tab, vendor,
     rows: (rows.data ?? []) as unknown as Row[],
     pendingCount: pendingCount.count ?? 0,
     categories: (cats.data ?? []) as Array<{ id: string; name_ar: string; name_en: string }>,
@@ -94,7 +100,7 @@ export default function AdminStoreChanges({ loaderData }: Route.ComponentProps) 
       <PageHeader title={t("storeChange.adminTitle")} count={loaderData.pendingCount} subtitle={t("storeChange.adminSubtitle")} />
       <nav className="flex gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-1">
         {(["pending", "decided"] as const).map((k) => (
-          <Link key={k} to={k === "pending" ? "?" : "?tab=decided"} aria-current={tab === k ? "page" : undefined}
+          <Link key={k} to={`?${new URLSearchParams({ tab: k, ...(loaderData.vendor ? { vendor: loaderData.vendor } : {}) })}`} aria-current={tab === k ? "page" : undefined}
             className={`rounded-md px-3.5 py-1.5 text-xs font-bold ${tab === k ? "bg-action text-on-action" : "text-text-muted hover:bg-surface-tint"}`}>
             {t(`storeChange.tab.${k}`)}
           </Link>

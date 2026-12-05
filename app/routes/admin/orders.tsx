@@ -24,6 +24,7 @@ import {
 } from "~/components/ui/icons";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
 import { AdminOrdersSkeleton } from "~/skeletons/admin/orders";
+import { uuid } from "~/features/admin/vendor-stores";
 
 
 /**
@@ -48,6 +49,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // site money: only the owner (admin) may see the order-value sum
   const isAdmin = viewer.profile.role === "admin";
   const url = new URL(request.url);
+  const selectedVendor = url.searchParams.get("vendor");
+  const vendor = uuid(selectedVendor) ? selectedVendor : "";
+  const chosenGroup = url.searchParams.get("group") ?? "";
+  const group = vendor && ["pending", "preparing", "handed_to_carrier", "out_for_delivery", "delivered", "cancelled"].includes(chosenGroup)
+    ? chosenGroup : "";
+  if (vendor && !isAdmin) {
+    const finance = await client.rpc("fn_can_view_vendor_finance");
+    if (finance.error || finance.data !== true) throw new Response("Forbidden", { status: 403 });
+  }
   const filterParam = url.searchParams.get("filter") ?? "all";
   const filter = (["all", "active", "completed", "cancelled"] as const).includes(filterParam as "all")
     ? (filterParam as "all" | "active" | "completed" | "cancelled")
@@ -59,9 +69,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const page = Math.max(1, Math.min(500, Number(url.searchParams.get("page") ?? 1) || 1));
   let query = client
     .from("orders")
-    .select(ORDER_SELECT, { count: "exact" })
+    .select(vendor ? `${ORDER_SELECT},store_groups:order_vendor_groups!inner(status,items_subtotal_piastres,discount_piastres,commission_piastres)` : ORDER_SELECT, { count: "exact" })
     .order("created_at", { ascending: false })
     .order("id", { ascending: false });
+  if (vendor) query = query.eq("store_groups.vendor_id", vendor);
+  if (group) query = query.eq("store_groups.status", group);
   if (filter === "active") query = query.in("status", ["pending_payment", "processing", "on_hold"]);
   else if (filter === "completed") query = query.eq("status", "completed");
   else if (filter === "cancelled") query = query.eq("status", "cancelled");
@@ -74,8 +86,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const { data: rows, error, count } = await query.range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
   if (error) throw new Error(error.message);
   return {
-    lang, filter, q, page, perPage: PER_PAGE, total: count ?? 0, isAdmin,
-    orders: JSON.parse(JSON.stringify(rows ?? [])),
+    lang, filter, q, page, perPage: PER_PAGE, total: count ?? 0, isAdmin: isAdmin || Boolean(vendor), vendor, group,
+    orders: (rows ?? []).map((raw: unknown) => {
+      const { store_groups: groups, ...row } = raw as unknown as OrderRow & { store_groups?: Array<{
+        items_subtotal_piastres: number; discount_piastres: number; commission_piastres: number;
+      }> };
+      const storeGroup = groups?.[0];
+      return storeGroup ? { ...row, total_piastres: storeGroup.items_subtotal_piastres - storeGroup.discount_piastres,
+        commission_piastres: storeGroup.commission_piastres } : row;
+    }),
   };
 }
 
@@ -110,6 +129,15 @@ export default function AdminOrdersPage({ loaderData }: Route.ComponentProps) {
   const [bulkStatus, setBulkStatus] = useState("processing");
   const [reason, setReason] = useState("");
   const lang = loaderData.lang;
+  function pageHref(filter: string, q: string, page = 1) {
+    const sp = new URLSearchParams();
+    if (filter !== "all") sp.set("filter", filter);
+    if (q) sp.set("q", q);
+    if (loaderData.vendor) sp.set("vendor", loaderData.vendor);
+    if (loaderData.group) sp.set("group", loaderData.group);
+    if (page > 1) sp.set("page", String(page));
+    return `/${lang}/admin/orders${sp.size ? `?${sp}` : ""}`;
+  }
 
   const orders = loaderData.orders as OrderRow[];
 
@@ -158,10 +186,12 @@ export default function AdminOrdersPage({ loaderData }: Route.ComponentProps) {
       <PageHeader
         title={t("adminNav.orders")}
         count={totalCount}
-        subtitle={t("orders.subtitle")}
+        subtitle={loaderData.group ? t(`order.status_${loaderData.group}`) : t("orders.subtitle")}
         actions={
         <form method="get" className="flex items-center gap-2">
           <input type="hidden" name="filter" value={loaderData.filter} />
+            {loaderData.vendor ? <input type="hidden" name="vendor" value={loaderData.vendor} /> : null}
+            {loaderData.group ? <input type="hidden" name="group" value={loaderData.group} /> : null}
           <div className="relative">
             <input
               name="q"
@@ -171,7 +201,7 @@ export default function AdminOrdersPage({ loaderData }: Route.ComponentProps) {
             />
             {loaderData.q ? (
               <Link
-                to={`/${lang}/admin/orders?filter=${loaderData.filter}`}
+                 to={pageHref(loaderData.filter, "")}
                 className="absolute inset-y-0 end-2 my-auto flex size-5 items-center justify-center rounded-full text-xs text-text-faint hover:bg-surface-tint hover:text-text"
                 title={t("common.clear", "مسح")}
               >
@@ -231,7 +261,7 @@ export default function AdminOrdersPage({ loaderData }: Route.ComponentProps) {
             return (
               <Link
                 key={f.key}
-                to={`/${lang}/admin/orders?filter=${f.key}${loaderData.q ? `&q=${encodeURIComponent(loaderData.q)}` : ""}`}
+                 to={pageHref(f.key, loaderData.q)}
                 className={`flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-bold transition-all whitespace-nowrap ${
                   active
                     ? "border-action text-action bg-surface"
@@ -409,14 +439,7 @@ export default function AdminOrdersPage({ loaderData }: Route.ComponentProps) {
           page={loaderData.page}
           perPage={loaderData.perPage}
           total={loaderData.total}
-          hrefFor={(p) => {
-            const sp = new URLSearchParams();
-            if (loaderData.filter !== "all") sp.set("filter", loaderData.filter);
-            if (loaderData.q) sp.set("q", loaderData.q);
-            if (p > 1) sp.set("page", String(p));
-            const qs = sp.toString();
-            return `/${loaderData.lang}/admin/orders${qs ? `?${qs}` : ""}`;
-          }}
+          hrefFor={(p) => pageHref(loaderData.filter, loaderData.q, p)}
         />
       </div>
 

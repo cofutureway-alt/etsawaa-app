@@ -6,7 +6,7 @@ import { loadVendorCommission, saveVendorCommission } from "~/features/admin/com
 import { data } from "react-router";
 import type { Route } from "./+types/vendors_.$id.edit";
 import { useState } from "react";
-import { useFetcher } from "react-router";
+import { Link, useFetcher, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
@@ -55,12 +55,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (error) throw new Error(error.message);
   if (!v) throw new Response("Not found", { status: 404 });
 
-  const commissions = await loadVendorCommission(client, id);
+  const canCommission = viewerForTabs.profile.role === "admin";
+  const finance = await client.rpc("fn_can_view_vendor_finance");
+  const canFinance = finance.data === true && !finance.error;
+  const commissions = canCommission ? await loadVendorCommission(client, id) : null;
   const pen = await client.from("vendor_penalties")
     .select("id, amount_piastres, reason, status, created_at").eq("vendor_id", id)
     .order("created_at", { ascending: false }).limit(20);
-  const wallet = await client.from("wallets").select("available_piastres, pending_piastres")
-    .eq("vendor_id", id).maybeSingle();
+  const wallet = canFinance ? await client.from("wallets").select("available_piastres, pending_piastres")
+    .eq("vendor_id", id).maybeSingle() : null;
   const ads = await client.from("ad_campaigns")
     .select("id, source, status, started_at, ends_at, ad_packages(name_ar, name_en)")
     .eq("vendor_id", id).order("created_at", { ascending: false }).limit(10);
@@ -82,11 +85,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     area_name: area ? (lang === "en" ? area.name_en : area.name_ar) : null,
   };
   return {
-    canCommission: viewerForTabs.profile.role === "admin",
+    canCommission, canFinance,
     lang, vendor,
     commissions,
     penalties: JSON.parse(JSON.stringify(pen.data ?? [])) as Array<{ id: string; amount_piastres: number; reason: string; status: string; created_at: string }>,
-    wallet: JSON.parse(JSON.stringify(wallet.data ?? null)) as { available_piastres: number; pending_piastres: number } | null,
+    ...(wallet ? { wallet: wallet.data as { available_piastres: number; pending_piastres: number } | null } : {}),
     ads: JSON.parse(JSON.stringify(ads.data ?? [])) as Array<{ id: string; source: string; status: string; started_at: string; ends_at: string; ad_packages: { name_ar: string; name_en: string } | null }>,
     docs: JSON.parse(JSON.stringify(docs.data ?? [])) as Array<{ id: string; type: string; path: string; status: string; review_note: string | null; created_at: string }>,
   };
@@ -177,7 +180,8 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
   const lang = loaderData.lang;
   const en = i18n.language?.startsWith("en");
   const v = loaderData.vendor;
-  const [tab, setTab] = useState<TabKey>("general");
+  const [search] = useSearchParams();
+  const [tab, setTab] = useState<TabKey>(search.get("tab") === "commissions" && loaderData.canCommission ? "commissions" : "general");
   const genFetcher = useFetcher<typeof action>();
   const socFetcher = useFetcher<typeof action>();
   const adjFetcher = useFetcher<typeof action>();
@@ -191,9 +195,10 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
   return (
     <div className="min-w-0 max-w-full">
       <div className="flex flex-wrap items-center gap-2">
-        <a href={`/${lang}/admin/vendors?status=all`} className="text-sm font-bold text-primary hover:underline">
+        <Link to={`/${lang}/admin/vendors`} className="text-sm font-bold text-primary hover:underline">
           {t("ve.back")}
-        </a>
+        </Link>
+        <Link to={`/${lang}/admin/vendors/${v.id}`} className="text-sm font-bold text-primary hover:underline">{t("stores.details")}</Link>
       </div>
       <h1 className="mt-1 text-lg font-extrabold text-text">{en ? v.store_name_en : v.store_name_ar}</h1>
       <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-text-muted">
@@ -251,7 +256,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
       ) : null}
 
       {/* ── TAB 2: COMMISSIONS ─────────────────────────────────────────── */}
-      {tab === "commissions" ? <div className="mt-3 min-w-0"><VendorCommissionEditor data={loaderData.commissions} canEdit={loaderData.canCommission} /></div> : null}
+      {tab === "commissions" && loaderData.commissions ? <div className="mt-3 min-w-0"><VendorCommissionEditor data={loaderData.commissions} canEdit={loaderData.canCommission} /></div> : null}
 
       {/* ── TAB 3: DETAILS (social + wallet + penalties + ads + docs) ──── */}
       {tab === "details" ? (
@@ -308,7 +313,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
             </CardBody>
           </Card>
 
-          <Card>
+          {loaderData.canFinance ? <Card>
             <CardHeader title={t("ve.wallet")} />
             <CardBody className="grid grid-cols-2 gap-2">
               <div className="rounded-md border border-border bg-surface px-3 py-2.5">
@@ -324,7 +329,7 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
                 </p>
               </div>
             </CardBody>
-          </Card>
+          </Card> : null}
 
           <Card>
             <CardHeader title={t("ve.penalties")} />
