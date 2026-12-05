@@ -51,6 +51,8 @@ export default [
       route("p/:slug", "routes/static-page.tsx"),
       // Terms & seller agreement (versioned) + the mandatory acceptance step
       route("legal/accept", "routes/legal-accept.tsx"),
+      // Employee portal account link (signed-in confirm page)
+      route("staff-link", "routes/staff-link.tsx"),
       route("legal/:kind", "routes/legal.tsx"),
       // Phase 08 — public content (L-01/L-02): blogs outside the panel shell
       route("blog", "routes/blog.tsx"),
