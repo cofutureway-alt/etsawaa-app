@@ -134,7 +134,7 @@ export async function handleStoreAction(client: SupabaseClient, viewer: Viewer, 
   switch (intent) {
     case "review": {
       requirePermission(viewer, "vendors.review");
-      if (!["approve", "return", "decline"].includes(decision)) return fail("bad_decision");
+      if (!["approve", "return", "reject", "decline"].includes(decision)) return fail("bad_decision");
       if (decision !== "approve" && !reason) return fail("reason_required");
       const args = { p_vendor_id: id, p_decision: decision, p_reason: reason };
       const docs = form.getAll("docIds").map(String);

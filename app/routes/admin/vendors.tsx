@@ -297,18 +297,21 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
           </div>
           <div id={`peek-${row.id}`} hidden={open !== row.id}>
             {open === row.id ? <div className="grid gap-3 border-t border-border bg-surface-alt p-3 sm:p-4">
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
                 {[
                   [t("stores.registrationSteps"), t("stores.stepCount", { count: row.submitted_at ? 5 : step - 1 })],
                   [t("stores.idPanel"), t(`stores.id.${row.id_status}`)],
                   [t("stores.graceEnd"), row.grace_until ? storeDate(row.grace_until, lang) : "—"],
+                  [t("stores.products"), <>{t("stores.publishedCount", { count: row.published })}
+                    <ProductNote drafts={row.drafts} pending={row.pending_products} /></>],
+                  ...(finance ? [[t("stores.sales") + " · " + t("stores.commission"), `${money(row.sales)} · ${money(row.commission)}`]] : []),
                   [t("vd.level"), (lang === "ar" ? row.level_ar : row.level_en) ?? "—"],
                   [t("vd.email"), row.owner_email ?? "—"], [t("vd.phone"), row.owner_phone ?? "—"],
-                ].map(([label, value]) => <div key={label} className="min-w-0 rounded-lg border border-border bg-surface p-2.5">
+                ].map(([label, value]) => <div key={String(label)} className="min-w-0 rounded-lg border border-border bg-surface p-2.5">
                   <dt className="text-xs text-text-muted">{label}</dt><dd className="break-all text-sm font-bold">{value}</dd>
                 </div>)}
               </dl>
-              {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(`stores.${actionLabel}`)} /> : null}
+              {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(reminder === "completion" ? "stores.remindCompletion" : "stores.remindVerification")} /> : null}
               <div className="flex flex-wrap gap-2">
                 <StoreManagementLinks lang={lang} id={row.id} ownerId={row.owner_id} edit={access.edit} users={access.users} />
                 {activeManagement ? <SensitiveStoreActions id={row.id} name={name} suspended={row.status === "suspended"}
