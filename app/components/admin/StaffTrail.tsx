@@ -26,11 +26,11 @@ export function StaffTrail({ staff, lang, full = false }: { staff: VendorStaffVi
             {b ? <UserAvatar name={b.name} path={b.avatar} size="sm" /> : null}
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="text-[11px] text-text-muted">{t(label)}</span>
-              <span className="truncate text-xs font-bold text-text" title={b ? [b.name, b.siteName].filter(Boolean).join(" · ") : ""}>
+              <span className={`${full ? "break-words" : "truncate"} text-xs font-bold text-text`} title={b ? [b.name, b.siteName].filter(Boolean).join(" · ") : ""}>
                 {b ? b.name : t("adminVendors.staff.none")}
                 {full && b?.at ? <span className="font-normal text-text-muted"> · {when(b.at, lang)}</span> : null}
               </span>
-              {b?.siteName ? <span className="truncate text-[11px] text-text-muted">{t("adminVendors.staff.siteAccount", { name: b.siteName })}</span> : null}
+              {b?.siteName ? <span className={`${full ? "break-words" : "truncate"} text-[11px] text-text-muted`}>{t("adminVendors.staff.siteAccount", { name: "" })}<bdi>{b.siteName}</bdi></span> : null}
               {full && key === "addedBy" && b && !b.id ? <span className="text-[11px] text-warning-strong">{t("adminVendors.staff.notLinked")}</span> : null}
             </span>
           </li>
