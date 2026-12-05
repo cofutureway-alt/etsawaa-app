@@ -2,7 +2,8 @@ import { data, Link, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/vendors_.$id";
 import { Badge, Button, Rating } from "~/components/ui";
-import { ChevronLeftIcon, MessageCircleIcon, PhoneIcon } from "~/components/ui/icons";
+import { CheckIcon, ChevronLeftIcon, CopyIcon, MessageCircleIcon, PhoneIcon } from "~/components/ui/icons";
+import { useState } from "react";
 import {
   ProductNote, ResultMessage, SensitiveStoreActions, StageBadge, StoreAvatar, StoreManagementLinks, storeCard, storeInput, storeLink, storePrimary,
 } from "~/components/admin/StoreReviewUI";
@@ -217,6 +218,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           {governorate ? <>{governorate} · </> : null}{storeDate(v.created_at, lang)}
           {v.phone ? <> · <bdi dir="ltr">{v.phone}</bdi></> : null}
         </p>
+        {v.slug ? <StoreLinkLine lang={lang} slug={v.slug} /> : null}
         {legacy ? <p className="mt-1 text-sm font-extrabold text-warning-strong">{t("stores.legacy")}</p> : null}
         {categories.length ? <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t("storeTabs.categories")}>
           {categories.map(localized).filter(Boolean).map((n) => <li key={String(n)} className="rounded-full border border-action/25 bg-surface-tint px-2.5 py-0.5 text-xs font-bold text-action">{n}</li>)}
@@ -228,7 +230,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           <a className={storeLink} href={`https://wa.me/${phone.e164.slice(1)}`} target="_blank" rel="noreferrer"><MessageCircleIcon />{t("stores.whatsapp")}</a>
         </> : null}
         <StoreManagementLinks lang={lang} id={v.id} ownerId={v.owner_id} edit={access.edit} users={access.users} />
-        {v.status === "active" ? <Link className={storePrimary} to={`/${lang}/store/${encodeURIComponent(v.slug)}`}>{t("stores.openStore")}</Link> : null}
+        {v.slug ? <a className={storePrimary} href={`/${lang}/store/${encodeURIComponent(v.slug)}`} target="_blank" rel="noreferrer">{t("stores.openStore")}</a> : null}
       </div>
       <div className="basis-full"><StaffTrail staff={staff} lang={lang} full /></div>
     </header>
@@ -386,3 +388,19 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
 
 export function ErrorBoundary() { return <RouteErrorBoundary />; }
 export function HydrateFallback() { return <AdminVendorDetailSkeleton />; }
+
+function StoreLinkLine({ lang, slug }: { lang: string; slug: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const path = `/${lang}/store/${encodeURIComponent(slug)}`;
+  const copy = () => {
+    void navigator.clipboard?.writeText(`${window.location.origin}${path}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+  return <p className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm text-text-muted">
+    <span>{t("stores.username")}</span>
+    <a href={path} target="_blank" rel="noreferrer" className="min-w-0 break-all font-bold text-action hover:underline"><bdi dir="ltr">@{slug}</bdi></a>
+    <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-0.5 text-xs font-bold text-text hover:bg-surface-tint">
+      {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}{t(copied ? "stores.linkCopied" : "stores.copyLink")}
+    </button>
+  </p>;
+}
