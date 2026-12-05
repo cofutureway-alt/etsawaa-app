@@ -68,6 +68,7 @@ export default function VendorDashboard({ loaderData }: Route.ComponentProps) {
     pending: { tone: "warning" as const, key: "vendorStates.status.pending" },
     active: { tone: "success" as const, key: "vendorStates.status.active" },
     rejected: { tone: "danger" as const, key: "vendorStates.status.rejected" },
+    declined: { tone: "danger" as const, key: "vendorStates.status.declined" },
     suspended: { tone: "danger" as const, key: "vendorStates.status.suspended" },
   }[vendor.status];
 

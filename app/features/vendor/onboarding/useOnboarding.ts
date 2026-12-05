@@ -107,7 +107,7 @@ function stateFromVendor(vendor: VendorRow | null): FormState {
       whatsapp: vendor?.socials?.whatsapp ?? "",
     },
     terms_accepted: false,
-    terms_signature: "",
+    terms_signature: vendor?.terms_signature ?? "",
   };
 }
 
@@ -128,7 +128,7 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
   const [dirty, setDirty] = useState(false);
   const [slugTouched, setSlugTouched] = useState(Boolean(vendor?.slug));
 
-  const submitted = searchParams.get("done") === "1";
+  const submitted = vendor?.status === "pending" || (vendor?.status !== "rejected" && searchParams.get("done") === "1");
   const vendorId = vendor?.id ?? "";
 
   const patch: OnboardingPatch = (partial) => {

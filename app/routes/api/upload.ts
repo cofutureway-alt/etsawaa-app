@@ -49,6 +49,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (form && String(form.get("op") ?? "") === "vendorDocumentDelete") {
     const vendor = await fetchVendorRow(client, uid);
     if (!vendor) return data({ ok: false, reason: "no_vendor" }, { status: 403, headers });
+    if (vendor.status === "declined") return data({ ok: false, reason: "onboarding_locked" }, { status: 403, headers });
     const removed = await removeDocument(client, vendor.id, String(form.get("id") ?? ""));
     return removed ? data({ ok: true }, { headers }) : data({ ok: false, reason: "not_removable" }, { status: 400, headers });
   }

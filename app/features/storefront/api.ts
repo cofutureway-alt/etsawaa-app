@@ -124,7 +124,7 @@ export interface StoreCard {
   short_desc_en: string;
   logo_path: string | null;
   banner_path: string | null;
-  status: "draft" | "pending" | "active" | "rejected" | "suspended";
+  status: "draft" | "pending" | "active" | "rejected" | "suspended" | "declined";
   is_featured: boolean;
   is_listable: boolean;
   category_ids: string[];

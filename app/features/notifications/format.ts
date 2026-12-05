@@ -41,7 +41,7 @@ function derivedLink(type: string, p: Record<string, unknown>): string | null {
   if (type === "vendor.submitted" || type === "vendor.grace_expired") return "/admin/vendors";
   if (type === "vendor.change_request") return "/admin/store-changes";
   if (type.startsWith("vendor.change_")) return "/vendor/store";
-  if (type === "vendor.rejected") return "/vendor/onboarding";
+  if (type === "vendor.rejected" || type === "vendor.declined") return "/vendor/onboarding";
   if (type.startsWith("vendor.")) return "/vendor";
   if (type.startsWith("verification.")) return "/vendor/verification";
   return null;
@@ -60,6 +60,7 @@ export function formatNotification(row: NotificationLike, lang: "ar" | "en", t: 
     store: str(lang === "en" ? p.store_name_en || p.store_name_ar : p.store_name_ar || p.store_name_en) || str(p.vendor),
     name: str(lang === "en" ? p.name_en || p.name_ar : p.name_ar || p.name_en),
     reason: str(p.reason) || str(p.note),
+    deadline: str(p.deadline),
     // brand.rejected: the replacement brand, or the explicit "no brand"
     replacement: str(lang === "en" ? p.replacement_en || p.replacement_ar : p.replacement_ar || p.replacement_en) || t("notif.brand.noBrand"),
   };

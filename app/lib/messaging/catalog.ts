@@ -71,6 +71,9 @@ export const MESSAGE_EVENTS: MessageEvent[] = [
   ev("brand.rejected", "vendor", "products", "رفض البراند المقترح", "Proposed brand declined"),
   ev("vendor.approved", "vendor", "store", "تفعيل المتجر", "Store approved"),
   ev("vendor.rejected", "vendor", "store", "رفض طلب المتجر", "Store application declined"),
+  ev("vendor.declined", "vendor", "store", "رفض طلب المتجر نهائيًا", "Store application permanently declined"),
+  ev("vendor.reminder_completion", "vendor", "store", "تذكير بإكمال التسجيل", "Registration reminder"),
+  ev("vendor.reminder_verification", "vendor", "verification", "تذكير بالتوثيق", "Verification reminder"),
   ev("vendor.suspended", "vendor", "store", "إيقاف المتجر", "Store suspended"),
   ev("vendor.reinstated", "vendor", "store", "إعادة تفعيل المتجر", "Store reactivated"),
   ev("vendor.change_approved", "vendor", "store", "قبول تعديل بيانات المتجر", "Store changes approved"),
@@ -81,6 +84,7 @@ export const MESSAGE_EVENTS: MessageEvent[] = [
   ev("verification.needs_changes", "vendor", "verification", "التوثيق يحتاج استكمالًا", "Verification needs changes"),
   ev("verification.document_rejected", "vendor", "verification", "رفض مستند التوثيق", "Verification document declined"),
   ev("verification.grace_expired", "vendor", "verification", "انتهاء مهلة التوثيق", "Verification deadline passed"),
+  ev("verification.grace_reminder", "vendor", "verification", "تذكير بقرب انتهاء مهلة التوثيق", "Verification deadline reminder", { defaults: { email: true } }),
   ev("level", "vendor", "growth", "تغيّر مستوى المتجر", "Store level changed"),
   ev("badge", "vendor", "growth", "شارة جديدة", "New badge"),
   ev("penalty", "vendor", "money", "إجراء مالي على المتجر", "Store penalty"),
@@ -96,7 +100,7 @@ export const MESSAGE_EVENTS: MessageEvent[] = [
   // ── team alerts (admins always; staff by permission, from the staff tab)
   ev("product.pending", "admin", "review", "منتج ينتظر المراجعة", "Product awaiting review", { staffPermission: "products.review" }),
   ev("brand.proposed", "admin", "review", "براند مقترح جديد", "New brand proposal", { staffPermission: "catalog.brands" }),
-  ev("vendor.submitted", "admin", "review", "طلب متجر جديد", "New store application", { staffPermission: "vendors.review" }),
+  ev("vendor.submitted", "admin", "review", "طلب متجر جديد", "New store application", { staffPermission: "vendors.review", defaults: { email: true } }),
   ev("vendor.change_request", "admin", "review", "طلب تعديل بيانات متجر", "Store change request", { staffPermission: "store_changes.review" }),
   ev("vendor.grace_expired", "admin", "review", "انتهاء مهلة توثيق متجر", "Store verification deadline passed", { staffPermission: "vendors.verify" }),
   ev("refund_submitted_admin", "admin", "operations", "طلب استرجاع جديد", "New return request", { staffPermission: "refunds.manage" }),
@@ -167,7 +171,7 @@ export interface RouteRow {
 /** The route in force: the saved row, or the event's defaults (email follows its template switch). */
 export function effectiveRoute(event: MessageEvent | undefined, audience: Audience, saved: RouteRow | undefined, emailTemplateActive: boolean | undefined): RouteRow {
   if (saved) return saved;
-  const d = event?.defaults ?? {};
+  const d = audience === "staff" ? {} : event?.defaults ?? {};
   const hasEmail = Boolean(event?.emailTemplate);
   return {
     event_key: event?.key ?? "",

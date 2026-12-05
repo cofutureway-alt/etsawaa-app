@@ -66,12 +66,23 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
     return t("vendorOnboarding.grace.days", { count: config.grace_value });
   }, [config, t]);
 
-  /* ------------------------------------------------ confirmation screen */
-  if (wizard.submitted) {
-    const direct = config.onboarding_mode === "direct";
+  if (vendor?.status === "declined") {
     return (
       <WizardShell lang={lang}>
-        <StepDone lang={lang} direct={direct} vendor={vendor} isAr={isAr} />
+        <Card><CardBody className="flex flex-col gap-3">
+          <h1 className="text-lg font-black text-danger">{t("stores.declinedTitle")}</h1>
+          <p>{t("stores.declinedBody")}</p>
+          {vendor.rejection_reason ? <p className="text-sm font-bold text-text">{vendor.rejection_reason}</p> : null}
+        </CardBody></Card>
+      </WizardShell>
+    );
+  }
+
+  /* ------------------------------------------------ confirmation screen */
+  if (wizard.submitted) {
+    return (
+      <WizardShell lang={lang}>
+        <StepDone lang={lang} direct={false} vendor={vendor} isAr={isAr} />
       </WizardShell>
     );
   }
@@ -83,6 +94,13 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
           <h1 className="text-lg font-black text-text">{t("vendorOnboarding.title")}</h1>
           <p className="text-sm text-text-muted">{t("vendorOnboarding.subtitle")}</p>
         </div>
+        {vendor?.status === "rejected" ? (
+          <section className="rounded-xl border border-warning bg-warning-soft p-4 text-sm text-warning-strong">
+            <h2 className="font-extrabold">{t("stores.returnedTitle")}</h2>
+            <p>{t("stores.returnedBody")}</p>
+            {vendor.rejection_reason ? <p className="mt-2 font-bold">{vendor.rejection_reason}</p> : null}
+          </section>
+        ) : null}
         <Stepper steps={STEP_KEYS.map((key) => t(key))} current={wizard.step - 1} label={t("vendorOnboarding.progressLabel")} />
 
         <div className="flex items-center justify-between text-xs text-text-faint" aria-live="polite">

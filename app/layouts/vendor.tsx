@@ -32,8 +32,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const vendor = ctx?.vendor ?? null;
   // admins and staff reach the seller panel from the avatar menu; without a
   // store of their own they land on onboarding and can open one (dual role)
-  if (!vendor || vendor.status === "draft") {
-    const path = new URL(request.url).pathname;
+  if (!vendor || vendor.status === "draft" || vendor.status === "rejected" || vendor.status === "declined") {
+    const path = new URL(request.url).pathname.replace(/\.data$/, "");
     if (!path.endsWith("/vendor/onboarding")) {
       throw redirect(`/${lang}/vendor/onboarding`);
     }

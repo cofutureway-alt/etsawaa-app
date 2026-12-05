@@ -70,7 +70,7 @@ export function parseVendorConfig(raw: unknown): VendorConfig {
   };
 }
 
-export type VendorStatus = "draft" | "pending" | "active" | "rejected" | "suspended";
+export type VendorStatus = "draft" | "pending" | "active" | "rejected" | "suspended" | "declined";
 
 /** Calendar months, clamped like PostgreSQL intervals (Jan 31 + 1 month = Feb 28). */
 export function documentDeadline(config: Pick<VendorConfig, "grace_value" | "grace_unit">, start: string): string {

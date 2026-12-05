@@ -44,7 +44,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const { store, privatePreview } = accessible;
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   const [products, wishedRes, badgeRes] = await Promise.all([
-    getStoreProducts(client, store.id).catch(() => [] as ProductCardRow[]),
+    store.status === "declined" ? Promise.resolve([] as ProductCardRow[]) : getStoreProducts(client, store.id).catch(() => [] as ProductCardRow[]),
     viewer
       ? client.from("wishlist_items").select("product_id").eq("user_id", viewer.user.id)
       : Promise.resolve({ data: null, error: null }),

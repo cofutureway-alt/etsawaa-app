@@ -61,7 +61,11 @@ export default function VendorVerification({ loaderData }: Route.ComponentProps)
   useActionToast(fetcher, { success: t("verify.resubmitted") });
   const revalidator = useRevalidator();
   const suspended = status === "suspended";
-  const rejectedCount = documents.filter((d) => d.status === "rejected").length;
+  const required = ["commercial_register", "tax_card"] as const;
+  const newestFirst = [...documents].reverse();
+  const currentBusiness = required.map((type) => newestFirst.find((doc) => doc.type === type));
+  const rejectedCount = currentBusiness.filter((d) => d?.status === "rejected").length;
+  const missing = currentBusiness.some((doc) => !doc);
   const canResubmit = !suspended && ["unverified", "needs_changes", "rejected", "grace_expired"].includes(verification);
 
   const hero = suspended
@@ -91,15 +95,22 @@ export default function VendorVerification({ loaderData }: Route.ComponentProps)
         </div>
       </section>
 
-      <DocumentsPanel config={config} documents={documents} readOnly={suspended} onChanged={() => void revalidator.revalidate()} />
+      <DocumentsPanel config={config} types={required} documents={documents} readOnly={suspended} onChanged={() => void revalidator.revalidate()} />
 
       {canResubmit ? (
         <fetcher.Form method="post" className="flex flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4">
           <p className="text-sm text-text">{t("verify.resubmitHint")}</p>
-          <Button type="submit" loading={fetcher.state !== "idle"} disabled={rejectedCount > 0}>{t("verify.resubmit")}</Button>
+          <Button type="submit" loading={fetcher.state !== "idle"} disabled={missing || rejectedCount > 0}>{t("verify.resubmit")}</Button>
+          {missing ? <p className="text-xs text-text-muted">{t("stores.businessUploadRequired")}</p> : null}
           {rejectedCount > 0 ? <p className="text-xs text-danger">{t("verify.replaceFirst")}</p> : null}
         </fetcher.Form>
       ) : null}
+
+      <section className="grid gap-3">
+        <h2 className="text-sm font-extrabold text-text">{t("stores.idPanel")}</h2>
+        <DocumentsPanel config={config} types={["national_id"]} documents={documents} readOnly={suspended}
+          onChanged={() => void revalidator.revalidate()} />
+      </section>
 
       {history.length ? (
         <section className="rounded-xl border border-border bg-surface">
