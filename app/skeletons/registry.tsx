@@ -14,6 +14,7 @@ import { CompareSkeleton } from "./compare";
 import { ContactSkeleton } from "./contact";
 import { StaticPageSkeleton } from "./static-page";
 import { LegalAcceptSkeleton } from "./legal-accept";
+import { StaffLinkSkeleton } from "./staff-link";
 import { LegalSkeleton } from "./legal";
 import { BlogSkeleton } from "./blog";
 import { BlogPostSkeleton } from "./blog.$slug";
@@ -143,6 +144,7 @@ export const skeletonRegistry: Record<string, ComponentType> = {
   "routes/contact": ContactSkeleton,
   "routes/static-page": StaticPageSkeleton,
   "routes/legal-accept": LegalAcceptSkeleton,
+  "routes/staff-link": StaffLinkSkeleton,
   "routes/legal": LegalSkeleton,
   "routes/blog": BlogSkeleton,
   "routes/blog.$slug": BlogPostSkeleton,

@@ -127,3 +127,8 @@ test("retired cookie chunks and OAuth verifier expire without deleting a new ses
   assert.deepEqual(cookies.slice(2).map((cookie) => cookie.split("=")[0]), retired);
   assert.ok(cookies.slice(2).every((cookie) => cookie.includes("Max-Age=0") && cookie.includes("HttpOnly")));
 });
+
+test("the login cookie name is pinned so a release never signs users out", () => {
+  // Changing this signs everyone out. Do not update this test to make a rename pass.
+  assert.equal(AUTH_COOKIE_NAME, "sb-suba-auth-v2-token");
+});

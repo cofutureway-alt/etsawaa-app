@@ -9,6 +9,8 @@ import { sameOriginRequest } from "~/lib/locale-preference.server";
 import { rateLimit } from "~/lib/rate-limit.server";
 import { LINK_CODE, redeemPortalLink } from "~/lib/portal-link.server";
 import { Button } from "~/components/ui";
+import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
+import { StaffLinkSkeleton } from "~/skeletons/staff-link";
 
 /**
  * /:lang/staff-link?code=… — an employee opened this from the employee portal. They sign in
@@ -87,4 +89,11 @@ export default function StaffLink({ loaderData }: Route.ComponentProps) {
       </section>
     </main>
   );
+}
+
+export function ErrorBoundary() {
+  return <RouteErrorBoundary />;
+}
+export function HydrateFallback() {
+  return <StaffLinkSkeleton />;
 }

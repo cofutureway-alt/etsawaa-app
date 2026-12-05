@@ -175,7 +175,9 @@ export async function readKashierSession(mode: KashierMode, sessionId: string): 
     if (amountPiastres === null) return null;
     const status = String(d.status ?? "").toUpperCase();
     const mapped: KashierPaymentState["status"] =
-      ["PAID", "CAPTURED"].includes(status) ? "succeeded"
+      // SUCCESS is the word Kashier uses for a completed payment (same as the webhook). AUTHORIZED is
+      // only a hold on the card, so it stays pending until the capture.
+      ["SUCCESS", "SUCCESSFUL", "PAID", "CAPTURED"].includes(status) ? "succeeded"
         : ["FAILED", "FAILURE", "EXPIRED", "ABANDONED", "DECLINED"].includes(status) ? "failed"
           : "pending";
     // the same "TX-…" id the webhook carries as data.transactionId, so a late
