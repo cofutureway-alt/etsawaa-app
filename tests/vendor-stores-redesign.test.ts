@@ -86,10 +86,12 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
       insert into vendors (id,owner_id,slug,status,verification_status,grace_started_at,grace_until) values
         ('${id(10)}','${id(6)}','new','pending','unverified',now() - interval '60 days',now() - interval '1 day'),
         ('${id(11)}','${id(7)}','legacy','active','verified',now() - interval '60 days',now() - interval '1 day'),
-        ('${id(12)}','${id(8)}','draft','draft','unverified',now() - interval '60 days',now() - interval '1 day');
+        ('${id(12)}','${id(8)}','draft','draft','unverified',now() - interval '60 days',now() - interval '1 day'),
+        ('${id(13)}','${id(9)}','submitted-before-redesign','active','submitted',now() - interval '60 days',now() - interval '1 day');
       insert into legal_acceptances values ('${id(10)}','seller_agreement');
       insert into vendor_documents(id,vendor_id,type,position,status,created_at) values
-        ('${id(20)}','${id(11)}','national_id',1,'pending',now());
+        ('${id(20)}','${id(11)}','national_id',1,'pending',now()),
+        ('${id(24)}','${id(13)}','national_id',1,'verified',now());
       insert into products values ('${id(50)}','${id(11)}','approved',null);
       insert into variants(id,product_id,is_active) values ('${id(51)}','${id(50)}',true);
       insert into orders values ('${id(60)}','1000');
@@ -116,6 +118,7 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
       assert.deepEqual(await run(`(select jsonb_build_array(status, verification_status, grace_until = grace_started_at + interval '90 days')
         from vendors where id = '${id(11)}')`), ["active", "unverified", true]);
       assert.equal(await run(`(select grace_until is null and grace_started_at is null from vendors where id = '${id(12)}')`), true);
+      assert.equal(await run(`(select grace_until = grace_started_at + interval '90 days' from vendors where id = '${id(13)}')`), true);
       await db.exec(`update vendors set grace_until = now() - interval '1 day' where id = '${id(11)}'`);
       assert.equal(await run("fn_expire_grace()"), 0);
       assert.equal(await run(`(select is_active from variants where id = '${id(51)}')`), true);
@@ -225,7 +228,7 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
       await actor(4);
       const all = await run<Directory>(`fn_admin_vendor_directory('{"stage":"nonsense","q":"no match"}',100,true,null)`);
       assert.equal(all?.finance, true);
-      assert.equal(all?.rows.length, 30);
+      assert.equal(all?.rows.length, 31);
       const legacy = all?.rows.find((row) => row.id === id(11));
       assert.deepEqual([legacy?.orders, legacy?.sales, legacy?.commission], [1, 4500, 400]);
       const selected = await run<Directory>(`fn_admin_vendor_directory('{}',1,true,array['${id(11)}'::uuid])`);

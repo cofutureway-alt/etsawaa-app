@@ -248,9 +248,21 @@ begin
   end loop;
   return v_count;
 end $$;
+revoke all on function public.fn_expire_grace() from public, anon, authenticated;
+grant execute on function public.fn_expire_grace() to service_role;
 
 update public.vendors set verification_status = 'unverified', grace_started_at = now(), grace_until = now() + interval '90 days'
 where verification_status = 'verified' and not public.fn_vendor_business_verified(id);
+
+-- Keep selling stores protected from an immediate expiry when the old job
+-- would have skipped their already-past deadline.
+update public.vendors v set grace_started_at = now(), grace_until = now() + interval '90 days'
+where v.status = 'active' and v.grace_until <= now()
+  and v.verification_status not in ('verified', 'grace_expired') and public.fn_vendor_id_verified(v.id)
+  and (v.verification_status <> 'unverified' or (
+    select count(distinct d.type) from public.vendor_documents d
+    where d.vendor_id = v.id and d.type in ('national_id', 'commercial_register', 'tax_card') and d.status <> 'rejected'
+  ) = 3);
 
 update public.vendors set grace_started_at = null, grace_until = null
 where status in ('draft', 'pending', 'rejected', 'declined') and (grace_started_at is not null or grace_until is not null);
