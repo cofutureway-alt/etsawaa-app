@@ -38,7 +38,7 @@ export interface PermissionGroup {
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   { id: "dashboard", perms: ["dashboard.view"] },
   { id: "orders", perms: ["orders.view", "orders.create", "orders.edit", "orders.approve", "refunds.view", "refunds.manage", "shipping.manage"] },
-  { id: "vendors", perms: ["vendors.view", "vendors.create", "vendors.edit", "vendors.review", "vendors.verify", "vendors.suspend", "store_changes.review", "withdrawals.view", "withdrawals.manage", "penalties.manage"] },
+  { id: "vendors", perms: ["vendors.view", "vendors.create", "vendors.edit", "vendors.review", "vendors.verify", "vendors.finance", "vendors.suspend", "store_changes.review", "withdrawals.view", "withdrawals.manage", "penalties.manage"] },
   { id: "users", perms: ["users.view", "users.create", "users.edit", "users.block", "users.delete"] },
   { id: "products", perms: ["products.view", "products.create", "products.edit", "products.delete", "products.review"] },
   { id: "packaging", perms: ["packaging.view", "packaging.manage"] },
