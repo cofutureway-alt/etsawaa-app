@@ -62,6 +62,8 @@ language plpgsql set search_path = '' as $$
 declare matched integer;
 begin
   perform pg_advisory_xact_lock(hashtext('portal-staff-attribution'));
+  -- An empty answer is more likely a portal fault than every store losing its link; keep the last copy.
+  if jsonb_typeof(p_stores) is distinct from 'array' or jsonb_array_length(p_stores) = 0 then return 0; end if;
   with incoming as (
     select distinct on (v.id) v.id as vendor_id, s.employee_id, s.business_id,
       coalesce(linked_profile.id, reported_profile.id) as added_by,

@@ -10,7 +10,7 @@ import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 const input = z.union([
   z.strictObject({ query: z.string().trim().min(2).max(100) }),
   z.strictObject({ vendor_id: z.uuid() }),
-  z.strictObject({ slug: z.string().trim().min(1).max(100) }),
+  z.strictObject({ slug: z.string().trim().min(1).max(255) }),
 ]);
 
 function reply(body: unknown, status = 200, headers?: Record<string, string>) {
