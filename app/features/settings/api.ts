@@ -62,8 +62,8 @@ export const DEFAULT_SITE_GENERAL: SiteGeneral = {
   default_locale: DEFAULT_LOCALE,
   timezone: "Africa/Cairo",
   portal_url: "",
-  portal_label_ar: "بوابة الموظفين",
-  portal_label_en: "Staff portal",
+  portal_label_ar: "موقع Hug",
+  portal_label_en: "Hug site",
 };
 
 export interface LoadedSettings {
