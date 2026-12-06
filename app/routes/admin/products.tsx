@@ -185,6 +185,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     ownStoreActive: ownStore?.status === "active",
     // the row edit button / the review page's edit action
     canEdit: canAny(viewer.profile.role, viewer.permissions ?? [], ["products.edit"]),
+    // deleting or archiving products: administrators only, never staff (owner 2026-12-06)
+    canDelete: viewer.profile.role === "admin",
     lang,
     rows,
     total: pageRes.count ?? 0,
@@ -429,8 +431,10 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
                 <span className="num text-sm font-extrabold text-text">{t("adminProducts.selectedN", { count: selected.size })}</span>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t("adminProducts.clearSelection")}</Button>
-                  <Button size="sm" variant="outline" onClick={() => { setBulkMode("archive"); setBulkReason(""); }}>{t("adminProducts.archive")}</Button>
-                  <Button size="sm" variant="primary" onClick={() => { setBulkMode("delete"); setBulkReason(""); }}>{t("adminProducts.bulkDelete")}</Button>
+                  {loaderData.canDelete ? <>
+                    <Button size="sm" variant="outline" onClick={() => { setBulkMode("archive"); setBulkReason(""); }}>{t("adminProducts.archive")}</Button>
+                    <Button size="sm" variant="primary" onClick={() => { setBulkMode("delete"); setBulkReason(""); }}>{t("adminProducts.bulkDelete")}</Button>
+                  </> : null}
                 </div>
               </>
             ) : (
@@ -491,6 +495,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
                         row={r}
                         base={base}
                         canEdit={loaderData.canEdit}
+                        canDelete={loaderData.canDelete}
                         onArchive={() => { setArchiveTarget(r); setReason(""); }}
                         fetcher={fetcher}
                       />
@@ -685,10 +690,11 @@ function StockCell({ stock, variants }: { stock: number; variants: number }) {
   );
 }
 
-function RowActions({ row, base, canEdit, onArchive, fetcher }: {
+function RowActions({ row, base, canEdit, canDelete, onArchive, fetcher }: {
   row: ProductRow;
   base: string;
   canEdit: boolean;
+  canDelete: boolean;
   onArchive: () => void;
   fetcher: ReturnType<typeof useFetcher<ActionData>>;
 }) {
@@ -719,7 +725,7 @@ function RowActions({ row, base, canEdit, onArchive, fetcher }: {
           </button>
         </fetcher.Form>
       ) : null}
-      {row.status !== "pending" && row.status !== "draft" ? (
+      {canDelete && row.status !== "pending" && row.status !== "draft" ? (
         <button type="button" onClick={onArchive} className={`${btn} hover:text-danger`} aria-label={t("adminProducts.archive")} title={t("adminProducts.archive")}>
           <TrashIcon className="size-4" />
         </button>
