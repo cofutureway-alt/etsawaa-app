@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * employee brought each store; this server calls two portal functions protected by a
  * shared secret that never reaches a browser:
  *  - site_link_redeem: an employee confirms, while signed in here, that this site account is theirs
- *  - site_staff_attribution: every joined store's link (slug) and the employee who brought it
+ *  - site_staff_attribution: every joined store's identity and the employee who brought it
  * Settings (server .env): PORTAL_SUPABASE_URL, PORTAL_SUPABASE_KEY (the portal's public key),
  * SITE_SYNC_SECRET. Without them the feature is quietly off.
  */
@@ -73,19 +73,14 @@ export async function redeemPortalLink(
 }
 
 interface PortalStore {
-  slug: string | null; business_id: string; onboarded_on: string | null;
+  vendor_id?: string | null; slug: string | null; business_id: string; onboarded_on: string | null;
   employee_id: string; employee_name: string; site_user_id: string | null;
-}
-
-/** Normalize a store link slug the same way on both sides. */
-export function storeSlug(s: string | null | undefined): string | null {
-  const v = (s ?? "").trim().toLowerCase();
-  return v ? v : null;
 }
 
 /**
  * Copy the portal's "who brought this store" into vendor_staff_attribution, matched by
- * store slug. Throttled (one run at a time, at most every 10 minutes unless forced) and
+ * vendor ID with a slug fallback for older merchant records. Throttled (one run at a
+ * time, at most every 10 minutes unless forced) and
  * never throws: the stores page works with the last synced copy if the portal is down.
  */
 let lastSync = 0;
@@ -104,37 +99,11 @@ async function runSync(admin: SupabaseClient): Promise<{ ok: boolean; matched: n
   if (!env) return { ok: false, matched: 0 };
   try {
     const stores = await portalRpc<PortalStore[]>(env, "site_staff_attribution", {});
-    const bySlug = new Map<string, PortalStore>();
-    for (const s of stores) {
-      const slug = storeSlug(s.slug);
-      if (slug && !bySlug.has(slug)) bySlug.set(slug, s);
-    }
-    if (bySlug.size === 0) { lastSync = Date.now(); return { ok: true, matched: 0 }; }
-    const [{ data: vendors }, { data: links }] = await Promise.all([
-      admin.from("vendors").select("id, slug").in("slug", [...bySlug.keys()]),
-      admin.from("staff_portal_links").select("user_id, portal_employee_id"),
-    ]);
-    const siteUserByEmployee = new Map((links ?? []).map((l) => [l.portal_employee_id as string, l.user_id as string]));
-    const rows = (vendors ?? []).flatMap((v) => {
-      const s = bySlug.get(storeSlug(v.slug as string) ?? "");
-      if (!s) return [];
-      return [{
-        vendor_id: v.id, portal_employee_id: s.employee_id, portal_business_id: s.business_id,
-        added_by: siteUserByEmployee.get(s.employee_id) ?? s.site_user_id ?? null,
-        added_by_name: s.employee_name, onboarded_on: s.onboarded_on, synced_at: new Date().toISOString(),
-      }];
-    });
-    if (rows.length) {
-      // a portal site_user_id that does not exist here would break the foreign key
-      const ids = [...new Set(rows.map((r) => r.added_by).filter((x): x is string => !!x))];
-      const { data: known } = ids.length ? await admin.from("profiles").select("id").in("id", ids) : { data: [] };
-      const ok = new Set((known ?? []).map((p) => p.id as string));
-      for (const r of rows) if (r.added_by && !ok.has(r.added_by)) r.added_by = null;
-      const { error } = await admin.from("vendor_staff_attribution").upsert(rows, { onConflict: "vendor_id" });
-      if (error) throw error;
-    }
+    if (!Array.isArray(stores)) throw new Error("invalid_portal_attribution");
+    const { data: matched, error } = await admin.rpc("fn_sync_portal_staff_attribution", { p_stores: stores });
+    if (error) throw error;
     lastSync = Date.now();
-    return { ok: true, matched: rows.length };
+    return { ok: true, matched };
   } catch (e) {
     console.warn("[portal-sync] failed", e instanceof Error ? e.message : "unknown");
     return { ok: false, matched: 0 };
