@@ -145,7 +145,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   }
   const kpis = [
     { label: "all", value: totals.all, note: t("stores.recent", { count: totals.recent }), color: "bg-ink", link: base },
-    { label: "reviewQueue", value: totals.review, color: "bg-warning", link: href({ stage: "review" }, true) },
+    { label: "reviewQueue", value: totals.review, note: totals.legacy ? t("stores.reviewLegacyNote", { count: totals.legacy }) : undefined, color: "bg-warning", link: href({ stage: "review" }, true) },
     { label: "stage.active", value: totals.active, color: "bg-success", link: href({ stage: "active" }, true) },
     { label: "stage.draft", value: totals.draft, color: "bg-text-faint", link: href({ stage: "draft" }, true) },
     { label: "published", value: totals.published, note: <ProductNote drafts={totals.drafts} pending={totals.pending_products} />,

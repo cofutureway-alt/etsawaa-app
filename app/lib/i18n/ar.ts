@@ -726,6 +726,7 @@ export const ar = {
   "stores.publishedCount": "{{count}} منشور",
   "stores.draftCount": "{{count}} مسودة",
   "stores.pendingCount": "{{count}} تنتظر المراجعة",
+  "stores.reviewLegacyNote": "{{count}} منها تبيع الآن بدون بطاقة مقبولة، ومحسوبة أيضًا في «يبيع الآن»",
   "stores.recent": "{{count}} سجّلوا خلال آخر 7 أيام",
   "stores.products": "المنتجات",
   "stores.orders": "الطلبات",

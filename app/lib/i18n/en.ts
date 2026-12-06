@@ -726,6 +726,7 @@ export const en = {
   "stores.publishedCount": "{{count}} published",
   "stores.draftCount": "{{count}} drafts",
   "stores.pendingCount": "{{count}} awaiting review",
+  "stores.reviewLegacyNote": "{{count}} of these sell now without an approved ID and are also counted in \"Selling now\"",
   "stores.recent": "{{count}} registered in the last 7 days",
   "stores.products": "Products",
   "stores.orders": "Orders",

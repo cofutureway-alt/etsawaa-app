@@ -49,7 +49,7 @@ export interface StoreDirectoryRow {
 }
 
 export type StoreTotals = Record<StoreStage | "all" | "published" | "drafts" | "pending_products" | "recent", number>
-  & Partial<Record<"orders" | "sales" | "commission", number>>;
+  & Partial<Record<"orders" | "sales" | "commission" | "legacy", number>>;
 
 export interface StoreDirectory {
   finance: boolean;
