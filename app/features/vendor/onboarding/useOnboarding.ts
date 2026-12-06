@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFetcher, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useToast } from "~/components/ui";
+import type { TFunction } from "i18next";
 import type { ActionData } from "./server";
 import {
   onboardingDetailsSchema,
@@ -27,8 +28,6 @@ export interface FormState {
   store_name_en: string;
   short_desc_ar: string;
   short_desc_en: string;
-  welcome_msg_ar: string;
-  welcome_msg_en: string;
   slug: string;
   logo_path: string;
   banner_path: string;
@@ -49,7 +48,52 @@ export interface FormState {
 /** A step component sets form values through this (also marks the wizard dirty). */
 export type OnboardingPatch = (partial: Partial<FormState>) => void;
 
-export interface StepError { field: string; label: string }
+export interface StepError { field: string; label: string; step: number }
+
+const FIELD_LABELS: Record<string, string> = {
+  store_name_ar: "vendorOnboarding.errors.nameAr",
+  store_name_en: "vendorOnboarding.errors.nameEn",
+  short_desc_ar: "vendorOnboarding.step1.shortDescAr",
+  short_desc_en: "vendorOnboarding.step1.shortDescEn",
+  slug: "vendorOnboarding.step1.slug",
+  logo_path: "vendorOnboarding.step1.logo",
+  banner_path: "vendorOnboarding.step1.banner",
+  category_ids: "vendorOnboarding.step1.categories",
+  first_name: "vendorOnboarding.step2.firstName",
+  last_name: "vendorOnboarding.step2.lastName",
+  phone: "vendorOnboarding.step2.phone",
+  governorate_id: "vendorOnboarding.step2.governorate",
+  area_id: "vendorOnboarding.step2.area",
+  address1: "vendorOnboarding.step2.address1",
+  address2: "vendorOnboarding.step2.address2",
+  postal_code: "vendorOnboarding.step2.postal",
+  socials: "storeChange.f.socials",
+  terms_accepted: "vendorOnboarding.step4.contractTitle",
+  terms_signature: "vendorOnboarding.errors.signature",
+  terms_version: "vendorOnboarding.step4.version",
+};
+
+type ValidationIssue = { path: PropertyKey[]; message: string; minimum?: number | bigint; maximum?: number | bigint };
+
+function validationErrors(issues: ValidationIssue[], t: TFunction, current?: number): StepError[] {
+  const errors = new Map<string, StepError>();
+  for (const issue of issues) {
+    const root = String(issue.path[0] ?? "");
+    const platform = root === "socials" ? issue.path[1] : undefined;
+    const field = platform ? "social_" + String(platform) : root;
+    if (errors.has(field)) continue;
+    const fieldKey = platform ? "vendorOnboarding.socials." + String(platform) : FIELD_LABELS[root];
+    const key = "vendorOnboarding.errors." + issue.message;
+    const label = t(key, {
+      field: fieldKey ? t(fieldKey) : "",
+      limit: Number(issue.minimum ?? issue.maximum),
+      defaultValue: t("vendorOnboarding.errors.invalid_form"),
+    });
+    const step = current ?? (root.startsWith("terms_") ? 5 : root in onboardingStoreSchema.shape ? 1 : 2);
+    errors.set(field, { field, label, step });
+  }
+  return [...errors.values()];
+}
 
 /** Everything the wizard page + step components need from the controller. */
 export interface OnboardingWizard {
@@ -57,6 +101,7 @@ export interface OnboardingWizard {
   step: number;
   form: FormState;
   stepErrors: StepError[];
+  focusError: (item: StepError) => void;
   savedAt: string | null;
   /** "Saving…" indicator: a fetch is in flight OR edits are not yet flushed. */
   saving: boolean;
@@ -85,8 +130,6 @@ function stateFromVendor(vendor: VendorRow | null): FormState {
     store_name_en: vendor?.store_name_en ?? "",
     short_desc_ar: vendor?.short_desc_ar ?? "",
     short_desc_en: vendor?.short_desc_en ?? "",
-    welcome_msg_ar: vendor?.welcome_msg_ar ?? "",
-    welcome_msg_en: vendor?.welcome_msg_en ?? "",
     slug: vendor?.slug ?? "",
     logo_path: vendor?.logo_path ?? "",
     banner_path: vendor?.banner_path ?? "",
@@ -125,6 +168,7 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
   const [step, setStep] = useState<number>(vendor?.onboarding_step ?? 1);
   const [form, setForm] = useState<FormState>(() => stateFromVendor(vendor));
   const [stepErrors, setStepErrors] = useState<StepError[]>([]);
+  const [focusTarget, setFocusTarget] = useState<{ field: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [slugTouched, setSlugTouched] = useState(Boolean(vendor?.slug));
 
@@ -194,44 +238,32 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
   }
 
   function validateStep(current: number): StepError[] {
-    const errors: StepError[] = [];
-    const push = (field: string, key: string) => errors.push({ field, label: t(`vendorOnboarding.errors.${key}`) });
-    if (current === 1) {
-      const parsed = onboardingStoreSchema.safeParse({
-        ...form,
-        slug: form.slug,
-      });
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const field = String(issue.path[0] ?? "");
-          push(field, field === "category_ids" ? "category_required" : `${field}:${issue.message}`);
-        }
-      }
-    }
-    if (current === 2) {
-      const parsed = onboardingDetailsSchema.safeParse(form);
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const field = String(issue.path[0] ?? "");
-          push(field, field === "governorate_id" || field === "area_id" ? "area_required" : `${field}:${issue.message}`);
-        }
-      }
-    }
     if (current === 3 && !hasNationalId) {
-      push("national_id", "national_id_required");
+      return [{ field: "national_id", label: t("vendorOnboarding.errors.national_id_required"), step: 3 }];
     }
-    // step 4 (commercial register, tax card) is optional: nothing to check
-    if (current === 5) {
-      const parsed = onboardingTermsSchema.safeParse(form);
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const field = String(issue.path[0] ?? "");
-          push(field, `${field}:${issue.message}`);
-        }
-      }
-    }
-    return errors;
+    const schema = current === 1 ? onboardingStoreSchema
+      : current === 2 ? onboardingDetailsSchema
+      : current === 5 ? onboardingTermsSchema : null;
+    const parsed = schema?.safeParse(form);
+    return parsed && !parsed.success ? validationErrors(parsed.error.issues, t, current) : [];
   }
+
+  function focusError(item: StepError) {
+    setStep(item.step);
+    setFocusTarget({ field: item.field });
+    if (item.step !== step) setDirty(true);
+  }
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    let field = document.getElementById(focusTarget.field);
+    // An area cannot be selected until a governorate is chosen.
+    if (field?.matches(":disabled") && focusTarget.field === "area_id") {
+      field = document.getElementById("governorate_id");
+    }
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [focusTarget]);
 
   function goNext() {
     const errors = validateStep(step);
@@ -256,8 +288,6 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
       store_name_en: form.store_name_en,
       short_desc_ar: form.short_desc_ar,
       short_desc_en: form.short_desc_en,
-      welcome_msg_ar: form.welcome_msg_ar,
-      welcome_msg_en: form.welcome_msg_en,
       slug: form.slug,
       logo_path: form.logo_path,
       banner_path: form.banner_path,
@@ -283,10 +313,14 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
       navigate(submit.data.redirectTo, { replace: true });
     }
     if (submit.state === "idle" && submit.data && !submit.data.ok) {
+      if (submit.data.issues) {
+        setStepErrors(validationErrors(submit.data.issues, t));
+        return;
+      }
       toast.showToast(
         "error",
-        submit.data.error?.includes("terms") ? t("vendorOnboarding.errors.terms:required")
-          : submit.data.error?.includes("area") ? t("vendorOnboarding.errors.area_required")
+        submit.data.error?.includes("terms") ? t("vendorOnboarding.errors.contract_required")
+          : submit.data.error?.includes("area") ? t("vendorOnboarding.errors.area_mismatch")
           : submit.data.error?.includes("onboarding_locked") ? t("vendorOnboarding.errors.onboarding_locked")
           : submit.data.error?.includes("national_id") ? t("vendorOnboarding.errors.national_id_required")
           : t("errors.generic"),
@@ -318,6 +352,7 @@ export function useOnboarding(args: { vendor: VendorRow | null; config: VendorCo
     step,
     form,
     stepErrors,
+    focusError,
     savedAt,
     saving: autosave.state !== "idle" || dirty,
     submitBusy: submit.state !== "idle",

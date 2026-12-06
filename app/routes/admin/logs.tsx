@@ -37,6 +37,8 @@ function maskDeep(v: unknown): unknown {
   if (typeof v === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      // Historical store changes can include the retired welcome messages.
+      if (k === "welcome_msg_ar" || k === "welcome_msg_en") continue;
       out[k] = SENSITIVE.test(k) ? "••••••" : maskDeep(val);
     }
     return out;

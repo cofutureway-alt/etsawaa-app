@@ -1,5 +1,5 @@
 import { PhoneInput } from "~/components/phone/PhoneInput";
-import { data, redirect, useFetcher } from "react-router";
+import { data, Link, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/profile";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -32,7 +32,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const viewer = await requirePanelAccess(client, lang, "account", request);
 
   const [{ data: profile }, { data: vendor }, { data: legal }] = await Promise.all([
-    client.from("profiles").select("full_name, phone, phone_alternate, email").eq("id", viewer.user.id).maybeSingle(),
+    client.from("profiles").select("full_name, phone, phone_alternate, phone_verified_at, email").eq("id", viewer.user.id).maybeSingle(),
     client.from("vendors").select("id, status, store_name_ar, store_name_en, logo_path").eq("owner_id", viewer.user.id).maybeSingle(),
     // the documents this user accepted (version + time) — readable any time
     client.from("legal_acceptances").select("id, kind, version, accepted_at").eq("user_id", viewer.user.id).order("accepted_at", { ascending: false }),
@@ -173,6 +173,18 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
           />
           <Button type="submit" loading={fetcher.state !== "idle"}>{t("profile.save")}</Button>
         </fetcher.Form>
+        {loaderData.profile.phone ? (
+          loaderData.profile.phone_verified_at ? (
+            <p className="mt-3 text-sm font-bold text-success">{t("phoneCode.verified")}</p>
+          ) : (
+            <Link
+              to={verifyPhonePath(loaderData.lang)}
+              className="mt-3 inline-flex text-sm font-bold text-action underline underline-offset-2"
+            >
+              {t("phoneCode.title")}
+            </Link>
+          )
+        ) : null}
         {fetcher.data && "ok" in fetcher.data && fetcher.data.ok ? (
           <p role="status" className="mt-2 text-sm text-primary">{t("profile.saved")}</p>
         ) : null}
@@ -267,6 +279,10 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
 
 
 /** H-06: friendly route error page (500s log a CORERR id; 403/404 keep their message) */
+function verifyPhonePath(lang: string) {
+  return "/" + lang + "/auth/phone?next=" + encodeURIComponent("/" + lang + "/account/profile");
+}
+
 export function ErrorBoundary() {
   return <RouteErrorBoundary />;
 }

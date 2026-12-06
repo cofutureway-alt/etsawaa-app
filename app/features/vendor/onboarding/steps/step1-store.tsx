@@ -8,7 +8,7 @@ import type { FormState, OnboardingPatch } from "../useOnboarding";
 
 /**
  * step1-store.tsx — wizard step 1 "store": bilingual names, descriptions,
- * welcome messages, slug, category multi-select and logo/banner media pickers.
+ * slug, category multi-select and logo/banner media pickers.
  * Owns the two step-local pieces (MediaField, CategoryMultiSelect) so they
  * stay next to their only consumer.
  */
@@ -62,21 +62,6 @@ export function Step1Store({
           label={t("vendorOnboarding.step1.shortDescEn")}
           value={form.short_desc_en}
           onChange={(e) => patch({ short_desc_en: e.target.value })}
-          dir="ltr"
-        />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input
-          id="welcome_msg_ar"
-          label={t("vendorOnboarding.step1.welcomeAr")}
-          value={form.welcome_msg_ar}
-          onChange={(e) => patch({ welcome_msg_ar: e.target.value })}
-        />
-        <Input
-          id="welcome_msg_en"
-          label={t("vendorOnboarding.step1.welcomeEn")}
-          value={form.welcome_msg_en}
-          onChange={(e) => patch({ welcome_msg_en: e.target.value })}
           dir="ltr"
         />
       </div>
@@ -204,7 +189,7 @@ function CategoryMultiSelect({
   const { t } = useTranslation();
   const roots = categories.filter((c) => c.parent_id === null);
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset id="category_ids" tabIndex={-1} className="flex flex-col gap-2">
       <legend className="text-sm font-bold text-text">
         {t("vendorOnboarding.step1.categories")}
         <span aria-hidden="true" className="ms-0.5 text-danger">*</span>

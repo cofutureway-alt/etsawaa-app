@@ -10,7 +10,7 @@ import { checkPhoneCode, markPhoneVerified, sendPhoneCode } from "~/lib/messagin
 
 /**
  * POST /api/phone-code — a signed-in person proves a phone number.
- *   intent=send  purpose=verify|checkout  phone   → a code by WhatsApp / SMS
+ *   intent=send  purpose=verify|checkout  phone  [channel=sms|whatsapp]
  *   intent=check purpose=verify|checkout  phone code → the number is theirs
  * "verify" is the account number only; "checkout" any Egyptian mobile (the
  * order's shipping number). Password reset codes live in /auth/forgot.
@@ -36,11 +36,15 @@ export async function action({ request }: Route.ActionArgs) {
   if (purpose === "verify" && viewer.profile.phone !== phone.e164) return data<PhoneCodeResult>({ ok: false, reason: "not_your_phone" }, { status: 400, headers });
 
   if (intent === "send") {
+    const channel = form.get("channel");
+    if (channel !== null && channel !== "sms" && channel !== "whatsapp") {
+      return data<PhoneCodeResult>({ ok: false, reason: "bad_channel" }, { status: 400, headers });
+    }
     const ip = clientKey(request);
     if (!rateLimit(`phone-code:user:${viewer.user.id}`, 6, 10 * 60_000) || (ip && !rateLimit(`phone-code:ip:${ip}`, 12, 10 * 60_000))) {
       return data<PhoneCodeResult>({ ok: false, reason: "too_many" }, { status: 429, headers });
     }
-    const r = await sendPhoneCode(admin, { phone: phone.e164, purpose, userId: viewer.user.id, locale, ip });
+    const r = await sendPhoneCode(admin, { phone: phone.e164, purpose, userId: viewer.user.id, locale, ip, channel: channel ?? undefined });
     return data<PhoneCodeResult>(r.ok ? { ok: true, sent: true, channel: r.channel, resendIn: r.resendIn } : { ok: false, reason: r.reason, resendIn: r.resendIn }, { headers });
   }
   if (intent === "check") {

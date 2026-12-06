@@ -333,7 +333,7 @@ export async function renderCarrierLabel(input: DocInput): Promise<string> {
   };
 
   // missing phone/address blocks the label with a clear message (US-14 edge)
-  if (!order.phone_primary || !order.phone_alternate || !order.address1) {
+  if (!order.phone_primary || !order.address1) {
     return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><title>${L.shipment}</title>${FONT_LINK}<style>${BASE_CSS}</style></head>
     <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;">
       ${PRINT_BAR(lang)}
@@ -362,7 +362,7 @@ export async function renderCarrierLabel(input: DocInput): Promise<string> {
     <div class="carrier-data">
       <div class="carrier-who">
         <p style="font-weight:900;font-size:14px;">${L.to}: ${esc(order.ship_name)}</p>
-        <p style="font-size:12px;">${L.phone}: <span dir="ltr" class="num">${esc(order.phone_primary)}</span> · <span dir="ltr" class="num">${esc(order.phone_alternate)}</span></p>
+        <p style="font-size:12px;">${L.phone}: <span dir="ltr" class="num">${esc(order.phone_primary)}</span>${order.phone_alternate ? ' · <span dir="ltr" class="num">' + esc(order.phone_alternate) + '</span>' : ''}</p>
         <p style="font-size:12px;margin-top:4px;">${L.addr}: ${esc(order.address1)}${order.address2 ? "، " + esc(order.address2) : ""} — ${esc((ar ? governorate?.name_ar : governorate?.name_en) ?? "")} · ${esc((ar ? area?.name_ar : area?.name_en) ?? "")}${order.postal_code ? ` (${esc(order.postal_code)})` : ""}</p>
         <p style="font-size:12px;margin-top:4px;">${L.category}: ${esc(categoryNames.join(ar ? "، " : ", ")) || "—"}${input.items.some((i) => i.is_fragile) ? ` — <span style="display:inline-block;border:2px solid #171717;padding:2px 9px;font-weight:900;">${L.fragile}</span>` : ""}</p>
       </div>

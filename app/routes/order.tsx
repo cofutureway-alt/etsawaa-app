@@ -456,7 +456,7 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
       <section className="mt-4 rounded-md border border-border bg-surface p-4">
         <h2 className="text-sm font-extrabold text-text">{t("order.deliveryDetails")}</h2>
         <p className="mt-1.5 text-sm text-text">
-          {order.ship_name} — <span dir="ltr">{order.phone_primary}</span> · <span dir="ltr">{order.phone_alternate}</span>
+          {order.ship_name} — <span dir="ltr">{order.phone_primary}</span>{order.phone_alternate ? <> · <span dir="ltr">{order.phone_alternate}</span></> : null}
         </p>
         <p className="text-sm text-text-muted">
           {order.address1}{order.address2 ? `، ${order.address2}` : ""} — {en ? loaderData.governorate?.name_en : loaderData.governorate?.name_ar} · {en ? loaderData.area?.name_en : loaderData.area?.name_ar}

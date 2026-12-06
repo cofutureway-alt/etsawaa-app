@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/forgot";
-import { data, redirect, useActionData, useFetcher, useNavigate } from "react-router";
+import { data, Link, redirect, useActionData, useFetcher, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,7 +15,7 @@ import { resolveEmailFromPhone } from "~/features/auth/phone-email.server";
 import { Button, Card, CardBody, Input, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
 import { PhoneInput } from "~/components/phone/PhoneInput";
-import { CodeCells } from "~/components/phone/PhoneCodeBox";
+import { CodeCells } from "~/components/phone/CodeCells";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { checkPhoneCode, codesAvailable, sendPhoneCode } from "~/lib/messaging/otp.server";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
@@ -264,6 +264,11 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
           <p className="text-sm text-text-muted">
             {t("auth.forgot.sentTo")}
           </p>
+          {via === "phone" ? (
+            <Link reloadDocument to={"/" + loaderData.lang + "/auth/forgot"} className="self-start text-sm font-bold text-action underline underline-offset-2">
+              {t("auth.forgot.useEmail")}
+            </Link>
+          ) : null}
           {ErrorBox}
           <fetcher.Form method="post" onSubmit={codeForm.handleSubmit((_values, event) => {
               if (event?.target instanceof HTMLFormElement) fetcher.submit(event.target, { method: "post" });
@@ -274,7 +279,7 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
             <input type="hidden" name="token" value={code} />
             <fieldset>
               <legend className="mb-2 text-sm font-bold text-text">{t("auth.verify.code")}</legend>
-              <CodeCells value={code} onChange={(v) => { setCode(v); codeForm.setValue("token", v, { shouldValidate: v.length === 6 }); }} invalid={Boolean(codeForm.formState.errors.token)} label={(i) => t("auth.verify.digit", { index: i })} />
+              <CodeCells value={code} onChange={(v) => { setCode(v); codeForm.setValue("token", v, { shouldValidate: v.length === 6 }); }} invalid={Boolean(codeForm.formState.errors.token)} label={t("auth.verify.code")} />
             </fieldset>
             <Input label={t("auth.forgot.newPassword")} type="password" showPasswordToggle autoComplete="new-password" hint={t("auth.register.passwordHint")} error={codeForm.formState.errors.password?.message ?? errorData?.fieldErrors?.password} {...codeForm.register("password")} />
             <Input label={t("auth.forgot.confirmNewPassword")} type="password" showPasswordToggle autoComplete="new-password" error={codeForm.formState.errors.confirmPassword?.message ?? errorData?.fieldErrors?.confirmPassword} {...codeForm.register("confirmPassword")} />

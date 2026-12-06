@@ -78,7 +78,7 @@ test("passwordStrengthScore climbs with length, classes and symbols", () => {
   assert.equal(passwordStrengthScore("Abcdefg1!@#$"), 4); // symbol + 12
 });
 
-test("complete profile: two different phones, name, terms only when needed", async () => {
+test("complete profile: primary phone, optional different alternate, and terms when needed", async () => {
   const { completeProfileSchema } = await import("../app/features/auth/schemas");
   const { profileIsComplete } = await import("../app/lib/profile-complete");
   const base = { fullName: "Mona Ali", phone: "01012345678", phoneAlternate: "01112345678", terms: false };
@@ -90,7 +90,10 @@ test("complete profile: two different phones, name, terms only when needed", asy
   const same = completeProfileSchema(false).safeParse({ ...base, phoneAlternate: "+201012345678" });
   assert.equal(same.success, false);
   assert.equal(!same.success && same.error.issues[0]?.message, "phone:equal");
-  assert.equal(completeProfileSchema(false).safeParse({ ...base, phoneAlternate: "" }).success, false);
-  assert.equal(profileIsComplete({ full_name: "A", phone: "+201012345678", phone_alternate: null }), false);
-  assert.equal(profileIsComplete({ full_name: "A", phone: "+201012345678", phone_alternate: "+201112345678" }), true);
+  const blank = completeProfileSchema(false).parse({ ...base, phoneAlternate: " " });
+  assert.equal(blank.phoneAlternate, null);
+  assert.equal(completeProfileSchema(false).safeParse({ ...base, phoneAlternate: undefined }).success, true);
+  assert.equal(completeProfileSchema(false).safeParse({ ...base, phoneAlternate: "12345" }).success, false);
+  assert.equal(profileIsComplete({ full_name: "A", phone: null }), false);
+  assert.equal(profileIsComplete({ full_name: "A", phone: "+201012345678" }), true);
 });

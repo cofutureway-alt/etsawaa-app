@@ -82,7 +82,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
   const { error } = await client
     .from("profiles")
-    .update({ full_name: parsed.data.fullName, phone: parsed.data.phone, phone_alternate: parsed.data.phoneAlternate })
+    .update({ full_name: parsed.data.fullName, phone: parsed.data.phone, phone_alternate: parsed.data.phoneAlternate ?? null })
     .eq("id", viewer.user.id);
   if (error) {
     if (/duplicate|unique/i.test(error.message)) {
@@ -182,7 +182,6 @@ export default function CompletePage({ loaderData }: Route.ComponentProps) {
           />
           <PhoneInput
             label={t("auth.complete.phoneAlternate")}
-            required
             hint={t("checkout.alternateHint")}
             error={errText(errors.phoneAlternate?.message ?? fe?.phoneAlternate)}
             {...register("phoneAlternate")}

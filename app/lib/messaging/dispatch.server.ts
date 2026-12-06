@@ -132,20 +132,33 @@ export async function sendEventTexts(admin: SupabaseClient, input: {
   return out;
 }
 
-/** A one-time code: first channel in the owner's order, then the next one if it fails. */
-export async function sendCodeText(admin: SupabaseClient, input: {
-  eventKey: "otp.verify" | "otp.checkout" | "otp.reset"; phone: string; code: string; locale: "ar" | "en"; userId?: string | null;
-}): Promise<{ ok: boolean; channel?: "sms" | "whatsapp"; reason?: string }> {
-  const routing = await loadRouting(admin);
-  const route = routeFor(routing, input.eventKey, "account");
-  const order = routing.otpChannels.filter((c) => route[c]);
-  if (!route.enabled || !order.length) return { ok: false, reason: "no_channel" };
+export type CodeChannel = "whatsapp" | "sms";
+
+type CodeEvent = "otp.verify" | "otp.checkout" | "otp.reset";
+
+export function codeDelivery(routing: Routing, eventKey: CodeEvent, requested?: CodeChannel) {
+  const route = routeFor(routing, eventKey, "account");
+  const sender = route.wa_sender_id ?? routing.otpSender;
+  const preferred = eventKey === "otp.verify" ? (["whatsapp", "sms"] as const) : routing.otpChannels;
+  const channels = route.enabled ? preferred.filter((channel) =>
+    route[channel] && routing.otpChannels.includes(channel) && (!requested || requested === channel) &&
+    (channel !== "whatsapp" || pickSender(routing.senders, sender) !== null)
+  ) : [];
+  return { channels, sender };
+}
+
+/** Automatic delivery can fall back; a requested channel is used on its own. */
+export async function sendCodeText(admin: SupabaseClient, routing: Routing, input: {
+  eventKey: CodeEvent; phone: string; code: string; locale: "ar" | "en"; userId?: string | null; channel?: CodeChannel;
+}): Promise<{ ok: boolean; channel?: CodeChannel; reason?: string }> {
+  const { channels, sender } = codeDelivery(routing, input.eventKey, input.channel);
+  if (!channels.length) return { ok: false, reason: "no_channel" };
   let last = "failed";
-  for (const channel of order) {
+  for (const channel of channels) {
     const body = renderText(textFor(routing, input.eventKey, channel, input.locale), { code: input.code });
     const r = await sendText(admin, {
       channel, to: input.phone, body, eventKey: input.eventKey, audience: "account", userId: input.userId ?? null,
-      senderId: route.wa_sender_id ?? routing.otpSender, reference: input.eventKey,
+      senderId: sender, reference: input.eventKey,
     }, routing.senders);
     if (r.status === "sent") return { ok: true, channel };
     last = r.status;

@@ -12,6 +12,7 @@ import {
 } from "~/features/vendor/api";
 import { documentDeadline, type VendorConfig, type VendorRow } from "~/features/vendor/config";
 import { getViewer } from "~/lib/auth/guards";
+import { onboardingAutosaveSchema, onboardingSubmitSchema } from "~/features/vendor/schemas";
 import { idComplete } from "~/features/vendor/id-sides";
 
 /**
@@ -45,7 +46,7 @@ export interface OnboardingLoaderData {
 /** Shape of both fetcher responses the wizard client reads (autosave + submit). */
 export type ActionData =
   | { ok: true; savedAt?: string; redirectTo?: string }
-  | { ok: false; error?: string };
+  | { ok: false; error?: string; issues?: Array<{ path: string[]; message: string; minimum?: number; maximum?: number }> };
 
 /** Body of the route loader: auth/status gating + all wizard reference data. */
 export async function loadOnboardingData(request: Request, params: { lang?: string }) {
@@ -127,11 +128,12 @@ export async function handleOnboardingAction(request: Request, params: { lang?: 
     } catch {
       return data<ActionData>({ ok: false, error: "payload" }, { status: 400 });
     }
-    const step = Number((payload as { step?: unknown }).step ?? 1);
-    const { error } = await client.rpc("fn_vendor_autosave", {
-      p_step: step,
-      p_data: (payload as { data?: unknown }).data ?? {},
-    });
+    const parsed = onboardingAutosaveSchema.safeParse(payload);
+    if (!parsed.success) return data<ActionData>({ ok: false, error: "payload" }, { status: 400 });
+    const draft = parsed.data.data;
+    delete draft.welcome_msg_ar;
+    delete draft.welcome_msg_en;
+    const { error } = await client.rpc("fn_vendor_autosave", { p_step: parsed.data.step, p_data: draft });
     if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
     return { ok: true as const, savedAt: new Date().toISOString() };
   }
@@ -146,13 +148,23 @@ export async function handleOnboardingAction(request: Request, params: { lang?: 
     if (!idComplete(documents)) {
       return data<ActionData>({ ok: false, error: "national_id_required" }, { status: 400 });
     }
-    let payload: Record<string, unknown>;
+    let payload: unknown;
     try {
-      payload = JSON.parse(String(form.get("payload") ?? "{}")) as Record<string, unknown>;
+      payload = JSON.parse(String(form.get("payload") ?? "{}"));
     } catch {
       return data<ActionData>({ ok: false, error: "payload" }, { status: 400 });
     }
-    const { error } = await client.rpc("fn_vendor_onboard", { p_data: payload });
+    const parsed = onboardingSubmitSchema.safeParse(payload);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.map(String),
+        message: issue.message,
+        minimum: issue.code === "too_small" ? Number(issue.minimum) : undefined,
+        maximum: issue.code === "too_big" ? Number(issue.maximum) : undefined,
+      }));
+      return data<ActionData>({ ok: false, issues }, { status: 400 });
+    }
+    const { error } = await client.rpc("fn_vendor_onboard", { p_data: parsed.data });
     if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
     if (request.headers.get("sec-fetch-mode") === "navigate") {
       throw redirect(`/${lang}/vendor/onboarding?done=1`);

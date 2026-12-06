@@ -131,16 +131,16 @@ export function useCheckoutAddressForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addressMode]);
 
-  const err = (field: string): string | undefined => {
-    if (!touched[field]) return undefined;
+  const validate = (field: string): string | undefined => {
+    const phone = addressMode === "saved" ? selectedAddress?.phone ?? "" : primaryPhone;
     switch (field) {
       case "full_name": return fullName.trim() ? undefined : t("checkout.errName");
-      case "phone_primary": return primaryPhone.trim() ? (normalizeEgyptianPhone(primaryPhone).ok ? undefined : t("checkout.errPhone")) : t("checkout.errPhoneRequired");
+      case "phone_primary": return phone.trim() ? (normalizeEgyptianPhone(phone).ok ? undefined : t("checkout.errPhone")) : t("checkout.errPhoneRequired");
       case "phone_alternate": {
-        if (!alternatePhone.trim()) return t("checkout.errAlternateRequired");
+        if (!alternatePhone.trim()) return undefined;
         const a = normalizeEgyptianPhone(alternatePhone);
         if (!a.ok) return t("checkout.errPhone");
-        const p = normalizeEgyptianPhone(primaryPhone);
+        const p = normalizeEgyptianPhone(phone);
         if (p.ok && a.e164 === p.e164) return t("checkout.errPhonesEqual");
         return undefined;
       }
@@ -150,13 +150,16 @@ export function useCheckoutAddressForm({
       default: return undefined;
     }
   };
+  const err = (field: string) => touched[field] ? validate(field) : undefined;
   const blur = (field: string) => setTouched((s) => ({ ...s, [field]: true }));
   const touchAll = () =>
     setTouched({ full_name: true, phone_primary: true, phone_alternate: true, governorate: true, area: true, address1: true });
 
-  const addressDone = addressMode === "saved"
-    ? selectedAddressId !== "" && err("phone_alternate") === undefined && Boolean(alternatePhone)
-    : Boolean(fullName && addr1 && govId && areaId && alternatePhone && err("phone_primary") === undefined && err("phone_alternate") === undefined);
+  const addressDone = !validate("phone_primary") && !validate("phone_alternate") && (
+    addressMode === "saved"
+      ? selectedAddressId !== ""
+      : !validate("full_name") && !validate("address1") && Boolean(govId && areaId)
+  );
 
   return {
     addressMode,

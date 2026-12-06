@@ -1,4 +1,3 @@
-import { codesAvailable } from "~/lib/messaging/otp.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { rememberLocale } from "~/lib/locale-preference.server";
@@ -25,10 +24,8 @@ export async function finishVerifiedSignup(client: SupabaseClient, lang: Locale,
       variables: { name, site_name: getI18n(lang).t("app.name"), site_url: getSiteUrl(requestUrl) },
     }).catch(() => console.error("[verify] welcome delivery failed"));
   }
-  // one more short step: confirm the phone by a code (skippable), while codes can be sent
-  const admin = getSupabaseAdminClient();
-  if (user && admin && (await codesAvailable(admin, "verify"))) {
-    const { data: profile } = await admin.from("profiles").select("phone, phone_verified_at").eq("id", user.id).maybeSingle();
+  if (user) {
+    const { data: profile } = await client.from("profiles").select("phone, phone_verified_at").eq("id", user.id).maybeSingle();
     if (profile?.phone && !profile.phone_verified_at) return `/${lang}/auth/phone?next=${encodeURIComponent(target)}`;
   }
   return target;

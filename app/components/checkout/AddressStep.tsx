@@ -121,7 +121,7 @@ export function AddressStep({
                 onBlur={() => addr.blur("phone_primary")} error={addr.err("phone_primary")} autoComplete="tel"
               />
               <PhoneInput
-                id="ck-phone2" label={t("checkout.alternatePhone")} required
+                id="ck-phone2" label={t("checkout.alternatePhone")}
                 value={addr.alternatePhone} onChange={(e) => addr.setAlternatePhone(e.target.value)}
                 onBlur={() => addr.blur("phone_alternate")} error={addr.err("phone_alternate")}
                 hint={t("checkout.alternateHint")}
@@ -173,11 +173,10 @@ export function AddressStep({
             <LocationPicker value={addr.pin} onChange={(v) => { addr.setPinDirty(true); addr.setPin(v); }} onStreet={addr.prefillFromPin} />
           </div>
 
-          {/* alternate phone is required even for saved addresses */}
           {addr.addressMode === "saved" ? (
             <div className="mt-1 max-w-sm">
               <PhoneInput
-                id="ck-phone2-saved" label={t("checkout.alternatePhone")} required
+                id="ck-phone2-saved" label={t("checkout.alternatePhone")}
                 value={addr.alternatePhone} onChange={(e) => addr.setAlternatePhone(e.target.value)}
                 onBlur={() => addr.blur("phone_alternate")} error={addr.err("phone_alternate")}
                 hint={t("checkout.alternateHint")}

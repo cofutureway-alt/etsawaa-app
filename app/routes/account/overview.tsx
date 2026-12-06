@@ -1,3 +1,4 @@
+import { profileIsComplete } from "~/lib/profile-complete";
 import { Link, data } from "react-router";
 import type { Route } from "./+types/overview";
 import { useTranslation } from "react-i18next";
@@ -25,10 +26,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const [orders, refunds, profileRes] = await Promise.all([
     listOwnOrders(client, "all", 5),
     listRefundRequests(client, 5),
-    client.from("profiles").select("full_name, phone, phone_alternate").eq("id", viewer.user.id).maybeSingle(),
+    client.from("profiles").select("full_name, phone").eq("id", viewer.user.id).maybeSingle(),
   ]);
-  const p = profileRes.data as { full_name: string; phone: string | null; phone_alternate: string | null } | null;
-  const missingProfile = !p?.full_name || !p?.phone || !p?.phone_alternate;
+  const p = profileRes.data as { full_name: string; phone: string | null } | null;
+  const missingProfile = !profileIsComplete(p);
   return {
     lang,
     orders: JSON.parse(JSON.stringify(orders)),

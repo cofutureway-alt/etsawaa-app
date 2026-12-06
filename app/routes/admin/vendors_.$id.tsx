@@ -48,7 +48,7 @@ interface Summary {
 }
 interface Vendor {
   id: string; owner_id: string; slug: string; store_name_ar: string; store_name_en: string;
-  short_desc_ar: string; short_desc_en: string; welcome_msg_ar: string; welcome_msg_en: string;
+  short_desc_ar: string; short_desc_en: string;
   logo_path: string | null; banner_path: string | null; category_ids: string[];
   first_name: string; last_name: string; phone: string | null; address1: string; address2: string; postal_code: string;
   status: VendorStatus; verification_status: string; verification_note: string | null; rejection_reason: string | null;
@@ -68,7 +68,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const access = storeAccess(viewer);
   const [store, stats, docs, penalties, ads, levels] = await Promise.all([
     client.from("vendors").select(`id, owner_id, slug, store_name_ar, store_name_en, short_desc_ar, short_desc_en,
-      welcome_msg_ar, welcome_msg_en, logo_path, banner_path, category_ids, first_name, last_name, phone, address1, address2, postal_code,
+      logo_path, banner_path, category_ids, first_name, last_name, phone, address1, address2, postal_code,
       status, verification_status, verification_note, rejection_reason, grace_started_at, grace_until, level_id, hidden_from_listings,
       socials, created_at, updated_at, submitted_at, reviewed_at, terms_signature, terms_accepted_at, onboarding_step,
       vendor_levels(id, name_ar, name_en, rewards), areas(name_ar, name_en), governorates(name_ar, name_en)`).eq("id", id).maybeSingle(),
@@ -163,8 +163,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
     [field("vendorOnboarding.step1.nameAr", v.store_name_ar), field("vendorOnboarding.step1.nameEn", v.store_name_en),
       field("stores.field.slug", v.slug ? <bdi>{v.slug}</bdi> : null), field("stores.field.categories", categories.map(localized).join(" · ")),
       field("stores.field.logo", displayMedia(v.logo_path, 64)), field("stores.field.banner", displayMedia(v.banner_path, 48)),
-      field("vendorOnboarding.step1.shortDescAr", v.short_desc_ar), field("vendorOnboarding.step1.shortDescEn", v.short_desc_en),
-      field("vendorOnboarding.step1.welcomeAr", v.welcome_msg_ar), field("vendorOnboarding.step1.welcomeEn", v.welcome_msg_en)],
+      field("vendorOnboarding.step1.shortDescAr", v.short_desc_ar), field("vendorOnboarding.step1.shortDescEn", v.short_desc_en)],
     [field("stores.field.first_name", v.first_name), field("stores.field.last_name", v.last_name),
       field("stores.field.phone", v.phone ? <bdi dir="ltr">{v.phone}</bdi> : null), field("stores.field.governorate", governorate),
       field("stores.field.area", localized(v.areas)), field("stores.field.address", v.address1),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Route } from "./+types/verify";
 import { Link, data, redirect, useActionData, useFetcher, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -6,12 +6,13 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { otpCodeSchema } from "~/features/auth/schemas";
 import { rememberLocale } from "~/lib/locale-preference.server";
 import { getSiteUrl } from "~/lib/env.server";
-import { resendSecondsLeft } from "~/features/auth/otp";
+import { CODE_LENGTH, resendSecondsLeft } from "~/features/auth/otp";
 import { Button, Card, CardBody, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
 import { safeNext } from "~/lib/auth/next";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
 import { finishVerifiedSignup } from "~/features/auth/verified-signup.server";
+import { CodeCells } from "~/components/phone/CodeCells";
 import { VerifySkeleton } from "~/skeletons/auth/verify";
 
 
@@ -132,7 +133,7 @@ export default function VerifyPage({ loaderData }: Route.ComponentProps) {
   const actionData = useActionData<typeof action>();
   const navigate = useNavigate();
 
-  const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
+  const [token, setToken] = useState("");
   // Resend countdown survives a refresh: it starts when the code was really
   // sent (`sent` from register, or the last resend, kept in localStorage per
   // address) instead of at every page load.
@@ -153,7 +154,6 @@ export default function VerifyPage({ loaderData }: Route.ComponentProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cooldownKey]);
   const [secondsLeft, setSecondsLeft] = useState(() => resendSecondsLeft(cooldownStart, Date.now()));
-  const cellsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setSecondsLeft(resendSecondsLeft(cooldownStart, Date.now())), 500);
@@ -171,8 +171,7 @@ export default function VerifyPage({ loaderData }: Route.ComponentProps) {
     }
   }, [resendFetcher.state, resendFetcher.data, cooldownKey]);
 
-  const token = useMemo(() => digits.join(""), [digits]);
-  const canSubmit = token.length === 6;
+  const canSubmit = token.length === CODE_LENGTH;
 
   const result = (fetcher.data ?? actionData) as VerifyActionData | ResendActionData | undefined;
   const failure = result && !result.ok ? result : null;
@@ -180,26 +179,6 @@ export default function VerifyPage({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (result && result.ok && "redirectTo" in result) navigate(result.redirectTo, { replace: true });
   }, [result, navigate]);
-
-  function setDigit(index: number, value: string) {
-    const clean = value.replace(/\D/g, "");
-    if (!clean) {
-      setDigits((current) => current.map((d, i) => (i === index ? "" : d)));
-      return;
-    }
-    const chars = clean.split("");
-    setDigits((current) => {
-      const next = [...current];
-      for (const char of chars) {
-        if (index > 5) break;
-        next[index] = char;
-        index += 1;
-      }
-      return next;
-    });
-    const nextIndex = Math.min(index + chars.length, 5);
-    cellsRef.current[nextIndex]?.focus();
-  }
 
   return (
     <Card className="w-full max-w-md">
@@ -238,31 +217,7 @@ export default function VerifyPage({ loaderData }: Route.ComponentProps) {
           <input type="hidden" name="otp_type" value={otpType} />
           <fieldset>
             <legend className="mb-2 text-sm font-bold text-text">{t("auth.verify.code")}</legend>
-            <div className="flex justify-center gap-2" dir="ltr">
-              {digits.map((digit, index) => (
-                <input
-                  key={index}
-                  ref={(element) => {
-                    cellsRef.current[index] = element;
-                  }}
-                  value={digit}
-                  onChange={(event) => setDigit(index, event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Backspace" && !digits[index] && index > 0) {
-                      cellsRef.current[index - 1]?.focus();
-                    }
-                  }}
-                  onFocus={(event) => event.target.select()}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  aria-label={t("auth.verify.digit", { index: index + 1 })}
-                  className={`num size-12 rounded-md border-2 text-center text-lg font-extrabold text-text outline-none transition-colors duration-150 focus:shadow-focus ${
-                    digit ? "border-primary bg-surface-tint" : "border-border bg-surface"
-                  }`}
-                />
-              ))}
-            </div>
+            <CodeCells value={token} onChange={setToken} invalid={Boolean(failure)} label={t("auth.verify.code")} />
           </fieldset>
           <Button type="submit" size="lg" block loading={fetcher.state !== "idle"} disabled={!canSubmit}>
             {t("auth.verify.submit")}

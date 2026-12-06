@@ -17,7 +17,7 @@ export interface OrderRow {
   payment_mode?: "live" | "test";
   email: string;
   phone_primary: string;
-  phone_alternate: string;
+  phone_alternate: string | null;
   ship_name: string;
   governorate_id: number;
   area_id: number;

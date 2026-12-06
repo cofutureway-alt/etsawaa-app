@@ -63,7 +63,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   await rememberLocale(client, lang);
   const { data: profile } = await client
     .from("profiles")
-    .select("full_name, phone, phone_alternate")
+    .select("full_name, phone")
     .eq("id", user.id)
     .single();
   const next = safeNext(url.searchParams.get("next"), "");

@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { loadRouting, routeFor, sendCodeText } from "./dispatch.server";
+import { codeDelivery, loadRouting, sendCodeText, type CodeChannel } from "./dispatch.server";
 import { rasvioSecrets } from "./rasvio.server";
 
 /**
@@ -20,12 +20,19 @@ function hashCode(id: string, code: string): string {
 }
 
 export type SendCodeResult =
-  | { ok: true; channel: "sms" | "whatsapp"; resendIn: number }
+  | { ok: true; channel: CodeChannel; resendIn: number }
   | { ok: false; reason: "too_soon" | "too_many" | "send_failed" | "no_channel"; resendIn?: number };
 
 export async function sendPhoneCode(admin: SupabaseClient, input: {
-  phone: string; purpose: CodePurpose; userId?: string | null; locale: "ar" | "en"; ip?: string | null;
+  phone: string; purpose: CodePurpose; userId?: string | null; locale: "ar" | "en"; ip?: string | null; channel?: CodeChannel;
 }): Promise<SendCodeResult> {
+  const eventKey = EVENT[input.purpose];
+  // An unavailable explicit channel should not invalidate an outstanding code.
+  const routing = input.channel ? await loadRouting(admin) : null;
+  if (routing && !codeDelivery(routing, eventKey, input.channel).channels.length) {
+    return { ok: false, reason: "no_channel" };
+  }
+
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const id = randomUUID();
   const { data: issued, error } = await admin.rpc("fn_issue_phone_code", {
@@ -36,13 +43,13 @@ export async function sendPhoneCode(admin: SupabaseClient, input: {
   if (!issued.ok) return issued as SendCodeResult;
   const row = { id };
 
-  const sent = await sendCodeText(admin, { eventKey: EVENT[input.purpose], phone: input.phone, code, locale: input.locale, userId: input.userId });
-  if (!sent.ok) {
+  const sent = await sendCodeText(admin, routing ?? await loadRouting(admin), { eventKey, phone: input.phone, code, locale: input.locale, userId: input.userId, channel: input.channel });
+  if (!sent.ok || !sent.channel) {
     await admin.from("phone_codes").update({ consumed_at: new Date().toISOString() }).eq("id", row.id);
-    return { ok: false, reason: sent.reason === "no_channel" ? "no_channel" : "send_failed" };
+    return { ok: false, reason: sent.reason === "no_channel" ? "no_channel" : "send_failed", resendIn: RESEND_SECONDS };
   }
   await admin.from("phone_codes").update({ channel: sent.channel }).eq("id", row.id);
-  return { ok: true, channel: sent.channel!, resendIn: RESEND_SECONDS };
+  return { ok: true, channel: sent.channel, resendIn: RESEND_SECONDS };
 }
 
 export type CheckCodeResult = { ok: true; userId: string | null } | { ok: false; reason: "wrong" | "expired" | "too_many_tries" };
@@ -70,12 +77,11 @@ export async function isPhoneVerified(admin: SupabaseClient, userId: string, pho
 
 /**
  * Codes can only be asked for when Rasvio is connected and the code event has
- * a channel on. Until then checkout and sign-up never block on a phone code.
+ * a usable channel. Checkout only requests proof when delivery is configured.
  */
 export async function codesAvailable(admin: SupabaseClient, purpose: CodePurpose): Promise<boolean> {
   const { apiKey, apiBase } = await rasvioSecrets();
   if (!apiKey || !apiBase) return false;
   const routing = await loadRouting(admin);
-  const route = routeFor(routing, EVENT[purpose], "account");
-  return route.enabled && routing.otpChannels.some((c) => route[c]);
+  return codeDelivery(routing, EVENT[purpose]).channels.length > 0;
 }

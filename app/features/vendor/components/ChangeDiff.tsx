@@ -29,7 +29,8 @@ const IMAGE_FIELDS = new Set(["logo_path", "banner_path"]);
 
 export function ChangeDiff({ changes, previous, lookups }: { changes: Record<string, unknown>; previous: Record<string, unknown>; lookups: ChangeLookups }) {
   const { t } = useTranslation();
-  const fields = Object.keys(changes);
+  const fields = Object.keys(changes).filter((field) => field !== "welcome_msg_ar" && field !== "welcome_msg_en");
+  if (fields.length === 0) return <p className="text-sm text-text-muted">{t("storeChange.noVisibleChanges")}</p>;
 
   const render = (field: string, value: unknown) => {
     if (value == null || value === "" || (Array.isArray(value) && value.length === 0)) return <span className="text-text-faint">—</span>;

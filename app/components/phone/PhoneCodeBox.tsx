@@ -3,136 +3,138 @@ import { useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/Button";
 import { AlertIcon, CheckIcon } from "~/components/ui/icons";
+import { CODE_LENGTH } from "~/features/auth/otp";
+import { CodeCells } from "./CodeCells";
 import { maskNumber } from "~/lib/messaging/text";
 import type { PhoneCodeResult } from "~/routes/api/phone-code";
 
-/** Six digit cells; pasting a whole code fills them all. */
-export function CodeCells({ value, onChange, invalid, disabled, label }: {
-  value: string; onChange: (v: string) => void; invalid?: boolean; disabled?: boolean; label: (i: number) => string;
-}) {
-  const cells = useRef<Array<HTMLInputElement | null>>([]);
-  const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
-  function put(index: number, raw: string) {
-    const chars = raw.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, "");
-    if (!chars) { onChange((value.slice(0, index) + value.slice(index + 1)).slice(0, 6)); return; }
-    const next = (value.slice(0, index) + chars + value.slice(index + chars.length)).slice(0, 6);
-    onChange(next);
-    cells.current[Math.min(index + chars.length, 5)]?.focus();
-  }
-  return (
-    <div className="flex justify-center gap-2" dir="ltr">
-      {digits.map((d, i) => (
-        <input
-          key={i}
-          ref={(el) => { cells.current[i] = el; }}
-          value={d}
-          disabled={disabled}
-          onChange={(e) => put(i, e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Backspace" && !digits[i] && i > 0) cells.current[i - 1]?.focus(); }}
-          onFocus={(e) => e.target.select()}
-          inputMode="numeric"
-          autoComplete={i === 0 ? "one-time-code" : "off"}
-          maxLength={6}
-          aria-label={label(i + 1)}
-          aria-invalid={invalid || undefined}
-          className={`num size-11 rounded-md border-2 text-center text-lg font-extrabold text-text outline-none transition-colors duration-150 focus:shadow-focus disabled:opacity-60 sm:size-12 ${
-            invalid ? "border-danger bg-danger-soft" : d ? "border-primary bg-surface-tint" : "border-border bg-surface"
-          }`}
-        />
-      ))}
-    </div>
-  );
-}
+type Channel = NonNullable<Extract<PhoneCodeResult, { ok: true }>["channel"]>;
 
-/**
- * Ask for a code on WhatsApp / SMS, then check it (POST /api/phone-code).
- * Sends once on mount; the resend button waits out the server's countdown.
- */
-export function PhoneCodeBox({ phone, purpose, lang, onVerified, autoSend = true }: {
-  phone: string; purpose: "verify" | "checkout"; lang: "ar" | "en"; onVerified: () => void; autoSend?: boolean;
+/** Checkout sends on arrival. Account verification waits for an explicit request. */
+export function PhoneCodeBox({ phone, purpose, lang, onVerified, onSkip }: {
+  phone: string;
+  purpose: "verify" | "checkout";
+  lang: "ar" | "en";
+  onVerified: () => void;
+  onSkip?: () => void;
 }) {
   const { t } = useTranslation();
   const send = useFetcher<PhoneCodeResult>();
   const check = useFetcher<PhoneCodeResult>();
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(0);
+  const [channel, setChannel] = useState<Channel | null>(null);
+  const [showResend, setShowResend] = useState(false);
   const sentOnce = useRef(false);
+  const verified = Boolean(check.data?.ok && check.data.verified);
 
-  const request = () => send.submit({ intent: "send", purpose, phone, lang }, { method: "post", action: "/api/phone-code" });
+  function request(requestedChannel?: Channel) {
+    setCode("");
+    send.submit({ intent: "send", purpose, phone, lang, ...(requestedChannel ? { channel: requestedChannel } : {}) }, {
+      method: "post", action: "/api/phone-code",
+    });
+  }
+
+  function confirm(value: string) {
+    check.submit({ intent: "check", purpose, phone, code: value, lang }, { method: "post", action: "/api/phone-code" });
+  }
+
   useEffect(() => {
-    if (autoSend && !sentOnce.current) { sentOnce.current = true; request(); }
+    if (purpose === "checkout" && !sentOnce.current) {
+      sentOnce.current = true;
+      request();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [purpose]);
   useEffect(() => {
-    const d = send.data;
-    if (d && "resendIn" in d && d.resendIn) setLeft(d.resendIn);
+    const result = send.data;
+    if (result?.resendIn) setLeft(result.resendIn);
+    if (result?.ok && result.channel) setChannel(result.channel);
   }, [send.data]);
   useEffect(() => {
     if (left <= 0) return;
     const id = setTimeout(() => setLeft((s) => s - 1), 1000);
     return () => clearTimeout(id);
   }, [left]);
-  useEffect(() => { if (check.data?.ok) onVerified(); }, [check.data, onVerified]);
-  // the sixth digit submits by itself
   useEffect(() => {
-    if (code.length === 6 && check.state === "idle" && !check.data?.ok) {
-      check.submit({ intent: "check", purpose, phone, code, lang }, { method: "post", action: "/api/phone-code" });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+    if (verified) onVerified();
+  }, [verified, onVerified]);
 
-  const sent = send.data?.ok ? send.data : null;
-  const sendError = send.data && !send.data.ok ? send.data.reason : null;
-  const checkError = check.data && !check.data.ok ? check.data.reason : null;
-  const verified = Boolean(check.data?.ok);
+  const sending = send.state !== "idle";
+  const checking = check.state !== "idle";
+  const sendError = !sending && send.data && !send.data.ok ? send.data.reason : null;
+  const checkError = !checking && check.data && !check.data.ok ? check.data.reason : null;
+  const error = sendError ?? (code ? checkError : null);
+  const status = sending ? t("phoneCode.sending")
+    : channel ? t(channel === "whatsapp" ? "phoneCode.sentWhatsapp" : "phoneCode.sentSms")
+    : purpose === "checkout" ? t("phoneCode.willSend") : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3 rounded-lg bg-surface-tint p-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-action">
-          {sent?.channel === "whatsapp" ? <WhatsAppGlyph /> : <SmsGlyph />}
-        </span>
-        <p className="text-sm text-text">
-          {send.state !== "idle" && !sent
-            ? t("phoneCode.sending")
-            : sent
-              ? t(sent.channel === "whatsapp" ? "phoneCode.sentWhatsapp" : "phoneCode.sentSms")
-              : t("phoneCode.willSend")}
-          {" "}
-          <span className="num whitespace-nowrap font-bold" dir="ltr">{maskNumber(phone)}</span>
-        </p>
+      <div role="status" className="rounded-lg bg-surface-tint p-3 text-center text-sm text-text">
+        {status ? <span>{status} </span> : null}
+        <span className="num whitespace-nowrap font-bold" dir="ltr">{channel || purpose === "checkout" ? maskNumber(phone) : phone}</span>
       </div>
 
-      <fieldset disabled={verified}>
-        <legend className="mb-2 text-sm font-bold text-text">{t("phoneCode.enter")}</legend>
-        <CodeCells value={code} onChange={setCode} invalid={Boolean(checkError)} label={(i) => t("auth.verify.digit", { index: i })} />
-      </fieldset>
+      {channel ? (
+        <fieldset disabled={verified || checking || sending}>
+          <legend className="mb-2 text-sm font-bold text-text">{t("phoneCode.enter")}</legend>
+          <CodeCells
+            value={code}
+            onChange={(value) => {
+              setCode(value);
+              if (value !== code && value.length === CODE_LENGTH) confirm(value);
+            }}
+            invalid={Boolean(checkError && code)}
+            label={t("phoneCode.enter")}
+          />
+        </fieldset>
+      ) : null}
 
       {verified ? (
         <p role="status" className="flex items-center justify-center gap-1.5 text-sm font-bold text-success">
           <CheckIcon aria-hidden="true" /> {t("phoneCode.verified")}
         </p>
-      ) : checkError || sendError ? (
+      ) : error ? (
         <p role="alert" className="flex items-start gap-1.5 rounded-md border border-danger/40 bg-danger-soft p-2.5 text-sm font-bold text-danger">
           <AlertIcon aria-hidden="true" className="mt-0.5 shrink-0" />
-          {t(`phoneCode.err.${checkError ?? sendError}`, { defaultValue: t("phoneCode.err.failed") })}
+          {t(`phoneCode.err.${error}`, { defaultValue: t("phoneCode.err.failed") })}
         </p>
       ) : null}
 
-      <Button type="button" size="lg" block loading={check.state !== "idle"} disabled={code.length !== 6 || verified}
-        onClick={() => check.submit({ intent: "check", purpose, phone, code, lang }, { method: "post", action: "/api/phone-code" })}>
-        {t("phoneCode.confirm")}
-      </Button>
-
-      <div className="text-center text-sm">
-        {left > 0 ? (
-          <span className="text-text-muted">{t("auth.verify.resendIn", { seconds: left })}</span>
-        ) : (
-          <Button type="button" variant="ghost" size="sm" loading={send.state !== "idle"} onClick={() => { setCode(""); request(); }}>
-            {sent ? t("phoneCode.resend") : t("phoneCode.send")}
+      {!verified && (channel ? (
+        <>
+          <Button size="lg" block loading={checking} disabled={code.length !== CODE_LENGTH || sending} onClick={() => confirm(code)}>
+            {t("phoneCode.confirm")}
           </Button>
-        )}
-      </div>
+          <div className="flex flex-col items-center gap-2 text-sm">
+            <Button variant="ghost" size="sm" aria-expanded={showResend} onClick={() => setShowResend(!showResend)}>
+              {t("phoneCode.missing")}
+            </Button>
+            {showResend ? (
+              <>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="outline" size="sm" disabled={left > 0 || sending || checking} onClick={() => request(channel)}>
+                    {t("phoneCode.resend")}
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={left > 0 || sending || checking} onClick={() => request("sms")}>
+                    {t("phoneCode.useSms")}
+                  </Button>
+                </div>
+                {left > 0 ? <p className="text-text-muted">{t("auth.verify.resendIn", { seconds: left })}</p> : null}
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <Button size="lg" block loading={sending} disabled={left > 0} onClick={() => request()}>
+            {t(purpose === "verify" ? "phoneCode.title" : "phoneCode.send")}
+          </Button>
+          {left > 0 ? <p className="text-center text-sm text-text-muted">{t("auth.verify.resendIn", { seconds: left })}</p> : null}
+        </>
+      ))}
+      {onSkip && !verified ? <Button variant="outline" block onClick={onSkip}>{t("phoneCode.later")}</Button> : null}
     </div>
   );
 }

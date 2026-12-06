@@ -99,8 +99,6 @@ export interface VendorRow {
   store_name_en: string;
   short_desc_ar: string;
   short_desc_en: string;
-  welcome_msg_ar: string;
-  welcome_msg_en: string;
   logo_path: string | null;
   banner_path: string | null;
   category_ids: string[];
@@ -125,7 +123,7 @@ export interface VendorRow {
 }
 
 export const VENDOR_COLUMNS = `id, slug, store_name_ar, store_name_en, short_desc_ar,
-  short_desc_en, welcome_msg_ar, welcome_msg_en, logo_path, banner_path, category_ids,
+  short_desc_en, logo_path, banner_path, category_ids,
   first_name, last_name, phone, governorate_id, area_id, address1, address2, postal_code,
   socials, status, rejection_reason, verification_status, verification_note, grace_until,
   onboarding_step, terms_version, terms_accepted_at, terms_signature` as const;

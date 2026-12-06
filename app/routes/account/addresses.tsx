@@ -26,7 +26,7 @@ import { AccountAddressesSkeleton } from "~/skeletons/account/addresses";
  *  - the add-form ONCE initializes اسم المستلم/الهاتف الأساسي/الاحتياطي from
  *    the profile (SSR data — never an empty flash; the route itself renders a
  *    page skeleton while navigating so no blank form exists)
- *  - the alternate phone is visible, labeled "required for shipping", with
+ *  - the optional alternate phone is visible, with
  *    inline validation (must be valid and differ from the primary)
  *  - areas load per governorate on demand (abort + session cache)
  *  - the pin (lat/lng/accuracy) is optional, saved on the address, shown on
@@ -86,11 +86,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     const id = String(form.get("id") ?? "");
     const primary = normalizeEgyptianPhone(String(form.get("phone") ?? ""));
     if (!primary.ok) return data({ ok: false, reason: "phone" }, { status: 400 });
-    // H-21: alternate phone is REQUIRED for shipping; validated as strictly as
-    // the primary and must differ from it (same rule checkout enforces)
-    const alternate = normalizeEgyptianPhone(String(form.get("phone_alternate") ?? ""));
-    if (!alternate.ok) return data({ ok: false, reason: "alternate" }, { status: 400 });
-    if (alternate.e164 === primary.e164) return data({ ok: false, reason: "phones_equal" }, { status: 400 });
+    const alternateRaw = String(form.get("phone_alternate") ?? "").trim();
+    const alternate = alternateRaw ? normalizeEgyptianPhone(alternateRaw) : null;
+    if (alternate && !alternate.ok) return data({ ok: false, reason: "alternate" }, { status: 400 });
+    if (alternate?.e164 === primary.e164) return data({ ok: false, reason: "phones_equal" }, { status: 400 });
     const governorateId = Number(form.get("governorate_id") ?? 0);
     const areaId = Number(form.get("area_id") ?? 0);
     // area must belong to the chosen governorate (composite FK backs this too)
@@ -117,7 +116,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       label: String(form.get("label") ?? "") || null,
       full_name: String(form.get("full_name") ?? "").trim(),
       phone: primary.e164,
-      phone_alternate: alternate.e164,
+      phone_alternate: alternate?.e164 ?? null,
       governorate_id: governorateId,
       area_id: areaId,
       address1: String(form.get("address1") ?? "").trim(),
@@ -337,7 +336,7 @@ export default function AccountAddressesPage({ loaderData }: Route.ComponentProp
             error={reason === "phone" ? t("addresses.error_phone") : undefined}
           />
           <PhoneInput
-            id="ad-phone2" label={t("checkout.alternatePhone")} name="phone_alternate" required
+            id="ad-phone2" label={t("checkout.alternatePhone")} name="phone_alternate"
             hint={t("addresses.alternateHint")} value={form.phone_alternate} onChange={(e) => set("phone_alternate", e.target.value)}
             error={reason === "alternate" ? t("addresses.error_phone") : reason === "phones_equal" ? t("checkout.errPhonesEqual") : undefined}
           />

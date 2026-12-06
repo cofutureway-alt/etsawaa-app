@@ -184,8 +184,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-          <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.jpg" />
+          <SiteIcons />
           {/* The LCP image (and every product image) lives on the storage
               origin — a NEW third-party host. Warming DNS+TCP+TLS in head
               removes ~2-3 round trips from the banner's critical path. */}
@@ -258,7 +257,7 @@ export function ErrorBoundary() {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>{status === 404 ? COPY[lang].notFoundTitle : COPY[lang].errorTitle}</title>
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+        <SiteIcons />
         <Meta />
         <Links />
       </head>
@@ -356,6 +355,7 @@ function StandaloneForbidden({ lang }: { lang: Locale }) {
   return (
     <html lang={lang} dir={dirFor(lang)}>
       <head>
+        <SiteIcons />
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>{c.forbiddenTitle}</title>
@@ -374,5 +374,16 @@ function StandaloneForbidden({ lang }: { lang: Locale }) {
         <Scripts />
       </body>
     </html>
+  );
+}
+
+function SiteIcons() {
+  return (
+    <>
+      <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
+      <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+      <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+      <link rel="manifest" href="/site.webmanifest" />
+    </>
   );
 }

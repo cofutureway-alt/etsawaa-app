@@ -116,7 +116,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
           </span>
         </div>
 
-        <ErrorSummary items={wizard.stepErrors} />
+        <ErrorSummary items={wizard.stepErrors} onSelect={wizard.focusError} />
 
         <Card>
           <CardBody className="flex flex-col gap-4 p-3.5 sm:p-5">

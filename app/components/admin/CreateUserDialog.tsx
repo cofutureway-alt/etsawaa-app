@@ -143,8 +143,8 @@ export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staf
             <Input name="email" type="email" label={t("cu.email")} dir="ltr" autoComplete="off" required
               error={fe.email === "email_exists" ? t("cu.err_emailExists") : fe.email ? t("cu.err_email") : undefined} />
             <PhoneInput name="phone" label={t("cu.phone")} hint={t("cu.optional")} error={fe.phone ? t("cu.err_phone") : undefined} />
-            <PhoneInput name="phone_alternate" label={t("users.altPhone")} hint={t("cu.optional")}
-              error={fe.phone_alternate ? t("cu.err_phone") : undefined} />
+            <PhoneInput name="phone_alternate" label={t("checkout.alternatePhone")}
+              error={fe.phone_alternate === "phones_equal" ? t("checkout.errPhonesEqual") : fe.phone_alternate ? t("cu.err_phone") : undefined} />
             {/* emails and the account default to the panel's current language */}
             <input type="hidden" name="locale" value={lang === "en" ? "en" : "ar"} />
           </div>

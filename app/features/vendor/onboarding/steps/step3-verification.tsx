@@ -24,7 +24,7 @@ export function Step3Verification({
 }) {
   const { t } = useTranslation();
   return (
-    <>
+    <div id="national_id" tabIndex={-1} className="flex flex-col gap-4">
       <div className="flex items-start gap-2 rounded-md border border-info/30 bg-info-soft p-3.5">
         <ShieldIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-info" />
         <div className="text-sm leading-relaxed text-text">
@@ -37,6 +37,6 @@ export function Step3Verification({
       ) : (
         <EmptyState title={t("vendorOnboarding.docs.needStore")} body={t("vendorOnboarding.docs.needStoreBody")} />
       )}
-    </>
+    </div>
   );
 }

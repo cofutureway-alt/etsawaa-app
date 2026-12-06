@@ -168,6 +168,8 @@ async function editAccount(actorId: string, userId: string, form: FormData, requ
   const phone2 = phoneFor(value("phone_alternate"));
   if (!phone.ok || !phone2.ok) return data({ ok: false, reason: "users.editErrPhone" }, { status: 400 });
 
+  if (phone2.value && phone2.value === phone.value) return data({ ok: false, reason: "checkout.errPhonesEqual" }, { status: 400 });
+
   const { data: before } = await admin.from("profiles").select("full_name, email, phone, phone_alternate, avatar_url").eq("id", userId).maybeSingle();
   if (!before) return data({ ok: false, reason: "users.editErrMissing" }, { status: 404 });
   if (phone.value && phone.value !== before.phone) {
@@ -250,7 +252,7 @@ function EditAccountDialog({ open, onClose, profile }: {
         <Input name="full_name" label={t("users.editName")} defaultValue={profile.full_name} required />
         <Input name="email" type="email" dir="ltr" label={t("users.editEmail")} defaultValue={profile.email ?? ""} />
         <Input name="phone" type="tel" dir="ltr" label={t("users.editPhone")} defaultValue={profile.phone ?? ""} />
-        <Input name="phone_alternate" type="tel" dir="ltr" label={t("users.editPhone2")} defaultValue={profile.phone_alternate ?? ""} />
+        <Input name="phone_alternate" type="tel" dir="ltr" label={t("checkout.alternatePhone")} defaultValue={profile.phone_alternate ?? ""} />
         <Input name="password" type="password" showPasswordToggle autoComplete="new-password" label={t("users.editPassword")} hint={t("users.editPasswordHint")} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>

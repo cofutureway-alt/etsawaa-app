@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import type { StepError } from "./useOnboarding";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -21,12 +22,12 @@ export function WizardShell({ lang, children }: { lang: string; children: ReactN
 }
 
 /** Focusable list of validation errors; each entry scrolls to its field. */
-export function ErrorSummary({ items }: { items: Array<{ field: string; label: string }> }) {
+export function ErrorSummary({ items, onSelect }: { items: StepError[]; onSelect: (item: StepError) => void }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
-  }, [items.length]);
+  }, [items]);
   if (items.length === 0) return null;
   return (
     <div
@@ -45,11 +46,7 @@ export function ErrorSummary({ items }: { items: Array<{ field: string; label: s
             <button
               type="button"
               className="cursor-pointer text-start text-sm font-bold text-danger underline underline-offset-2"
-              onClick={() => {
-                const el = document.getElementById(item.field);
-                el?.scrollIntoView({ block: "center" });
-                (el as HTMLElement | null)?.focus?.();
-              }}
+              onClick={() => onSelect(item)}
             >
               {item.label}
             </button>

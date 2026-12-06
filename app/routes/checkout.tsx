@@ -26,8 +26,7 @@ import { CheckoutSkeleton } from "~/skeletons/checkout";
 /**
  * Checkout (JOURNEYS §6): single-page accordion — account/address → shipping
  * → payment → confirm — with a sticky order summary. The email is displayed
- * READ-ONLY (AGENT §29); the alternate phone is required and must differ from
- * the primary; shipping is one fee by governorate; COD rules are re-decided
+ * READ-ONLY (AGENT §29); an alternate phone must differ from the primary if provided; shipping is one fee by governorate; COD rules are re-decided
  * server-side on placement (forged requests fail in fn_create_order).
  *
  * Structural layout: the loader/action bodies live in
@@ -162,13 +161,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
   // address-step Continue: reveal every inline error, advance only when valid
   const continueFromAddress = () => {
     addr.touchAll();
-    const pNorm = normalizeEgyptianPhone(addr.primaryPhone);
-    const aNorm = normalizeEgyptianPhone(addr.alternatePhone);
-    const valid =
-      addr.addressMode === "saved"
-        ? addr.selectedAddressId !== "" && pNorm.ok && aNorm.ok && pNorm.e164 !== aNorm.e164
-        : Boolean(addr.fullName && addr.addr1 && addr.govId && addr.areaId && addr.err("phone_primary") === undefined && addr.err("phone_alternate") === undefined);
-    if (valid) setStep("shipping");
+    if (addr.addressDone) setStep("shipping");
   };
 
   const stepStates: Record<Step, StepViewState> = {
@@ -194,15 +187,13 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
     fd.set("attempt_key", loaderData.attemptKey);
     fd.set("coupon_code", couponCode);
     if (walletPart > 0) fd.set("wallet_piastres", String(walletPart));
+    fd.set("phone_alternate", addr.alternatePhone);
     if (addr.addressMode === "saved") {
       fd.set("address_id", addr.selectedAddressId);
-      fd.set("phone_alternate", addr.alternatePhone);
     } else {
       fd.set("full_name", addr.fullName);
       const p = normalizeEgyptianPhone(addr.primaryPhone);
       fd.set("phone_primary", p.ok ? p.e164 : addr.primaryPhone);
-      const a = normalizeEgyptianPhone(addr.alternatePhone);
-      fd.set("phone_alternate", a.ok ? a.e164 : addr.alternatePhone);
       fd.set("governorate_id", String(addr.govId ?? ""));
       fd.set("area_id", String(addr.areaId ?? ""));
       fd.set("address1", addr.addr1);

@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { renderText, smsSize, unknownVariables, maskNumber } from "../app/lib/messaging/text";
 import { looksLikePhone, localDigits, formatLocal } from "../app/lib/phone-countries";
 import { audienceOf, effectiveRoute, eventsFor, MESSAGE_EVENTS, MESSAGE_EVENT_MAP } from "../app/lib/messaging/catalog";
+import { codeDelivery } from "../app/lib/messaging/dispatch.server";
 import { verifyRasvioSignature } from "../app/lib/messaging/webhook";
 import { EMAIL_DEFINITIONS } from "../app/lib/email/catalog";
 
@@ -99,4 +100,21 @@ test("Rasvio webhook signature: right secret, fresh, untouched body", () => {
   assert.equal(verifyRasvioSignature(body, ts, sig, "other"), false);
   assert.equal(verifyRasvioSignature(body, String(Number(ts) - 600), createHmac("sha256", secret).update(`${Number(ts) - 600}.${body}`).digest("hex"), secret), false);
   assert.equal(verifyRasvioSignature(body, null, sig, secret), false);
+});
+
+test("account confirmation prefers usable WhatsApp and honors explicit channel requests", () => {
+  const routing: Parameters<typeof codeDelivery>[0] = {
+    routes: new Map(),
+    texts: new Map(),
+    templatesActive: new Map(),
+    otpChannels: ["sms", "whatsapp"],
+    otpSender: null,
+    senders: [{ id: "sender", session_id: "session", label: "Test sender", is_default: true, is_active: true, status: "connected" }],
+  };
+  assert.deepEqual(codeDelivery(routing, "otp.verify").channels, ["whatsapp", "sms"]);
+  assert.deepEqual(codeDelivery(routing, "otp.verify", "sms").channels, ["sms"]);
+  assert.deepEqual(codeDelivery(routing, "otp.verify", "whatsapp").channels, ["whatsapp"]);
+  assert.deepEqual(codeDelivery({ ...routing, senders: [] }, "otp.verify").channels, ["sms"]);
+  assert.deepEqual(codeDelivery({ ...routing, otpChannels: ["whatsapp"] }, "otp.verify", "sms").channels, []);
+  assert.deepEqual(codeDelivery(routing, "otp.checkout").channels, ["sms", "whatsapp"]);
 });

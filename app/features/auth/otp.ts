@@ -15,3 +15,13 @@ export function formatCooldown(seconds: number): string {
   const s = seconds % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+export const CODE_LENGTH = 6;
+
+/** Normalize ASCII, Arabic-Indic and Persian digits before limiting an OTP. */
+export function codeDigits(value: string): string {
+  return value
+    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 0xf))
+    .replace(/\D/g, "")
+    .slice(0, CODE_LENGTH);
+}

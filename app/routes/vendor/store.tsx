@@ -115,8 +115,6 @@ export async function action({ request, params }: Route.ActionArgs) {
     store_name_en: String(form.get("store_name_en") ?? "").trim(),
     short_desc_ar: String(form.get("short_desc_ar") ?? "").trim(),
     short_desc_en: String(form.get("short_desc_en") ?? "").trim(),
-    welcome_msg_ar: String(form.get("welcome_msg_ar") ?? "").trim(),
-    welcome_msg_en: String(form.get("welcome_msg_en") ?? "").trim(),
     logo_path: String(form.get("logo_path") ?? "") || null,
     banner_path: String(form.get("banner_path") ?? "") || null,
     category_ids: categoryIds,
@@ -262,8 +260,6 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
               <Input id="short_desc_en" name="short_desc_en" label={t("vendorOnboarding.step1.shortDescEn")} defaultValue={vendor.short_desc_en} dir="ltr" />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="welcome_msg_ar" name="welcome_msg_ar" label={t("vendorOnboarding.step1.welcomeAr")} defaultValue={vendor.welcome_msg_ar} />
-              <Input id="welcome_msg_en" name="welcome_msg_en" label={t("vendorOnboarding.step1.welcomeEn")} defaultValue={vendor.welcome_msg_en} dir="ltr" />
             </div>
 
             <div className="flex flex-col gap-2">

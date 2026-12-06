@@ -5,12 +5,12 @@ import { profileIsComplete } from "~/lib/profile-complete";
 
 /**
  * Site-wide reminder for signed-in people whose profile is missing a name or
- * one of the two phones (typically after a Google sign-up). Links to the
+ * a primary phone (typically after a Google sign-up). Links to the
  * complete-profile page and comes back to the current page afterwards.
  */
 export function CompleteProfileBanner({ lang, profile }: {
   lang: string;
-  profile: { full_name?: string | null; phone?: string | null; phone_alternate?: string | null } | null;
+  profile: { full_name?: string | null; phone?: string | null } | null;
 }) {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();

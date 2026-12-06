@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { data, Link, redirect, useNavigate } from "react-router";
+import { data, redirect, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/phone";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -11,9 +11,7 @@ import { PhoneCodeBox } from "~/components/phone/PhoneCodeBox";
 import { PhoneSkeleton } from "~/skeletons/auth/phone";
 
 /**
- * /auth/phone — right after sign-up: confirm the account's phone with a
- * code by WhatsApp or SMS. "Later" is always there; the number is then
- * confirmed once at the first order instead.
+ * Optional confirmation after sign-up and from the account profile.
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
@@ -35,19 +33,15 @@ export default function PhoneStep({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { lang, next, phone } = loaderData;
-  const done = useCallback(() => { setTimeout(() => navigate(next, { replace: true }), 900); }, [navigate, next]);
+  const continueToAccount = useCallback(() => navigate(next, { replace: true }), [navigate, next]);
   return (
     <Card className="w-full max-w-md">
       <CardBody className="flex flex-col gap-5 p-6">
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-bold text-action">{t("phoneCode.stepLabel")}</span>
           <h1 className="text-lg font-extrabold text-text">{t("phoneCode.title")}</h1>
           <p className="text-sm text-text-muted">{t("phoneCode.lead")}</p>
         </div>
-        <PhoneCodeBox phone={phone} purpose="verify" lang={lang} onVerified={done} />
-        <Link to={next} replace className="text-center text-sm font-bold text-text-muted hover:text-action">
-          {t("phoneCode.later")}
-        </Link>
+        <PhoneCodeBox phone={phone} purpose="verify" lang={lang} onVerified={continueToAccount} onSkip={continueToAccount} />
       </CardBody>
     </Card>
   );

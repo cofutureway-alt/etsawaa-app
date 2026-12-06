@@ -99,7 +99,7 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
         values ('${id(11)}','${id(60)}','delivered',5000,500,400),
                ('${id(11)}','${id(60)}','cancelled',9000,0,999);
     `);
-    for (const name of ["20261206000001_vendor_review_phases", "20261206000002_admin_vendor_reporting"]) {
+    for (const name of ["20261206000001_vendor_review_phases", "20261206000002_admin_vendor_reporting", "20261206000012_retire_store_welcome_messages"]) {
       const text = await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
       assert.ok(!text.includes("\r"), `${name} uses LF`);
       await db.exec(text);
@@ -190,15 +190,20 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
       assert.deepEqual(await run(`(select jsonb_build_array(status,review_note) from vendor_documents where id='${id(20)}')`),
         ["rejected", "Retake images"]);
       assert.equal(await run(`(select status from vendors where id='${id(11)}')`), "rejected");
+      await db.exec("update vendors set welcome_msg_ar = 'old Arabic copy', welcome_msg_en = 'old English copy' where slug = 'legacy'");
       const payload = `'{"store_name_ar":"متجر","store_name_en":"Store","governorate_id":1,"area_id":1,
-        "category_ids":["${id(100)}"],"terms_version":"1.0","terms_signature":"Merchant"}'`;
+        "category_ids":["${id(100)}"],"terms_version":"1.0","terms_signature":"Merchant","welcome_msg_ar":"retired write"}'`;
       await db.exec(`insert into vendor_documents(vendor_id,type,position,created_at) values ('${id(11)}','national_id',1,now())`);
       await actor(7);
+      await run("fn_vendor_autosave(3::smallint,'{\"welcome_msg_en\":\"retired draft write\"}')");
       assert.equal((await run<{ status: string }>(`fn_vendor_onboard(${payload})`))?.status, "pending");
       await run(`fn_vendor_onboard(${payload})`);
       await actor(null);
       assert.deepEqual(await run(`(select jsonb_agg(user_id order by user_id) from notifications where type = 'vendor.submitted')`), [id(1), id(2)]);
       assert.equal(await run(`(select enabled and email from message_routes where event_key = 'vendor.submitted' and audience = 'admin')`), true);
+      assert.deepEqual(await run("fn_store_review_fields() && array['welcome_msg_ar','welcome_msg_en']"), false);
+      assert.deepEqual(await run("(select jsonb_build_array(welcome_msg_ar,welcome_msg_en) from vendors where slug='legacy')"),
+        ["old Arabic copy", "old English copy"]);
       assert.equal(await run(`(select grace_until is null from vendors where id='${id(11)}')`), true);
       await actor(2);
       await run(`fn_admin_review_vendor('${id(11)}','decline','Final decision')`);

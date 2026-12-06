@@ -96,7 +96,7 @@ export const otpCodeSchema = z
 
 /**
  * Complete-profile form (Google sign-ups, and anyone missing a phone):
- * name + two different Egyptian mobiles; the Terms box only when the person
+ * name, a primary mobile and an optional alternate; the Terms box only when the person
  * has not accepted the current Terms yet.
  */
 export function completeProfileSchema(needsTerms: boolean) {
@@ -104,11 +104,11 @@ export function completeProfileSchema(needsTerms: boolean) {
     .object({
       fullName: z.string().trim().min(2, "name:short").max(120),
       phone: phone,
-      phoneAlternate: phone,
+      phoneAlternate: z.string().trim().length(0).transform(() => null).or(phone).optional(),
       terms: z.boolean(),
     })
     .refine((d) => !needsTerms || d.terms, { path: ["terms"], message: "terms:required" })
-    .refine((d) => d.phone !== d.phoneAlternate, { path: ["phoneAlternate"], message: "phone:equal" });
+    .refine((d) => !d.phoneAlternate || d.phone !== d.phoneAlternate, { path: ["phoneAlternate"], message: "phone:equal" });
 }
 
 /**

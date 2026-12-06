@@ -156,39 +156,36 @@ export async function checkoutAction(request: Request, params: { lang?: string }
     if (addressId) {
       const { data: saved } = await client
         .from("user_addresses")
-        .select("full_name, phone, governorate_id, area_id, address1, address2, postal_code")
+        .select("full_name, phone, phone_alternate, governorate_id, area_id, address1, address2, postal_code")
         .eq("id", addressId)
         .eq("user_id", viewer.user.id)
         .maybeSingle();
       if (!saved) return data({ ok: false, reason: "address_not_found" }, { status: 400 });
-      address = { ...saved, phone_primary: saved.phone, phone_alternate: String(form.get("phone_alternate") ?? "") };
+      address = { ...saved, phone_primary: saved.phone };
     } else {
-      const primary = normalizeEgyptianPhone(String(form.get("phone_primary") ?? ""));
-      const alternate = normalizeEgyptianPhone(String(form.get("phone_alternate") ?? ""));
-      if (!primary.ok) return data({ ok: false, reason: "phone_primary_invalid" }, { status: 400 });
-      if (!alternate.ok) return data({ ok: false, reason: "phone_alternate_invalid" }, { status: 400 });
-      if (primary.e164 === alternate.e164) return data({ ok: false, reason: "phones_equal" }, { status: 400 });
       address = {
         full_name: String(form.get("full_name") ?? "").trim(),
-        phone_primary: primary.e164,
-        phone_alternate: alternate.e164,
+        phone_primary: String(form.get("phone_primary") ?? ""),
         governorate_id: Number(form.get("governorate_id") ?? 0),
         area_id: Number(form.get("area_id") ?? 0),
         address1: String(form.get("address1") ?? "").trim(),
         address2: String(form.get("address2") ?? "").trim(),
         postal_code: String(form.get("postal_code") ?? "").trim(),
-        // L-20 optional delivery pin (validated again inside fn_create_order)
-        ...(form.get("lat") && form.get("lng")
-          ? { lat: Number(form.get("lat")), lng: Number(form.get("lng")),
-              ...(form.get("geo_accuracy") ? { geo_accuracy: Number(form.get("geo_accuracy")) } : {}) }
-          : {}),
       };
       if (!address.full_name || !address.address1 || !address.governorate_id || !address.area_id) {
         return data({ ok: false, reason: "address_incomplete" }, { status: 400 });
       }
     }
-    if (!address.phone_alternate) {
-      return data({ ok: false, reason: "alternate_required" }, { status: 400 });
+    const primary = normalizeEgyptianPhone(String(address.phone_primary ?? ""));
+    if (!primary.ok) return data({ ok: false, reason: "phone_primary_invalid" }, { status: 400 });
+    address.phone_primary = primary.e164;
+    const alternateRaw = String(form.get("phone_alternate") ?? address.phone_alternate ?? "").trim();
+    address.phone_alternate = null;
+    if (alternateRaw) {
+      const alternate = normalizeEgyptianPhone(alternateRaw);
+      if (!alternate.ok) return data({ ok: false, reason: "phone_alternate_invalid" }, { status: 400 });
+      if (alternate.e164 === primary.e164) return data({ ok: false, reason: "phones_equal" }, { status: 400 });
+      address.phone_alternate = alternate.e164;
     }
     // saved-address mode still carries the optional pin chosen on the map
     if (form.get("lat") && form.get("lng")) {

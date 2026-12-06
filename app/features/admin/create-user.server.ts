@@ -90,6 +90,7 @@ export async function createUserFromAdmin(
   if (input.phone_alternate) {
     const norm = normalizeEgyptianPhone(input.phone_alternate);
     if (!norm.ok) return fail("invalid", { phone_alternate: "phone" });
+    if (norm.e164 === phone) return fail("invalid", { phone_alternate: "phones_equal" });
     phoneAlt = norm.e164;
   }
   if (input.method === "password") {
