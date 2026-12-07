@@ -315,12 +315,13 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly, deadline }: {
       <Progress pct={pct} />
       <input ref={input} type="file" multiple={!replacing} accept={DOCUMENT_ACCEPT} disabled={pct !== null} className="hidden"
         onChange={(e) => {
-          const files = e.target.files;
+          // copy first: clearing the input empties its live FileList
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (!files?.length) return;
+          if (!files.length) return;
           const replaceId = replacing ?? undefined;
           setReplacing(null);
-          void upload(Array.from(files), type, { replaceId }).then((ok) => { if (ok) onChanged(); });
+          void upload(files, type, { replaceId }).then((ok) => { if (ok) onChanged(); });
         }} />
       <p className="mt-2 text-2xs text-text-faint">{t("vendorOnboarding.docs.limits", { max: maxMb })}</p>
     </section>
