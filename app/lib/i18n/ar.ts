@@ -2845,6 +2845,7 @@ export const ar = {
   "store.product.shadeHint": "اضغط على أي درجة لعرض صورتها وسعرها. الدرجة المشطوبة نفدت.",
   "store.card.shades": "{{count}} درجة",
   "store.card.chooseShade": "اختر الدرجة",
+  "store.card.shadeHit": "الدرجة: {{shade}}",
   "store.product.saleEndsIn": "ينتهي العرض خلال",
   "store.product.eventBadge": "{{name}} · خصم {{percent}}%",
   "store.product.eventEndsIn": "ينتهي العرض خلال",

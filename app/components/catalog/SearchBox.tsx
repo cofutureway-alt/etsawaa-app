@@ -3,9 +3,10 @@ import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { SearchIcon, StoreIcon } from "~/components/ui/icons";
+import type { ShadeHit } from "~/features/storefront/api";
 
 interface Suggestions {
-  products: Array<{ id: string; slug_ar: string; slug_en: string; name_ar: string; name_en: string; main_image_path: string | null; price_piastres: number | null }>;
+  products: Array<{ id: string; slug_ar: string; slug_en: string; name_ar: string; name_en: string; main_image_path: string | null; price_piastres: number | null; shade_hit?: ShadeHit | null }>;
   stores: Array<{ slug: string; name_ar: string; name_en: string; logo_path: string | null }>;
   categories: Array<{ slug_ar: string; slug_en: string; name_ar: string; name_en: string; depth: number }>;
   brands: Array<{ slug_ar: string; slug_en: string; name_ar: string; name_en: string; thumb_path: string | null }>;
@@ -131,8 +132,14 @@ export function SearchBox({ lang, compact = false }: { lang: string; compact?: b
               {items.products.length > 0 ? (
                 <SuggestGroup title={t("store.search.products")}>
                   {items.products.map((p) => (
-                    <SuggestItem key={p.id} to={`/${lang}/product/${encodeURIComponent(lang === "en" ? p.slug_en || p.slug_ar : p.slug_ar || p.slug_en)}`} onPick={() => setOpen(false)}>
+                    <SuggestItem key={p.id} to={`/${lang}/product/${encodeURIComponent(lang === "en" ? p.slug_en || p.slug_ar : p.slug_ar || p.slug_en)}${p.shade_hit?.key ? `?v=${encodeURIComponent(p.shade_hit.key)}` : ""}`} onPick={() => setOpen(false)}>
                       <span className="truncate font-bold">{lang === "ar" ? p.name_ar || p.name_en : p.name_en || p.name_ar}</span>
+                      {p.shade_hit ? (
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-action">
+                          <span aria-hidden="true" className="size-3 rounded-full border border-black/10" style={{ backgroundColor: p.shade_hit.hex ?? undefined }} />
+                          {[p.shade_hit.code, lang === "ar" ? p.shade_hit.label_ar || p.shade_hit.label_en : p.shade_hit.label_en || p.shade_hit.label_ar].filter(Boolean).join(" · ")}
+                        </span>
+                      ) : null}
                     </SuggestItem>
                   ))}
                 </SuggestGroup>

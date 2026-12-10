@@ -22,6 +22,17 @@ export const EVENT_COLUMNS = "id, name_ar, name_en, desc_ar, desc_en, starts_at,
  * hidden or suspended can ever reach the client (G2).
  */
 
+/** The shade a search query named; `key` deep-links the product page to it. */
+export interface ShadeHit {
+  option_id: string;
+  code: string | null;
+  label_ar: string;
+  label_en: string;
+  hex: string | null;
+  key: string | null;
+  image: string | null;
+}
+
 export interface ProductCard {
   id: string;
   slug_ar: string;
@@ -76,6 +87,8 @@ export interface ProductCard {
   shade_count?: number;
   /** the live options are priced differently ("from" price) */
   has_price_range?: boolean;
+  /** search only: the shade the query named ("ساندرا 102") — the card opens it */
+  shade_hit?: ShadeHit | null;
 }
 
 /**
@@ -263,7 +276,7 @@ export interface BrandSuggestion {
 export async function searchSuggestions(
   client: SupabaseClient,
   q: string,
-): Promise<{ products: Array<{ id: string; slug_ar: string; slug_en: string; name_ar: string; name_en: string; main_image_path: string | null; price_piastres: number | null }>; stores: Array<{ slug: string; name_ar: string; name_en: string; logo_path: string | null }>; categories: Array<{ slug_ar: string; slug_en: string; name_ar: string; name_en: string; depth: number }>; brands: BrandSuggestion[] }> {
+): Promise<{ products: Array<{ id: string; slug_ar: string; slug_en: string; name_ar: string; name_en: string; main_image_path: string | null; price_piastres: number | null; shade_hit?: ShadeHit | null }>; stores: Array<{ slug: string; name_ar: string; name_en: string; logo_path: string | null }>; categories: Array<{ slug_ar: string; slug_en: string; name_ar: string; name_en: string; depth: number }>; brands: BrandSuggestion[] }> {
   const raw = await rpcJson<{ products: unknown[]; stores: unknown[]; categories: unknown[]; brands: unknown[] }>(
     client, "fn_search_suggestions", { p_q: q, p_limit: 4 },
   );

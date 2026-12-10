@@ -2846,6 +2846,7 @@ export const en = {
   "store.product.shadeHint": "Tap a shade to see its photo and price. A crossed-out shade is sold out.",
   "store.card.shades": "{{count}} shades",
   "store.card.chooseShade": "Choose a shade",
+  "store.card.shadeHit": "Shade: {{shade}}",
   "store.product.saleEndsIn": "Offer ends in",
   "store.product.eventBadge": "{{name}} · −{{percent}}%",
   "store.product.eventEndsIn": "Event ends in",

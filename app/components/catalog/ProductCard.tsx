@@ -48,7 +48,9 @@ export function ProductCard({
   const params = useParams();
   const locale = params.lang === "en" ? "en" : "ar";
   const slug = productSlug(card, lang);
-  const href = `/${lang}/product/${encodeURIComponent(slug)}`;
+  // a search that named a shade ("ساندرا 102") opens the product on that shade
+  const hit = card.shade_hit ?? null;
+  const href = `/${lang}/product/${encodeURIComponent(slug)}${hit?.key ? `?v=${encodeURIComponent(hit.key)}` : ""}`;
   const name = lang === "ar" ? card.name_ar || card.name_en : card.name_en || card.name_ar;
   const storeName = lang === "ar" ? card.store_name_ar || card.store_name_en : card.store_name_en || card.store_name_ar;
   const level = lang === "ar" ? card.level_name_ar : card.level_name_en;
@@ -56,9 +58,10 @@ export function ProductCard({
   const price = pricing.now;
   // shade products show five shade dots and the shade count instead of "+N"
   const shadeCount = card.shade_count ?? 0;
-  const colors = (card.colors ?? []).slice(0, shadeCount > 0 ? 5 : 4);
+  const allColors = hit ? [...(card.colors ?? [])].sort((a, b) => Number(b.id === hit.option_id) - Number(a.id === hit.option_id)) : card.colors ?? [];
+  const colors = allColors.slice(0, shadeCount > 0 ? 5 : 4);
   const extraColors = Math.max(0, (card.colors?.length ?? 0) - colors.length);
-  const [colorPick, setColorPick] = useState<string | null>(null);
+  const [colorPick, setColorPick] = useState<string | null>(hit?.option_id ?? null);
   const [quickOpen, setQuickOpen] = useState(false);
   const cart = useCart();
   const [adding, setAdding] = useState(false);
@@ -84,7 +87,7 @@ export function ProductCard({
     if (next < 1) void cart.remove(directVariant);
     else void cart.setQty(directVariant, Math.min(next, card.stock_total, 99));
   };
-  const shownImage = colors.find((c) => c.id === colorPick)?.image ?? card.main_image_path;
+  const shownImage = allColors.find((c) => c.id === colorPick)?.image ?? (colorPick === hit?.option_id ? hit?.image : null) ?? card.main_image_path;
 
   const onCompare = () => {
     const res = toggleCompare(card.id);
@@ -186,6 +189,12 @@ export function ProductCard({
             {name}
           </Link>
         </h3>
+        {hit ? (
+          <p className="flex min-w-0 items-center gap-1.5 text-2xs font-bold text-action">
+            <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: hit.hex ?? undefined }} />
+            <span className="truncate">{t("store.card.shadeHit", { shade: [hit.code, lang === "ar" ? hit.label_ar || hit.label_en : hit.label_en || hit.label_ar].filter(Boolean).join(" · ") })}</span>
+          </p>
+        ) : null}
 
         {card.rating_count > 0 && card.rating_avg != null ? (
           <Rating value={card.rating_avg} count={card.rating_count} size="sm" />
@@ -263,7 +272,7 @@ export function ProductCard({
           </button>
         )}
       </div>
-      {quickOpen ? <QuickBuyDialog slug={slug} lang={locale} open={quickOpen} onClose={() => setQuickOpen(false)} /> : null}
+      {quickOpen ? <QuickBuyDialog slug={slug} lang={locale} open={quickOpen} requestedKey={hit?.key ?? null} onClose={() => setQuickOpen(false)} /> : null}
     </article>
   );
 }

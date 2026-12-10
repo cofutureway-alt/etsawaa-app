@@ -10,7 +10,7 @@ import { MediaImg } from "./MediaImg";
  * "Choose options" popup from a product card: the same colour/size/quantity
  * flow as the product page (BuyBox), with the picked colour's photos.
  */
-export function QuickBuyDialog({ slug, lang, open, onClose }: { slug: string; lang: "ar" | "en"; open: boolean; onClose: () => void }) {
+export function QuickBuyDialog({ slug, lang, open, onClose, requestedKey = null }: { slug: string; lang: "ar" | "en"; open: boolean; onClose: () => void; requestedKey?: string | null }) {
   const { t } = useTranslation();
   const [page, setPage] = useState<ProductPage | null>(null);
   const [failed, setFailed] = useState(false);
@@ -58,7 +58,7 @@ export function QuickBuyDialog({ slug, lang, open, onClose }: { slug: string; la
             ) : null}
           </div>
           <div className="flex min-w-0 flex-col gap-3">
-            <BuyBox page={page} lang={lang} onColorImages={onColorImages} onAdded={onClose} />
+            <BuyBox page={page} lang={lang} requestedKey={requestedKey} onColorImages={onColorImages} onAdded={onClose} />
             <Link to={`/${lang}/product/${encodeURIComponent(slug)}`} onClick={onClose}
               className="text-sm font-bold text-action hover:underline">
               {t("store.card.fullDetails")}
