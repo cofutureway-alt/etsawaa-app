@@ -6,7 +6,8 @@ import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewerContext, requirePanelAccess } from "~/lib/auth/guards";
 import type { VendorRow } from "~/features/vendor/config";
-import { graceMsLeft, isGraceActive, isGraceExpired } from "~/features/vendor/config";
+import { graceDaysLeft, isGraceActive, isGraceExpired } from "~/features/vendor/config";
+import { StoreCard } from "~/features/vendor/components/StoreCard";
 import type { RootLoaderData } from "~/features/settings/api";
 import { PanelShell } from "~/components/layout/PanelShell";
 import type { PanelLink } from "~/components/layout/PanelShell";
@@ -45,6 +46,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const suspension = vendor?.status === "suspended" ? vendor.suspension_reason : null;
 
   // dashboards this person can open (admin/staff reach the admin panel too)
+  // new orders waiting for the seller: the counter on "طلبات متجري"
+  const { data: orderCounts } = vendor && vendor.status !== "draft"
+    ? await client.rpc("fn_vendor_order_counts")
+    : { data: null };
+  const pendingOrders = (orderCounts as { counts?: Record<string, number> } | null)?.counts?.pending ?? 0;
+
   const role = viewer.profile.role;
   const panels: PanelLink[] = [
     ...(role === "admin" || role === "staff"
@@ -61,6 +68,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     panels,
     vendorStatus: vendor?.status ?? "draft",
     needsChanges: needsChanges ?? 0,
+    pendingOrders,
+    store: vendor
+      ? { name_ar: vendor.store_name_ar, name_en: vendor.store_name_en, logo_path: vendor.logo_path }
+      : null,
     suspension,
     verification: vendor
       ? {
@@ -87,7 +98,7 @@ export default function VendorLayout({ loaderData }: Route.ComponentProps) {
       label: t("vendorNav.group.main"),
       items: [
         { to: `/${lang}/vendor`, label: t("vendor.dashboard"), end: true, icon: <ChartIcon /> },
-        { to: `/${lang}/vendor/orders`, label: t("vendorNav.orders"), icon: <ReceiptIcon /> },
+        { to: `/${lang}/vendor/orders`, label: t("vendorNav.orders"), icon: <ReceiptIcon />, badge: loaderData.pendingOrders },
         { to: `/${lang}/vendor/products`, label: t("vendor.products.title"), icon: <PackageIcon />, end: true },
         // a store under review cannot list products yet
         loaderData.vendorStatus === "pending"
@@ -131,6 +142,8 @@ export default function VendorLayout({ loaderData }: Route.ComponentProps) {
 
   return (
     <PanelShell
+      tone="admin"
+      brand={loaderData.store ? <StoreCard lang={lang} store={loaderData.store} /> : undefined}
       lang={lang}
       siteName={siteName}
       panelTitle={t("vendor.title")}
@@ -200,14 +213,16 @@ function VerificationIndicator({
     );
   }
   if (verification.status === "active") {
+    const days = isGraceActive(verification) ? graceDaysLeft(verification) : null;
+    const label = days !== null ? t("vendorStates.graceChip", { days }) : t("vendorStates.unverifiedBadge");
     return (
       <Link
         to={`/${lang}/vendor/verification`}
         className="flex items-center gap-1.5 rounded-full border border-warning/50 bg-warning-soft px-3 py-1 text-xs font-extrabold text-warning-strong"
-        aria-label={t("vendorStates.unverifiedBadge")}
+        aria-label={label}
       >
-        <AlertIcon aria-hidden="true" className="size-4" />
-        <span className="max-sm:hidden">{t("vendorStates.unverifiedBadge")}</span>
+        <span aria-hidden="true" className="size-2 rounded-full bg-featured" />
+        <span className="max-sm:hidden">{label}</span>
       </Link>
     );
   }
@@ -295,27 +310,6 @@ function VerificationBanner({
             {t("vendorStates.verifyNow")}
           </Link>
         </div>
-      </div>
-    );
-  }
-  if (isGraceActive(verification)) {
-    const ms = graceMsLeft(verification);
-    const days = Math.max(Math.floor(ms / 86_400_000), 0);
-    const hours = Math.max(Math.floor((ms % 86_400_000) / 3_600_000), 0);
-    return (
-      <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border-2 border-danger bg-danger-soft p-4 shadow-1 sm:flex-row sm:items-center sm:p-5">
-        <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-danger text-white">
-          <AlertIcon className="size-6" />
-        </span>
-        <div className="min-w-0 flex-1 text-base leading-relaxed text-text">
-          <p className="text-lg font-black text-danger">{t("vendorStates.unverifiedTitle")}</p>
-          <p className="mt-0.5 font-extrabold">{t("vendorStates.graceCountdown", { days, hours })}</p>
-          <p className="mt-0.5 text-sm text-text-muted">{t("vendorStates.unverifiedBody")}</p>
-        </div>
-        <Link to={`/${lang}/vendor/verification`}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-danger px-5 text-sm font-black text-white hover:opacity-90">
-          {t("vendorStates.verifyNow")}
-        </Link>
       </div>
     );
   }

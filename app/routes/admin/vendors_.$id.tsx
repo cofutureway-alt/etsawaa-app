@@ -24,6 +24,7 @@ import { handleStoreAction, storeAccess, storeDatabaseError, type StoreActionRes
 import { registrationStep, reminderKind, selectCurrentId, storeDate, storeName, storeStage, uuid } from "~/features/admin/vendor-stores";
 import type { VendorStatus } from "~/features/vendor/config";
 import { MediaImage } from "~/features/media/components/media-ui";
+import { ViewableImage } from "~/components/catalog/ViewableImage";
 import { AdminVendorDetailSkeleton } from "~/skeletons/admin/vendor-detail";
 
 type Bilingual = { name_ar: string; name_en: string };
@@ -156,13 +157,15 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
   const levelRate = v.vendor_levels?.rewards?.commission_percent;
   const field = (key: string, value: React.ReactNode) => ({ label: t(key), value });
   const docField = (type: string) => ({ label: t(`verify.doc.${type}`), complete: docs.some((doc) => doc.type === type) });
-  const displayMedia = (path: string | null, height: number) => path
-    ? <MediaImage path={path} supabaseUrl={supabaseUrl} alt="" width={128} height={height} className="max-h-16 max-w-full rounded-md object-contain object-start" />
+  const displayMedia = (path: string | null, height: number, label: string) => path
+    ? <ViewableImage path={path} alt={name} label={label} className="block max-w-full">
+      <MediaImage path={path} supabaseUrl={supabaseUrl} alt="" width={128} height={height} className="max-h-16 max-w-full rounded-md object-contain object-start" />
+    </ViewableImage>
     : null;
   const registration = [
     [field("vendorOnboarding.step1.nameAr", v.store_name_ar), field("vendorOnboarding.step1.nameEn", v.store_name_en),
       field("stores.field.slug", v.slug ? <bdi>{v.slug}</bdi> : null), field("stores.field.categories", categories.map(localized).join(" · ")),
-      field("stores.field.logo", displayMedia(v.logo_path, 64)), field("stores.field.banner", displayMedia(v.banner_path, 48)),
+      field("stores.field.logo", displayMedia(v.logo_path, 64, t("storeImg.logo"))), field("stores.field.banner", displayMedia(v.banner_path, 48, t("storeImg.cover"))),
       field("vendorOnboarding.step1.shortDescAr", v.short_desc_ar), field("vendorOnboarding.step1.shortDescEn", v.short_desc_en)],
     [field("stores.field.first_name", v.first_name), field("stores.field.last_name", v.last_name),
       field("stores.field.phone", v.phone ? <bdi dir="ltr">{v.phone}</bdi> : null), field("stores.field.governorate", governorate),
@@ -204,8 +207,15 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
     <Link to={`${base}/vendors`} className="flex w-fit items-center gap-1 text-sm font-extrabold text-action hover:underline">
       <ChevronLeftIcon className="size-4 rtl:rotate-180" />{t("stores.all")}
     </Link>
+    {v.banner_path ? (
+      <ViewableImage path={v.banner_path} alt={name} label={t("storeImg.cover")} className="block aspect-[4/1] w-full overflow-hidden rounded-xl border border-border bg-surface-tint">
+        <MediaImage path={v.banner_path} supabaseUrl={supabaseUrl} alt="" width={1600} height={400} className="size-full object-cover" />
+      </ViewableImage>
+    ) : null}
     <header className={`${storeCard} flex flex-wrap items-center gap-4`}>
-      <StoreAvatar name={name} path={v.logo_path} supabaseUrl={supabaseUrl} large />
+      <ViewableImage path={v.logo_path} alt={name} label={t("storeImg.logo")} className="shrink-0 rounded-xl">
+        <StoreAvatar name={name} path={v.logo_path} supabaseUrl={supabaseUrl} large />
+      </ViewableImage>
       <div className="min-w-0 flex-1 basis-48">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 break-words text-2xl font-black sm:text-3xl">{name}</h1>

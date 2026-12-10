@@ -12,6 +12,8 @@ import { ReceiptIcon, CashIcon, TruckIcon, StoreIcon, FilterIcon } from "~/compo
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { VendorReportsSkeleton } from "~/skeletons/vendor/reports";
+import { VendorAnalytics, type VendorAnalyticsData } from "~/features/vendor/components/VendorAnalytics";
+import { DashboardInsights, type DashboardCards } from "~/features/vendor/components/DashboardInsights";
 
 
 /**
@@ -37,7 +39,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .eq("vendor_id", vendorId);
   if (from) query = query.gte("created_at", `${from}T00:00:00Z`);
   if (to) query = query.lte("created_at", `${to}T23:59:59Z`);
-  const { data: rows, error } = await query.limit(5000);
+  // performance (moved here from the dashboard): sales chart, best sellers,
+  // categories + commission, low stock and unsold items
+  const days = [7, 30, 90].includes(Number(url.searchParams.get("days"))) ? Number(url.searchParams.get("days")) : 30;
+  const [{ data: rows, error }, { data: analytics }, { data: cards }] = await Promise.all([
+    query.limit(5000),
+    client.rpc("fn_vendor_analytics", { p_days: days }),
+    client.rpc("fn_vendor_dashboard_cards", { p_low_stock: 5, p_unsold_days: 10 }),
+  ]);
   if (error) throw new Error(error.message);
 
   let sales = 0, commission = 0, pickup = 0, shipping = 0;
@@ -49,7 +58,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
   const net = sales - commission - pickup + shipping;
   const hasData = ((rows ?? []) as unknown[]).length > 0;
-  return { lang, from, to, totals: { sales, commission, pickup, shipping, net }, hasData };
+  return {
+    lang, from, to, totals: { sales, commission, pickup, shipping, net }, hasData,
+    analytics: (analytics as VendorAnalyticsData | null)?.ok ? (analytics as VendorAnalyticsData) : null,
+    insights: (cards as DashboardCards | null)?.ok ? (cards as DashboardCards) : null,
+    supabaseUrl: process.env.SUPABASE_URL ?? "",
+  };
 }
 
 export default function ReportPage({ loaderData }: Route.ComponentProps) {
@@ -228,6 +242,9 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
           </div>
         </div>
       )}
+
+      {loaderData.analytics ? <VendorAnalytics data={loaderData.analytics} lang={en ? "en" : "ar"} supabaseUrl={loaderData.supabaseUrl} /> : null}
+      {loaderData.insights ? <DashboardInsights cards={loaderData.insights} lang={en ? "en" : "ar"} supabaseUrl={loaderData.supabaseUrl} /> : null}
     </div>
   );
 }

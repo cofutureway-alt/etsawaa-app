@@ -18,6 +18,7 @@ import { EmptyState } from "~/components/ui/EmptyState";
 import { Breadcrumbs } from "~/components/ui/Breadcrumbs";
 import { ProductCard } from "~/components/catalog/ProductCard";
 import { MediaImg } from "~/components/catalog/MediaImg";
+import { ViewableImage } from "~/components/catalog/ViewableImage";
 import { StoreIcon } from "~/components/ui/icons";
 import { AchievementIcon } from "~/components/achievements/AchievementIcon";
 import { BadgeStrip, type EarnedBadge } from "~/components/achievements/BadgeStrip";
@@ -157,14 +158,19 @@ function AvailableStore({ loaderData }: { loaderData: Extract<Route.ComponentPro
 
       {/* banner + identity */}
       <header className="overflow-hidden rounded-lg border border-border bg-surface">
-        <div className="h-28 bg-surface-tint sm:h-40">
+        {/* the cover keeps one ratio (4:1) everywhere; a click opens it full size */}
+        <div className="aspect-[4/1] bg-surface-tint">
           {store.banner_path ? (
-            <MediaImg path={store.banner_path} alt={name} width={1200} height={240} eager className="h-full w-full" sizes="100vw" />
+            <ViewableImage path={store.banner_path} alt={name} label={t("storeImg.cover")} className="block size-full">
+              <MediaImg path={store.banner_path} alt={name} width={1600} height={400} eager className="h-full w-full" sizes="100vw" />
+            </ViewableImage>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-3 p-4">
           {store.logo_path ? (
-            <MediaImg path={store.logo_path} alt={name} width={80} height={80} className="-mt-10 size-16 rounded-full border-2 border-surface shadow-1" />
+            <ViewableImage path={store.logo_path} alt={name} label={t("storeImg.logo")} className="relative z-[1] -mt-10 shrink-0 rounded-full">
+              <MediaImg path={store.logo_path} alt={name} width={80} height={80} className="size-16 rounded-full border-2 border-surface shadow-1" />
+            </ViewableImage>
           ) : (
             <span className="-mt-10 flex size-16 items-center justify-center rounded-full border-2 border-surface bg-surface-tint text-action shadow-1">
               <StoreIcon className="size-7" />

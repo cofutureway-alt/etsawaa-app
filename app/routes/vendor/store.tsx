@@ -20,6 +20,7 @@ import { parseMediaSettings } from "~/lib/media.shared";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ChangeDiff, type ChangeRequest } from "~/features/vendor/components/ChangeDiff";
 import { VendorStoreSkeleton } from "~/skeletons/vendor/store";
+import { StoreImageSize } from "~/features/vendor/components/StoreImageSize";
 
 
 /**
@@ -304,9 +305,9 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                 <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.logo")}</span>
                 <input type="hidden" name="logo_path" value={logoPath} />
                 <div className="flex items-center gap-3">
-                  <div className="flex size-16 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
+                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-tint">
                     {logoPath ? (
-                      <MediaImage path={logoPath} alt="" width={64} height={64} supabaseUrl={loaderData.supabaseUrl} className="max-h-full max-w-full object-contain" />
+                      <MediaImage path={logoPath} alt="" width={64} height={64} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" />
                     ) : (
                       <span className="text-2xs text-text-faint">—</span>
                     )}
@@ -328,14 +329,15 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                     if (files[0]) setLogoPath(files[0].path);
                   }}
                 />
+                <StoreImageSize kind="logo" path={logoPath} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.banner")}</span>
                 <input type="hidden" name="banner_path" value={bannerPath} />
                 <div className="flex items-center gap-3">
-                  <div className="flex h-16 w-32 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
+                  <div className="flex aspect-[4/1] w-48 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
                     {bannerPath ? (
-                      <MediaImage path={bannerPath} alt="" width={128} height={64} supabaseUrl={loaderData.supabaseUrl} className="max-h-full max-w-full object-contain" />
+                      <MediaImage path={bannerPath} alt="" width={192} height={48} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" />
                     ) : (
                       <span className="text-2xs text-text-faint">—</span>
                     )}
@@ -357,6 +359,7 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                     if (files[0]) setBannerPath(files[0].path);
                   }}
                 />
+                <StoreImageSize kind="cover" path={bannerPath} />
               </div>
             </div>
           </CardBody>

@@ -147,3 +147,8 @@ export function graceMsLeft(vendor: Pick<VendorRow, "grace_until">): number {
   if (!vendor.grace_until) return 0;
   return new Date(vendor.grace_until).getTime() - Date.now();
 }
+
+/** whole days left in the verification grace period (never negative) */
+export function graceDaysLeft(vendor: Pick<VendorRow, "grace_until">): number {
+  return Math.max(Math.ceil(graceMsLeft(vendor) / 86_400_000), 0);
+}

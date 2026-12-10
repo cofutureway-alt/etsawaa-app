@@ -6,6 +6,9 @@ import { Drawer } from "~/components/ui";
 import { CheckIcon, ChevronDownIcon, GridIcon, HomeIcon, MailIcon, MenuIcon, PanelLeftIcon, StoreIcon, UsersIcon, XIcon } from "~/components/ui/icons";
 import { SidebarNav, type SidebarGroup } from "./SidebarNav";
 
+/** intrinsic size of /logo-transparent.webp (the 3D mark, no background) */
+const BRAND_LOGO = { w: 279, h: 224 };
+
 /** One dashboard the signed-in user can open (label stays an i18n key). */
 export interface PanelLink {
   to: string;
@@ -16,6 +19,9 @@ export interface PanelLink {
 export interface PanelShellProps {
   /** Colour set for the sidebar; "admin" = the calm charcoal admin theme (tokens.css). */
   tone?: "admin";
+  /** Optional block under a larger logo at the top of the sidebar (the
+   *  seller panel puts its store card here). */
+  brand?: ReactNode;
   lang: string;
   siteName: string;
   panelTitle: string;
@@ -126,6 +132,7 @@ export function PanelShell({
   actions,
   bottomNav,
   tone,
+  brand,
   children,
 }: PanelShellProps) {
   const { t } = useTranslation();
@@ -145,8 +152,31 @@ export function PanelShell({
     return () => window.removeEventListener("etsawaa:sidebar", onRequest);
   }, []);
 
+  const collapseButton = (
+    <button
+      type="button"
+      onClick={() => setCollapsed((value) => !value)}
+      aria-label={t("nav.menu")}
+      aria-pressed={collapsed}
+      className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-side-text transition-colors duration-150 hover:bg-side-hover hover:text-white lg:flex"
+    >
+      <PanelLeftIcon />
+    </button>
+  );
+
   const sidebarInner = (
     <>
+      {brand && !collapsed ? (
+        <div className="flex flex-col gap-3 border-b border-side-line px-3 pb-4 pt-3">
+          <div className="flex items-start justify-between gap-2">
+            <Link to={`/${lang}`} aria-label={siteName} className="shrink-0">
+              <img src="/logo-transparent.webp" alt="" width={BRAND_LOGO.w} height={BRAND_LOGO.h} className="h-auto w-[132px] drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)]" />
+            </Link>
+            {collapseButton}
+          </div>
+          {brand}
+        </div>
+      ) : (
       <div
         className={`flex min-h-[72px] items-center gap-2 border-b border-side-line px-3 ${
           collapsed ? "justify-center px-2" : ""
@@ -176,6 +206,7 @@ export function PanelShell({
           <PanelLeftIcon />
         </button>
       </div>
+      )}
       <SidebarNav groups={groups} label={panelTitle} collapsed={collapsed} />
       <div className="flex flex-col gap-1 border-t border-side-line p-2.5">
         {collapsed ? (
@@ -264,6 +295,7 @@ export function PanelShell({
         }
       >
         <div data-panel={tone} className="-m-4 flex h-[calc(100%_+_2rem)] flex-col bg-side">
+          {brand ? <div className="shrink-0 border-b border-side-line p-3">{brand}</div> : null}
           <SidebarNav
             groups={groups}
             label={panelTitle}

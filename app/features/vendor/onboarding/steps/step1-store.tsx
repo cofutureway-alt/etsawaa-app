@@ -5,6 +5,7 @@ import { MediaPickerDialog, MediaImage } from "~/features/media/components/media
 import type { MediaSettings } from "~/lib/media.shared";
 import type { CatRow } from "../server";
 import type { FormState, OnboardingPatch } from "../useOnboarding";
+import { StoreImageSize } from "~/features/vendor/components/StoreImageSize";
 
 /**
  * step1-store.tsx — wizard step 1 "store": bilingual names, descriptions,
@@ -133,16 +134,16 @@ function MediaField({
       <div className="flex items-center gap-3">
         <div
           className={`flex items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint ${
-            kind === "logo" ? "size-16" : "h-16 w-32"
+            kind === "logo" ? "size-16 rounded-xl" : "aspect-[4/1] w-48"
           }`}
         >
           {value ? (
             <MediaImage
               path={value}
               alt={label}
-              width={kind === "logo" ? 64 : 128}
-              height={64}
-              className="max-h-full max-w-full object-contain"
+              width={kind === "logo" ? 64 : 192}
+              height={kind === "logo" ? 64 : 48}
+              className="size-full object-cover"
               supabaseUrl={supabaseUrl}
             />
           ) : (
@@ -173,6 +174,7 @@ function MediaField({
           if (files[0]) onChange(files[0].path);
         }}
       />
+      <StoreImageSize kind={kind === "logo" ? "logo" : "cover"} path={value} />
     </div>
   );
 }
