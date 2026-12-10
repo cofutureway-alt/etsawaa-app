@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { SHADE_AXIS_CODE, SHADE_SPEC_CODES } from "~/features/products/shades";
 import { safeLikeTerm, safeSlug } from "~/lib/postgrest";
 import { foldSearch, foldTokens } from "~/lib/search-fold";
 import { fetchAll } from "~/lib/supabase/fetch-all";
@@ -9,7 +10,7 @@ import type { ReviewMediaItem } from "~/lib/review-media";
 
 /* Explicit column lists (no SELECT *): exactly the fields of the matching TS
  * interfaces, so a column added to a view never silently grows every payload. */
-export const PRODUCT_CARD_COLUMNS = "id, slug_ar, slug_en, name_ar, name_en, short_ar, short_en, leaf_category_id, category_name_ar, category_name_en, category_slug_ar, category_slug_en, brand_id, brand_name_ar, brand_name_en, vendor_id, vendor_slug, store_name_ar, store_name_en, vendor_logo_path, level_name_ar, level_name_en, level_icon, main_image_path, min_price_piastres, min_sale_price_piastres, has_sale, event_percent, event_max_piastres, stock_total, rating_avg, rating_count, is_featured, is_event_hidden, vendor_event_refused, is_listable, published_at, created_at, colors, min_regular_piastres, max_discount_percent, sold_count, single_variant_id";
+export const PRODUCT_CARD_COLUMNS = "id, slug_ar, slug_en, name_ar, name_en, short_ar, short_en, leaf_category_id, category_name_ar, category_name_en, category_slug_ar, category_slug_en, brand_id, brand_name_ar, brand_name_en, vendor_id, vendor_slug, store_name_ar, store_name_en, vendor_logo_path, level_name_ar, level_name_en, level_icon, main_image_path, min_price_piastres, min_sale_price_piastres, has_sale, event_percent, event_max_piastres, stock_total, rating_avg, rating_count, is_featured, is_event_hidden, vendor_event_refused, is_listable, published_at, created_at, colors, min_regular_piastres, max_discount_percent, sold_count, single_variant_id, shade_count, has_price_range";
 export const CATEGORY_COLUMNS = "id, parent_id, depth, path, slug_ar, slug_en, name_ar, name_en, description_ar, description_en, thumb_path, sort, icon";
 export const STORE_COLUMNS = "id, slug, store_name_ar, store_name_en, short_desc_ar, short_desc_en, logo_path, banner_path, status, is_featured, is_listable, category_ids, level_name_ar, level_name_en, level_icon, level_color, rating_avg, rating_count, product_count, refused_event_id, refused_event_name_ar, refused_event_name_en";
 export const BRAND_COLUMNS = "id, slug_ar, slug_en, name_ar, name_en, thumb_path, sort, product_count, description_ar, description_en, country_ar, country_en, founded_year, category_ids, root_category_ids";
@@ -71,6 +72,10 @@ export interface ProductCard {
   event_price_piastres?: number;
   /** live child colours, once each, with that colour's first image */
   colors?: Array<{ id: string; hex: string | null; label_ar: string; label_en: string; image: string | null }>;
+  /** shade products (makeup): how many shades are on sale; colors then lists the shades */
+  shade_count?: number;
+  /** the live options are priced differently ("from" price) */
+  has_price_range?: boolean;
 }
 
 /**
@@ -590,6 +595,8 @@ export interface VariantRow {
 export interface ProductGroup {
   id: string;
   color_option_id: string | null;
+  /** shade categories (makeup): the shade this child sells */
+  shade_option_id?: string | null;
   images: string[];
 }
 
@@ -646,7 +653,7 @@ export interface ProductPage {
   groups: ProductGroup[];
   /** the live event when this product carries its discount */
   event: ActiveEvent | null;
-  axes: Array<{ attribute_id: string; code: string; label_ar: string; label_en: string; type: string; options: Array<{ id: string; label_ar: string; label_en: string; color_hex: string | null }> }>;
+  axes: Array<{ attribute_id: string; code: string; label_ar: string; label_en: string; type: string; options: Array<{ id: string; label_ar: string; label_en: string; color_hex: string | null; shade_code?: string | null }> }>;
   attributes: AttributeView[];
   reviews: ReviewRow[];
 }
@@ -687,7 +694,7 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
     product.brand_id
       ? client.from("v_storefront_brands").select("id, name_ar, name_en, slug_ar, slug_en, thumb_path").eq("id", product.brand_id).limit(1)
       : Promise.resolve({ data: null, error: null }),
-    client.from("variant_groups").select("id, color_option_id, sort, variant_group_media(path, position)").eq("product_id", base.id).order("sort"),
+    client.from("variant_groups").select("id, color_option_id, shade_option_id, sort, variant_group_media(path, position)").eq("product_id", base.id).order("sort"),
     base.event_percent > 0 ? getActiveEvent(client) : Promise.resolve(null),
   ]);
   if (mediaRes.error) throw new Error(mediaRes.error.message);
@@ -698,11 +705,12 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   const variants = (variantsRes.data ?? []) as VariantRow[];
   // only the groups the live variants actually use (same set as before)
   const usedGroupIds = new Set(variants.map((v) => v.group_id).filter((id): id is string => Boolean(id)));
-  const groups: ProductGroup[] = ((groupRes.data ?? []) as Array<{ id: string; color_option_id: string | null; variant_group_media: Array<{ path: string; position: number }> | null }>)
+  const groups: ProductGroup[] = ((groupRes.data ?? []) as Array<{ id: string; color_option_id: string | null; shade_option_id: string | null; variant_group_media: Array<{ path: string; position: number }> | null }>)
     .filter((g) => usedGroupIds.has(g.id))
     .map((g) => ({
       id: g.id,
       color_option_id: g.color_option_id,
+      shade_option_id: g.shade_option_id ?? null,
       images: (g.variant_group_media ?? []).sort((a, b) => a.position - b.position).map((m) => m.path),
     }));
   const defs = (pavRes.data ?? []) as unknown as Array<{
@@ -716,9 +724,9 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   const variantOptionIds = [...new Set(variants.flatMap((v) => v.option_ids ?? []))];
   const specOptionIds = [...new Set(defs.flatMap((d) => d.option_ids?.length ? d.option_ids : d.option_id ? [d.option_id] : []))];
   const allOptionIds = [...new Set([...variantOptionIds, ...specOptionIds])];
-  type OptionRow = { id: string; attribute_id: string; code: string; label_ar: string; label_en: string; color_hex: string | null; attribute_defs: { id: string; code: string; type: string; label_ar: string | null; label_en: string | null } | null };
+  type OptionRow = { id: string; attribute_id: string; code: string; label_ar: string; label_en: string; color_hex: string | null; shade_code: string | null; attribute_defs: { id: string; code: string; type: string; label_ar: string | null; label_en: string | null } | null };
   const fetchedOptions = allOptionIds.length > 0
-    ? await client.from("attribute_options").select("id, attribute_id, code, label_ar, label_en, color_hex, attribute_defs!attribute_options_attribute_id_fkey(id, code, type, label_ar, label_en)").in("id", allOptionIds)
+    ? await client.from("attribute_options").select("id, attribute_id, code, label_ar, label_en, color_hex, shade_code, attribute_defs!attribute_options_attribute_id_fkey(id, code, type, label_ar, label_en)").in("id", allOptionIds)
     : { data: [], error: null };
   if (fetchedOptions.error) throw new Error(fetchedOptions.error.message);
   const optionRows = (fetchedOptions.data ?? []) as unknown as OptionRow[];
@@ -735,12 +743,12 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   }
   const defRes = { data: [...axisDefs.values()], error: null as { message: string } | null };
   const optRes = {
-    data: variantOptionRows.map(({ id, attribute_id, code, label_ar, label_en, color_hex }) => ({ id, attribute_id, code, label_ar, label_en, color_hex })),
+    data: variantOptionRows.map(({ id, attribute_id, code, label_ar, label_en, color_hex, shade_code }) => ({ id, attribute_id, code, label_ar, label_en, color_hex, shade_code })),
     error: null as { message: string } | null,
   };
 
   const axes = ((defRes.data ?? []) as Array<{ id: string; code: string; type: string; label_ar: string | null; label_en: string | null }>).map((d) => {
-    const options = ((optRes.data ?? []) as Array<{ id: string; attribute_id: string; code: string; label_ar: string; label_en: string; color_hex: string | null }>)
+    const options = ((optRes.data ?? []) as Array<{ id: string; attribute_id: string; code: string; label_ar: string; label_en: string; color_hex: string | null; shade_code: string | null }>)
       .filter((o) => o.attribute_id === d.id);
     // pack sizes (wt_… grams / vol_… mL) are a «الحجم» and capacities (st_… / rs_… RAM+storage)
     // a «المساحة», not a clothing «المقاس». Cookware diameters (dia_…) read
@@ -760,8 +768,11 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   };
   }).filter((axis) => axis.options.length > 0);
 
+  // shade products: the old "shade name / code" text specs give way to the shade picker
+  const hasShades = axes.some((a) => a.code === SHADE_AXIS_CODE);
   const optionById = new Map(((fetchedOptions.data ?? []) as Array<{ id: string; label_ar: string; label_en: string; color_hex: string | null }>).map((o) => [o.id, o]));
   const attributes: AttributeView[] = defs
+    .filter((row) => !(hasShades && SHADE_SPEC_CODES.includes(row.attribute_defs.code)))
     .sort((a, b) => (a.attribute_defs.sort ?? 0) - (b.attribute_defs.sort ?? 0))
     .map((row) => {
       const ids = row.option_ids?.length ? row.option_ids : row.option_id ? [row.option_id] : [];

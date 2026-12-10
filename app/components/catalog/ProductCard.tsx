@@ -54,7 +54,9 @@ export function ProductCard({
   const level = lang === "ar" ? card.level_name_ar : card.level_name_en;
   const pricing = cardPricing(card);
   const price = pricing.now;
-  const colors = (card.colors ?? []).slice(0, 4);
+  // shade products show five shade dots and the shade count instead of "+N"
+  const shadeCount = card.shade_count ?? 0;
+  const colors = (card.colors ?? []).slice(0, shadeCount > 0 ? 5 : 4);
   const extraColors = Math.max(0, (card.colors?.length ?? 0) - colors.length);
   const [colorPick, setColorPick] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -171,7 +173,9 @@ export function ProductCard({
                 </button>
               );
             })}
-            {extraColors > 0 ? <span className="num text-2xs font-bold text-text-muted">+{extraColors}</span> : null}
+            {shadeCount > 0 ? (
+              <span className="num ms-0.5 text-2xs font-extrabold text-action">{t("store.card.shades", { count: shadeCount })}</span>
+            ) : extraColors > 0 ? <span className="num text-2xs font-bold text-text-muted">+{extraColors}</span> : null}
           </div>
         ) : (
           <div className="h-6" aria-hidden="true" />
@@ -203,6 +207,7 @@ export function ProductCard({
 
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
           <div className="flex min-w-0 flex-col">
+            {card.has_price_range && !directVariant ? <span className="text-2xs font-bold text-text-muted">{t("store.product.from")}</span> : null}
             <PriceTag pricePiastres={price} comparePricePiastres={pricing.before} locale={locale} size="sm" badge={false} />
             {card.event_percent > 0 ? (
               <span className="mt-0.5 w-fit rounded-full bg-surface-tint px-1.5 py-px text-2xs font-extrabold text-action">
@@ -254,7 +259,7 @@ export function ProductCard({
             onClick={() => setQuickOpen(true)}
             className="mt-1 flex min-h-9 w-full cursor-pointer items-center justify-center rounded-md border border-action text-xs font-extrabold text-action transition-colors duration-150 hover:bg-action hover:text-on-action"
           >
-            {t("store.card.chooseOptions")}
+            {shadeCount > 0 ? t("store.card.chooseShade") : t("store.card.chooseOptions")}
           </button>
         )}
       </div>

@@ -55,7 +55,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       .eq("id", id).is("deleted_at", null).maybeSingle(),
     client.from("product_media").select("path, kind, position").eq("product_id", id).order("position"),
     client.from("variant_groups")
-      .select("id, color_option_id, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, sort, variant_group_media(path, position), variants(id, size_option_id, stock, sku, deleted_at)")
+      .select("id, color_option_id, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, sort, shade:attribute_options!variant_groups_shade_option_id_fkey(shade_code, label_ar, label_en, color_hex), variant_group_media(path, position), variants(id, size_option_id, stock, sku, deleted_at)")
       .eq("product_id", id).is("deleted_at", null).order("sort"),
     client.from("product_attribute_values")
       .select("attribute_id, option_id, option_ids, value_text, value_text_en, value_number, value_bool, attribute_defs!inner(label_ar, label_en, unit, type, sort, is_variant_axis)")
@@ -83,6 +83,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const groups = ((groupsRes.data ?? []) as Array<Record<string, unknown>>).map((g) => ({
     id: g.id as string,
     color_option_id: (g.color_option_id as string | null) ?? null,
+    shade: (g.shade as { shade_code: string | null; label_ar: string; label_en: string; color_hex: string | null } | null) ?? null,
     price: (g.price_piastres as number | null) ?? null,
     sale: (g.sale_price_piastres as number | null) ?? null,
     sale_starts_at: (g.sale_starts_at as string | null) ?? null,
@@ -494,6 +495,12 @@ export default function AdminProductReview({ loaderData }: Route.ComponentProps)
                         <span className="text-xs font-bold text-text-muted">#{i + 1}</span>
                         {color?.color_hex ? <span className="size-4 rounded-full border border-border" style={{ background: color.color_hex }} /> : null}
                         <b className="text-sm text-text">{color ? L(color) : t("productReview.noColor")}</b>
+                        {g.shade ? (
+                          <span className="flex items-center gap-1.5 text-sm text-text">
+                            <span className="size-4 rounded-full border border-border" style={{ background: g.shade.color_hex ?? undefined }} />
+                            {[g.shade.shade_code, L(g.shade)].filter(Boolean).join(" · ")}
+                          </span>
+                        ) : null}
                         <span className="ms-auto text-sm">
                           {onSale ? <><b className="text-danger">{money(g.sale)}</b> <s className="text-text-muted">{money(g.price)}</s></> : <b className="text-text">{money(g.price)}</b>}
                         </span>

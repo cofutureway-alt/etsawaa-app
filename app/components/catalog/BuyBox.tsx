@@ -7,6 +7,7 @@ import { formatPiastres } from "~/lib/money";
 import { useToast } from "~/components/ui/Toast";
 import { CartIcon, CheckIcon, MinusIcon, PlusIcon } from "~/components/ui/icons";
 import { Countdown } from "./Countdown";
+import { SHADE_AXIS_CODE } from "~/features/products/shades";
 
 /**
  * The buying panel shared by the product page and the "Choose options"
@@ -17,7 +18,7 @@ import { Countdown } from "./Countdown";
  * selected size row.
  */
 
-const ORDER: Record<string, number> = { color: 0, size: 1, memory: 2 };
+const ORDER: Record<string, number> = { color: 0, [SHADE_AXIS_CODE]: 1, size: 2, memory: 3 };
 
 function onSale(v: VariantRow, now: number): boolean {
   if (v.sale_price_piastres == null || v.price_piastres == null || v.sale_price_piastres >= v.price_piastres) return false;
@@ -69,13 +70,41 @@ export function BuyBox({ page, lang, requestedKey = null, onColorImages, onAdded
   }, [complete, axes, live, picks]);
 
   // colour pick → that child's photos in the gallery
-  const colorAxis = axes.find((a) => a.code === "color" || a.type === "color");
+  const shadeAxis = axes.find((a) => a.code === SHADE_AXIS_CODE) ?? null;
+  const colorAxis = axes.find((a) => a.code === "color" || (a.type === "color" && a.code !== SHADE_AXIS_CODE));
   const pickedColor = colorAxis ? picks.get(colorAxis.attribute_id) ?? null : null;
+  const pickedShade = shadeAxis ? picks.get(shadeAxis.attribute_id) ?? null : null;
   useEffect(() => {
     if (!onColorImages) return;
-    const group = page.groups.find((g) => g.color_option_id === pickedColor && g.images.length > 0);
-    onColorImages(pickedColor && group ? group.images : null);
-  }, [pickedColor, page.groups, onColorImages]);
+    // shade products: the picked shade's own photos
+    const group = pickedShade
+      ? page.groups.find((g) => g.shade_option_id === pickedShade && g.images.length > 0)
+      : page.groups.find((g) => g.color_option_id === pickedColor && g.images.length > 0);
+    onColorImages((pickedShade || pickedColor) && group ? group.images : null);
+  }, [pickedColor, pickedShade, page.groups, onColorImages]);
+
+  /* shade products (makeup): the colour row filters the shade grid; picking a
+     shade also picks its colour, so the customer chooses once */
+  const colorIds = useMemo(() => new Set(colorAxis?.options.map((o) => o.id) ?? []), [colorAxis]);
+  const shadeColor = (shadeId: string) =>
+    live.find((v) => v.option_ids.includes(shadeId))?.option_ids.find((id) => colorIds.has(id)) ?? null;
+  const [family, setFamily] = useState<string | null>(() => (shadeAxis && colorAxis ? picks.get(colorAxis.attribute_id) ?? null : null));
+  const pickShade = (shadeId: string) => {
+    if (!shadeAxis) return;
+    const colorId = shadeColor(shadeId);
+    setPicks((current) => {
+      const next = new Map(current);
+      if (next.get(shadeAxis.attribute_id) === shadeId) {
+        next.delete(shadeAxis.attribute_id);
+        if (colorAxis) next.delete(colorAxis.attribute_id);
+      } else {
+        next.set(shadeAxis.attribute_id, shadeId);
+        if (colorAxis && colorId) next.set(colorAxis.attribute_id, colorId);
+      }
+      return next;
+    });
+    setQty(1);
+  };
 
   const available = (axisId: string, optionId: string) =>
     live.some((v) => v.stock > 0 && v.option_ids.includes(optionId) &&
@@ -126,7 +155,8 @@ export function BuyBox({ page, lang, requestedKey = null, onColorImages, onAdded
 
   const stock = selected?.stock ?? 0;
   const ready = Boolean(selected) && stock > 0;
-  const missing = axes.filter((axis) => !picks.has(axis.attribute_id));
+  // the colour of a shade product is picked through its shade
+  const missing = axes.filter((axis) => !picks.has(axis.attribute_id) && !(shadeAxis && axis === colorAxis));
 
   const add = async () => {
     if (!selected || !ready || adding) return;
@@ -178,8 +208,63 @@ export function BuyBox({ page, lang, requestedKey = null, onColorImages, onAdded
         ) : null}
       </div>
 
+      {/* shade products: colour filter chips + the full shade grid */}
+      {shadeAxis ? (() => {
+        const shades = shadeAxis.options.filter((o) => !family || shadeColor(o.id) === family);
+        const current = shadeAxis.options.find((o) => o.id === pickedShade) ?? null;
+        const shadeName = (o: { label_ar: string; label_en: string; shade_code?: string | null }) =>
+          [o.shade_code, label(o)].filter(Boolean).join(" · ");
+        return (
+          <fieldset className="flex min-w-0 flex-col gap-3">
+            <legend className="mb-2 text-sm font-extrabold text-text">
+              {lang === "ar" ? shadeAxis.label_ar : shadeAxis.label_en}
+              <span className="ms-0.5 text-danger">*</span>
+              {current ? <span className="ms-1.5 font-bold text-text-muted">: {shadeName(current)}</span> : null}
+            </legend>
+            {colorAxis && colorAxis.options.length > 1 ? (
+              <div className="flex flex-wrap gap-2" role="group" aria-label={lang === "ar" ? colorAxis.label_ar : colorAxis.label_en}>
+                {[{ id: null as string | null, label_ar: t("store.product.shadeAll"), label_en: t("store.product.shadeAll"), color_hex: null as string | null },
+                  ...colorAxis.options].map((c) => {
+                  const on = family === c.id;
+                  const count = c.id ? shadeAxis.options.filter((o) => shadeColor(o.id) === c.id).length : shadeAxis.options.length;
+                  return (
+                    <button key={c.id ?? "all"} type="button" aria-pressed={on} onClick={() => setFamily(c.id)}
+                      className={`flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] px-3 text-xs font-bold transition-colors ${
+                        on ? "border-action bg-primary-soft text-action" : "border-border bg-surface text-text hover:border-border-strong"}`}>
+                      <span aria-hidden="true" className="size-3.5 rounded-full border border-black/10"
+                        style={c.color_hex ? { backgroundColor: c.color_hex } : { background: "conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)" }} />
+                      {label(c)} <span className="font-semibold text-text-muted">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-x-3 gap-y-3">
+              {shades.map((option) => {
+                const active = pickedShade === option.id;
+                const ok = live.some((v) => v.stock > 0 && v.option_ids.includes(option.id));
+                return (
+                  <div key={option.id} className="flex w-12 flex-col items-center gap-1">
+                    <button type="button" onClick={() => pickShade(option.id)} aria-pressed={active}
+                      aria-label={shadeName(option)} title={ok ? shadeName(option) : `${shadeName(option)} — ${t("store.product.outOfStockOption")}`}
+                      className={`relative flex size-11 cursor-pointer items-center justify-center overflow-hidden rounded-full transition-shadow ${
+                        active ? "shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-action)]" : "hover:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-border-strong)]"}`}>
+                      <span aria-hidden="true" className={`size-10 rounded-full border border-black/10 ${ok ? "" : "opacity-45"}`}
+                        style={{ backgroundColor: option.color_hex ?? "var(--color-surface-tint)" }} />
+                      {!ok ? <span aria-hidden="true" className="absolute h-0.5 w-12 -rotate-45 bg-surface" /> : null}
+                    </button>
+                    <span className={`num text-2xs font-bold ${active ? "text-action" : "text-text-muted"}`} dir="ltr">{option.shade_code}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-2xs text-text-muted">{t("store.product.shadeHint")}</p>
+          </fieldset>
+        );
+      })() : null}
+
       {/* options */}
-      {axes.map((axis) => {
+      {axes.filter((axis) => !(shadeAxis && (axis === shadeAxis || axis === colorAxis))).map((axis) => {
         const current = picks.get(axis.attribute_id) ?? null;
         const currentOpt = axis.options.find((o) => o.id === current);
         const isColor = axis.code === "color" || axis.type === "color";
