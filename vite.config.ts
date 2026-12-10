@@ -28,6 +28,13 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    // Dev only: pre-bundle these up front. Vite otherwise finds them on the
+    // first page that uses them (login form, account pages), rebuilds its
+    // bundles mid-load and the page can end up with two copies of React
+    // ("Cannot read properties of null (reading 'useContext')").
+    optimizeDeps: {
+      include: ["react-hook-form", "@hookform/resolvers/zod", "@supabase/supabase-js"],
+    },
     // The browser client (Realtime) reads VITE_*_SUPABASE_*; alias the two
     // public SUPABASE_* values onto it so .env stays single-source. Deliberately
     // explicit: a SUPABASE_ envPrefix would expose SUPABASE_SERVICE_ROLE_KEY.
