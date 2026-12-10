@@ -10,6 +10,7 @@ import { Dialog } from "~/components/ui/Overlay";
 import { addVariant, childProblems, emptyChild, isBaseOffer, isPlainChild, lowestPrice, newKey, nextConfigRow, nextVariant, SIZES_MODE, sizeAxisKind, type ChildDraft, type ChildSize, type SizeOption, type VariantMode } from "./children";
 import { piastresToEgp } from "~/lib/money";
 import { ColorPicker, swatchStyle } from "./color-picker";
+import { ShadesEditor } from "./shades-editor";
 import type { SaveActionData, TemplateOption } from "./types";
 
 /**
@@ -371,7 +372,21 @@ export function ChildrenStep({
         </fieldset>
       ) : null}
 
-      {!showBase ? (
+      {!showBase && mode.shades ? (
+        <ShadesEditor
+          childList={childList}
+          colors={allColors}
+          isAr={isAr}
+          editable={editable}
+          supabaseUrl={supabaseUrl}
+          onChange={setChildList}
+          onPickImages={setPickerFor}
+          problemsOf={(c) => childProblems(c, childList, hasColor, hasSize, mode)}
+          problemText={problemText}
+        />
+      ) : null}
+
+      {!showBase && !mode.shades ? (
       <ul className="flex flex-col gap-3">
         {childList.map((c, index) => {
           const open = openKey === c.key;
@@ -547,7 +562,7 @@ export function ChildrenStep({
       </ul>
       ) : null}
 
-      {editable && canAddVariant && !simple ? (
+      {editable && canAddVariant && !simple && !mode.shades ? (
         <button type="button" onClick={() => (showBase ? startVariants() : add())}
           className="flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-border py-2 text-sm font-extrabold text-action hover:border-action">
           <span className="flex items-center gap-2"><PlusIcon className="size-4" />{t("children.add")}</span>

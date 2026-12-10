@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "~/lib/supabase/fetch-all";
+import { SHADE_SPEC_CODES } from "~/features/products/shades";
 import type { LoaderChild, SizeOption } from "~/features/products/components/wizard/children";
 import type {
   PickerCategory,
@@ -24,6 +25,8 @@ export interface WizardProductBundle {
   template: TemplateAttr[];
   sizeOptions: SizeOption[];
   brands: WizardBrand[];
+  /** the leaf uses colour shades (makeup) */
+  usesShades: boolean;
   /** the store the product belongs to (admin header) */
   store: { name_ar: string; name_en: string } | null;
 }
@@ -76,10 +79,11 @@ export async function loadWizardProduct(client: SupabaseClient, productId: strin
   };
   const vendor = row.vendors as { store_name_ar: string | null; store_name_en: string | null } | null;
 
-  const [template, sizeOptions, brands] = await Promise.all([
+  const [template, sizeOptions, brands, usesShades] = await Promise.all([
     loadTemplate(client, row.leaf_category_id),
     loadSizeOptions(client, row.leaf_category_id),
     loadBrands(client, row.leaf_category_id, row.brand_id, vendorId),
+    loadUsesShades(client, row.leaf_category_id),
   ]);
 
   return {
@@ -88,6 +92,7 @@ export async function loadWizardProduct(client: SupabaseClient, productId: strin
     template,
     sizeOptions,
     brands,
+    usesShades,
     store: vendor ? { name_ar: vendor.store_name_ar ?? "", name_en: vendor.store_name_en ?? "" } : null,
   };
 }
@@ -97,8 +102,17 @@ export async function loadWizardProduct(client: SupabaseClient, productId: strin
  * A link may narrow the options for this category (`allowed_option_ids`, e.g.
  * a shirt's material offers textiles, not plastic or marble); null = all.
  */
+/** The leaf (or a category above it) uses colour shades. */
+export async function loadUsesShades(client: SupabaseClient, leafCategoryId: string | null): Promise<boolean> {
+  if (!leafCategoryId) return false;
+  const { data } = await client.rpc("fn_category_uses_shades", { p_leaf: leafCategoryId });
+  return data === true;
+}
+
 export async function loadTemplate(client: SupabaseClient, leafCategoryId: string | null): Promise<TemplateAttr[]> {
   if (!leafCategoryId) return [];
+  // shade categories: the old "shade name / code" text specs give way to real shades
+  const shadesPromise = loadUsesShades(client, leafCategoryId);
   // template = defs owned by the leaf (phase-02 model) + defs linked to it
   const [{ data: ownDefs }, { data: linkedDefs }] = await Promise.all([
     client.from("attribute_defs").select("*").eq("category_id", leafCategoryId).is("deleted_at", null),
@@ -151,7 +165,7 @@ export async function loadTemplate(client: SupabaseClient, leafCategoryId: strin
     });
   }
   attrs.sort((a, b) => a.sort - b.sort);
-  return attrs;
+  return (await shadesPromise) ? attrs.filter((a) => !SHADE_SPEC_CODES.includes(a.code)) : attrs;
 }
 
 /**
@@ -195,7 +209,7 @@ export async function loadSizeOptions(client: SupabaseClient, leafCategoryId: st
 /** A product's child products with their images and live per-size rows. */export async function loadChildren(client: SupabaseClient, productId: string): Promise<LoaderChild[]> {
   const { data: groups } = await client
     .from("variant_groups")
-    .select("id, color_option_id, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, sort, variant_group_media(path, position), variants(size_option_id, ram_option_id, price_piastres, sale_price_piastres, stock, sku, option_key, deleted_at)")
+    .select("id, color_option_id, price_piastres, sale_price_piastres, sale_starts_at, sale_ends_at, sort, shade:attribute_options!variant_groups_shade_option_id_fkey(shade_code, label_ar, label_en, color_hex), variant_group_media(path, position), variants(size_option_id, ram_option_id, price_piastres, sale_price_piastres, stock, sku, option_key, deleted_at)")
     .eq("product_id", productId)
     .is("deleted_at", null)
     .order("sort");
@@ -206,6 +220,10 @@ export async function loadSizeOptions(client: SupabaseClient, leafCategoryId: st
     sale_price_piastres: (g.sale_price_piastres as number | null) ?? null,
     sale_starts_at: (g.sale_starts_at as string | null) ?? null,
     sale_ends_at: (g.sale_ends_at as string | null) ?? null,
+    shade: (() => {
+      const sh = g.shade as { shade_code: string | null; label_ar: string | null; label_en: string | null; color_hex: string | null } | null;
+      return sh ? { code: sh.shade_code, name_ar: sh.label_ar, name_en: sh.label_en, hex: sh.color_hex } : null;
+    })(),
     images: ((g.variant_group_media as Array<{ path: string; position: number }> | null) ?? [])
       .sort((x, y) => x.position - y.position).map((m) => m.path),
     sizes: ((g.variants as Array<{ size_option_id: string | null; ram_option_id: string | null; price_piastres: number | null; sale_price_piastres: number | null; stock: number; sku: string | null; option_key: string; deleted_at: string | null }> | null) ?? [])

@@ -1,4 +1,5 @@
 import { databaseError } from "~/lib/error-log.server";
+import { SHADE_SPEC_CODES } from "~/features/products/shades";
 /**
  * Admin → Catalog → Attributes (leaf categories only).
  *
@@ -71,7 +72,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // "link to other types" dialog.
   const [cats, ownedDefs, ownLinks] = await Promise.all([
     fetchAll((from, to) =>
-      client.from("categories").select("id,parent_id,name_ar,name_en,depth").is("deleted_at", null).order("name_ar").order("id").range(from, to)),
+      client.from("categories").select("id,parent_id,name_ar,name_en,depth,uses_shades").is("deleted_at", null).order("name_ar").order("id").range(from, to)),
     client.from("attribute_defs").select("*").is("deleted_at", null).eq("category_id", catId),
     client.from("category_attributes").select("attribute_id").eq("category_id", catId),
   ]);
@@ -93,13 +94,19 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       ])
     : [[], []];
 
-  const allCats = cats as Array<LeafCategory & { depth: number; parent_id: string | null }>;
+  const allCats = cats as Array<LeafCategory & { depth: number; parent_id: string | null; uses_shades?: boolean }>;
   // leaf = no other live category names it as parent
   const parents = new Set(allCats.map((r) => r.parent_id as string));
   const byId = new Map(allCats.map((c) => [c.id, c]));
+  // colour shades: on for this type, or inherited from a category above it
+  let shadesFrom: { name_ar: string; name_en: string } | null = null;
+  for (let cur = byId.get(byId.get(catId)?.parent_id ?? ""); cur; cur = cur.parent_id ? byId.get(cur.parent_id) : undefined) {
+    if (cur.uses_shades) { shadesFrom = { name_ar: cur.name_ar, name_en: cur.name_en }; break; }
+  }
+  const shades = { own: Boolean(byId.get(catId)?.uses_shades), inherited: shadesFrom };
   const leaves = allCats
     .filter((c) => !parents.has(c.id))
-    .map(({ parent_id, ...leaf }) => {
+    .map(({ parent_id, uses_shades: _shades, ...leaf }) => {
       const parent = parent_id ? byId.get(parent_id) : undefined;
       return { ...leaf, parent_ar: parent?.name_ar, parent_en: parent?.name_en };
     });
@@ -108,6 +115,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     mode: "editor" as const,
     lang,
     leaves,
+    shades,
     defs,
     options: options as OptionRow[],
     links: links as LinkRow[],
@@ -258,6 +266,14 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!touched || touched.length === 0) return { ok: false as const, reason: "no_rows" };
     return { ok: true as const };
   }
+  if (intent === "shades_toggle") {
+    const { data: res, error } = await client.rpc("fn_admin_set_category_shades", {
+      p_category: String(form.get("category_id")), p_on: form.get("on") === "true",
+    });
+    if (error) return { ok: false as const, reason: await databaseError(error, { request, status: 200 }) };
+    const r = res as { ok: boolean; reason?: string } | null;
+    return r?.ok ? { ok: true as const } : { ok: false as const, reason: r?.reason ?? "failed" };
+  }
   if (intent === "unlink") {
     const { error } = await client
       .from("category_attributes")
@@ -284,7 +300,7 @@ function AttributeEditor({ data: loaderData }: { data: EditorData }) {
   const toast = useToast();
   const fetcher = useFetcher<typeof action>();
   const [search, setSearch] = useSearchParams();
-  const { leaves, defs, options, links, media, uid, supabaseUrl } = loaderData;
+  const { leaves, defs, options, links, media, uid, supabaseUrl, shades } = loaderData;
   const catId = search.get("cat");
   const selected = useMemo(() => leaves.find((l) => l.id === catId) ?? null, [leaves, catId]);
 
@@ -386,6 +402,15 @@ function AttributeEditor({ data: loaderData }: { data: EditorData }) {
         {t("catalog.allLeaves")}
       </button>
 
+      {/* colour shades for this product type (owner 2026-12-10) */}
+      <ShadesPanel
+        own={shades.own}
+        inherited={shades.inherited}
+        hiddenSpecs={shades.own || shades.inherited ? visibleDefs.filter((d) => SHADE_SPEC_CODES.includes(d.code)) : []}
+        busy={busy}
+        onToggle={(on) => fetcher.submit({ intent: "shades_toggle", category_id: selected.id, on: String(on) }, { method: "post" })}
+      />
+
       {/* template preview (US-10) */}
       <TemplatePreview
         defs={visibleDefs.map((d) => ({ ...d, is_required: d.is_required || Boolean(links.find((l) => l.attribute_id === d.id && l.category_id === selected.id)?.is_required) }))}
@@ -451,4 +476,55 @@ export function HydrateFallback() {
  */
 export function ErrorBoundary() {
   return <RouteErrorBoundary />;
+}
+
+/** The "colour shades" switch of one product type, with the specs it hides. */
+function ShadesPanel({ own, inherited, hiddenSpecs, busy, onToggle }: {
+  own: boolean;
+  inherited: { name_ar: string; name_en: string } | null;
+  hiddenSpecs: DefRow[];
+  busy: boolean;
+  onToggle: (on: boolean) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const isAr = i18n.language !== "en";
+  const on = own || Boolean(inherited);
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-1">
+      <div className="px-4 py-3">
+        <h2 className="text-base font-extrabold text-text">{t("catalog.shades.title")}</h2>
+        <p className="mt-0.5 text-xs text-text-muted">{t("catalog.shades.hint")}</p>
+      </div>
+      <div className={`flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 ${on ? "bg-surface-tint" : ""}`}>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t("catalog.shades.label")}
+          disabled={busy || Boolean(inherited)}
+          onClick={() => onToggle(!own)}
+          className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-70 ${on ? "bg-action" : "bg-border-strong"}`}
+        >
+          <span className={`absolute top-1 size-4 rounded-full bg-white shadow-1 transition-all duration-150 ${on ? "start-6" : "start-1"}`} />
+        </button>
+        <span className="text-sm font-extrabold text-text">{t("catalog.shades.label")}</span>
+        <span className="min-w-0 flex-1 text-xs text-text-muted">{t("catalog.shades.desc")}</span>
+        <span className="text-xs font-extrabold text-action">
+          {inherited
+            ? t("catalog.shades.inherited", { name: isAr ? inherited.name_ar : inherited.name_en || inherited.name_ar })
+            : on ? t("catalog.shades.on") : t("catalog.shades.off")}
+        </span>
+      </div>
+      {hiddenSpecs.length ? (
+        <ul className="flex flex-col gap-1 border-t border-border bg-info-soft/40 px-4 py-3 text-xs">
+          {hiddenSpecs.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-text-muted line-through">{isAr ? d.label_ar || d.code : d.label_en || d.code}</span>
+              <span className="text-text-muted">{t("catalog.shades.hiddenSpec")}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
 }

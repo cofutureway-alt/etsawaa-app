@@ -19,6 +19,7 @@ import {
   loadBrands,
   loadSizeOptions,
   loadTemplate,
+  loadUsesShades,
   loadWizardCategories,
   loadWizardProduct,
   loadWizardTags,
@@ -83,6 +84,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     template: bundle?.template ?? [],
     childrenData: bundle?.childrenData ?? [],
     sizeOptions: bundle?.sizeOptions ?? [],
+    usesShades: bundle?.usesShades ?? false,
     categories,
     // only the brands of the product's category; picking a category fetches its own (intent "template")
     brands: bundle?.brands ?? [],
@@ -154,13 +156,14 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "template") {
     const leafId = String(form.get("leaf_category_id") ?? "") || null;
     const vendor = await fetchVendorRow(client, viewer.user.id);
-    const [template, sizeOptions, blocked, brands] = await Promise.all([
+    const [template, sizeOptions, blocked, brands, usesShades] = await Promise.all([
       loadTemplate(client, leafId),
       loadSizeOptions(client, leafId),
       leafId ? client.rpc("fn_vendor_shipping_blocked", { p_category: leafId }).then((r: { data: unknown }) => r.data === true) : Promise.resolve(true),
       loadBrands(client, leafId, null, vendor?.id),
+      loadUsesShades(client, leafId),
     ]);
-    return { intent, ok: true as const, template, sizeOptions, shippingBlocked: blocked, brands };
+    return { intent, ok: true as const, template, sizeOptions, shippingBlocked: blocked, brands, usesShades };
   }
 
   // a brand the catalogue does not have: the seller proposes it, a reviewer
@@ -259,6 +262,7 @@ export default function ProductWizardRoute({ loaderData }: Route.ComponentProps)
       tags={loaderData.tags}
       childrenData={loaderData.childrenData}
       sizeOptions={loaderData.sizeOptions}
+      usesShades={loaderData.usesShades}
       isAr={loaderData.lang === "ar"}
       commissionVendorId={loaderData.commissionVendorId}
     />

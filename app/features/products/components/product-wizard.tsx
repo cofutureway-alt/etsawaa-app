@@ -126,6 +126,7 @@ export function ProductWizard({
   childrenData,
   sizeOptions: loadedSizes,
   shippingBlocked: loadedShippingBlocked,
+  usesShades: loadedUsesShades = false,
   isAr,
   mode = "seller",
   storeName,
@@ -151,6 +152,7 @@ export function ProductWizard({
   const [template, setTemplate] = useState<TemplateAttr[]>(loadedTemplate);
   const [sizeOptions, setSizeOptions] = useState<SizeOption[]>(loadedSizes);
   const [shippingBlocked, setShippingBlocked] = useState(loadedShippingBlocked);
+  const [usesShades, setUsesShades] = useState(loadedUsesShades);
   // brands of the chosen category (fetched with its template)
   const [brands, setBrands] = useState<WizardBrand[]>(loadedBrands);
   const colorAttr = axisOf(template, "color");
@@ -175,6 +177,7 @@ export function ProductWizard({
       setTemplate(next);
       setSizeOptions(tplFetch.data.sizeOptions ?? []);
       setShippingBlocked(Boolean(tplFetch.data.shippingBlocked));
+      setUsesShades(Boolean(tplFetch.data.usesShades));
       const nextBrands = tplFetch.data.brands ?? [];
       setBrands(nextBrands);
       // a brand from another category no longer fits
@@ -196,7 +199,7 @@ export function ProductWizard({
   // chart only when the leaf offers a clothing or shoe size type — a pack
   // volume (baby lotion) must never borrow the children's body chart
   const hasSizeChart = sizeOptions.some((o) => (CHART_SIZE_TYPE_IDS as readonly string[]).includes(o.size_type_id));
-  const variantMode = { config: Boolean(ramAttr) || sizeAxisKind(formSizes) === "storage", hasRam: Boolean(ramAttr) };
+  const variantMode = { config: Boolean(ramAttr) || sizeAxisKind(formSizes) === "storage", hasRam: Boolean(ramAttr), shades: usesShades && hasColor };
   // restored edits may be newer than the saved draft: save them again
   const [dirty, setDirty] = useState(Boolean(restored));
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -377,6 +380,11 @@ export function ProductWizard({
     if (/stock_conflict/.test(msg)) return t("children.err.stockConflict");
     if (/brand_not_in_category/.test(msg)) return t("productWizard.errors.brandCategory");
     if (/duplicate colour\/size/.test(msg)) return t("children.err.duplicate");
+    if (/duplicate_shade/.test(msg)) return t("children.err.shadeTaken");
+    if (/shade_code_required/.test(msg)) return t("children.err.shadeCode");
+    if (/shade_name_required/.test(msg)) return t("children.err.shadeName");
+    if (/shade_hex_invalid/.test(msg)) return t("children.err.shadeHex");
+    if (/shade_needs_color|needs a shade/.test(msg)) return t("children.err.color");
     if (/sale price must be lower/.test(msg)) return t("children.err.sale");
     if (/price must be positive/.test(msg)) return t("children.err.price");
     if (/sale schedule end/.test(msg)) return t("children.err.window");

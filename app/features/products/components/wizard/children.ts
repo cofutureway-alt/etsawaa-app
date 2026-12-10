@@ -1,4 +1,5 @@
 import { egpToPiastres, piastresToEgp } from "~/lib/money";
+import { isShadeHex } from "~/features/products/shades";
 
 /**
  * Child products (variant_groups) in the seller wizard — pure state helpers.
@@ -30,8 +31,19 @@ export interface ChildSize {
 export interface VariantMode {
   config: boolean;
   hasRam: boolean;
+  /** the category uses colour shades (makeup): every option is colour + shade */
+  shades?: boolean;
 }
 export const SIZES_MODE: VariantMode = { config: false, hasRam: false };
+
+/** A child's shade (shade categories only): number, names and exact colour. */
+export interface ShadeDraft {
+  code: string;
+  name_ar: string;
+  name_en: string;
+  /** "#RRGGBB" */
+  hex: string;
+}
 
 export interface ChildDraft {
   /** stable client key (React lists) */
@@ -45,6 +57,8 @@ export interface ChildDraft {
   sale_starts_at: string;
   sale_ends_at: string;
   images: string[];
+  /** shade categories: the shade this child sells (null elsewhere) */
+  shade?: ShadeDraft | null;
 }
 
 /** Loader shape: one variant_groups row with its media and live variants. */
@@ -56,6 +70,7 @@ export interface LoaderChild {
   sale_starts_at: string | null;
   sale_ends_at: string | null;
   images: string[];
+  shade?: { code: string | null; name_ar: string | null; name_en: string | null; hex: string | null } | null;
   sizes: Array<{ size_option_id: string | null; stock: number; sku: string | null; ram_option_id?: string | null; price_piastres?: number | null; sale_price_piastres?: number | null }>;
 }
 
@@ -142,6 +157,9 @@ export function childrenFromLoader(children: LoaderChild[], _hasSize: boolean): 
     sale_starts_at: toLocalInput(c.sale_starts_at),
     sale_ends_at: toLocalInput(c.sale_ends_at),
     images: c.images,
+    shade: c.shade
+      ? { code: c.shade.code ?? "", name_ar: c.shade.name_ar ?? "", name_en: c.shade.name_en ?? "", hex: c.shade.hex ?? "#000000" }
+      : null,
   }));
 }
 
@@ -172,6 +190,7 @@ export function childrenPayload(children: ChildDraft[]) {
     sale_starts_at: c.sale_starts_at ? new Date(c.sale_starts_at).toISOString() : null,
     sale_ends_at: c.sale_ends_at ? new Date(c.sale_ends_at).toISOString() : null,
     images: c.images,
+    ...(c.shade ? { shade: { code: c.shade.code.trim(), name_ar: c.shade.name_ar.trim(), name_en: c.shade.name_en.trim(), hex: c.shade.hex.trim().toUpperCase() } } : {}),
     sizes: c.sizes.map((s) => ({
       size_option_id: s.size_option_id || null,
       ram_option_id: s.ram_option_id || null,
@@ -258,8 +277,18 @@ export function childProblems(c: ChildDraft, all: ChildDraft[], hasColor: boolea
   const needSize = hasSize && (variantMode || mode.config || c.sizes.length > 1);
   if (needColor && !c.color_option_id) out.push("children.err.color");
   if (needSize && c.sizes.some((s) => !s.size_option_id)) out.push("children.err.sizes");
-  // one colour = one variant (its sizes are rows inside it)
-  if (c.color_option_id && all.some((o) => o.key !== c.key && o.color_option_id === c.color_option_id)) out.push("children.err.colorTaken");
+  if (mode.shades && variantMode) {
+    // shade categories: colour + shade number + name + exact colour, numbers never repeat
+    if (!c.color_option_id && !out.includes("children.err.color")) out.push("children.err.color");
+    if (!c.shade?.code.trim()) out.push("children.err.shadeCode");
+    if (!c.shade?.name_ar.trim()) out.push("children.err.shadeName");
+    if (c.shade && !isShadeHex(c.shade.hex)) out.push("children.err.shadeHex");
+    const code = c.shade?.code.trim().toLowerCase();
+    if (code && all.some((o) => o.key !== c.key && o.shade?.code.trim().toLowerCase() === code)) out.push("children.err.shadeTaken");
+  } else if (c.color_option_id && all.some((o) => o.key !== c.key && o.color_option_id === c.color_option_id)) {
+    // one colour = one variant (its sizes are rows inside it)
+    out.push("children.err.colorTaken");
+  }
   if (mode.config) {
     // configuration rows: each has its own price (+ sale), storage and RAM, never twice the same
     if (mode.hasRam && c.sizes.some((s) => !s.ram_option_id)) out.push("children.err.ram");
@@ -297,7 +326,7 @@ export function childProblems(c: ChildDraft, all: ChildDraft[], hasColor: boolea
   if (!needSize && anySize && c.sizes.some((s) => !s.size_option_id)) out.push("children.err.sizeMixed");
   // the same colour may have several children, but never the same size twice
   // (configuration rows are checked per storage + RAM above)
-  const clash = !mode.config && all.some((o) => o.key !== c.key && o.color_option_id === c.color_option_id
+  const clash = !mode.config && !mode.shades && all.some((o) => o.key !== c.key && o.color_option_id === c.color_option_id
     && o.sizes.some((s) => c.sizes.some((m) => m.size_option_id === s.size_option_id)));
   if (clash) out.push("children.err.duplicate");
   return out;

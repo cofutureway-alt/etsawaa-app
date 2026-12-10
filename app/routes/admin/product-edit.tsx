@@ -11,6 +11,7 @@ import {
   loadBrands,
   loadSizeOptions,
   loadTemplate,
+  loadUsesShades,
   loadWizardCategories,
   loadWizardProduct,
   loadWizardTags,
@@ -58,6 +59,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     template: bundle.template,
     childrenData: bundle.childrenData,
     sizeOptions: bundle.sizeOptions,
+    usesShades: bundle.usesShades,
     brands: bundle.brands,
     categories,
     tags,
@@ -84,13 +86,14 @@ export async function action({ request, params }: Route.ActionArgs) {
   // the category picker fetches the leaf template of the picked category
   if (intent === "template") {
     const leafId = String(form.get("leaf_category_id") ?? "") || null;
-    const [template, sizeOptions, blocked, brands] = await Promise.all([
+    const [template, sizeOptions, blocked, brands, usesShades] = await Promise.all([
       loadTemplate(client, leafId),
       loadSizeOptions(client, leafId),
       leafId ? client.rpc("fn_vendor_shipping_blocked", { p_category: leafId }).then((r: { data: unknown }) => r.data === true) : Promise.resolve(true),
       loadBrands(client, leafId),
+      loadUsesShades(client, leafId),
     ]);
-    return { intent: "template" as const, ok: true as const, template, sizeOptions, shippingBlocked: blocked, brands };
+    return { intent: "template" as const, ok: true as const, template, sizeOptions, shippingBlocked: blocked, brands, usesShades };
   }
 
   if (intent !== "admin_save") return data<SaveActionData>({ intent: "admin_save", ok: false, error: "intent" }, { status: 400 });
@@ -149,6 +152,7 @@ export default function AdminProductEdit({ loaderData }: Route.ComponentProps) {
         tags={loaderData.tags}
         childrenData={loaderData.childrenData}
         sizeOptions={loaderData.sizeOptions}
+        usesShades={loaderData.usesShades}
         isAr={lang === "ar"}
         mode="admin"
         commissionVendorId={loaderData.commissionVendorId}

@@ -149,6 +149,8 @@ export interface ProductWizardProps {
   sizeOptions: SizeOption[];
   /** the leaf ships with the platform only (settings.shipping_rules) */
   shippingBlocked: boolean;
+  /** the leaf uses colour shades (makeup): options are colour + shade */
+  usesShades?: boolean;
   isAr: boolean;
   /** seller: autosave + submit for review; admin: reason + single save, status untouched */
   mode?: "seller" | "admin";
@@ -174,6 +176,7 @@ export interface SaveActionData {
   template?: TemplateAttr[];
   sizeOptions?: SizeOption[];
   shippingBlocked?: boolean;
+  usesShades?: boolean;
   brands?: WizardBrand[];
   /** only for intent === "propose_brand": the new/selected brand */
   brand?: WizardBrand;
