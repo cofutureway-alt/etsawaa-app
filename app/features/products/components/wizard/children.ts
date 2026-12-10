@@ -277,7 +277,8 @@ export function childProblems(c: ChildDraft, all: ChildDraft[], hasColor: boolea
   const needSize = hasSize && (variantMode || mode.config || c.sizes.length > 1);
   if (needColor && !c.color_option_id) out.push("children.err.color");
   if (needSize && c.sizes.some((s) => !s.size_option_id)) out.push("children.err.sizes");
-  if (mode.shades && variantMode) {
+  // a shade is checked once the product has options (or this child already carries one)
+  if (mode.shades && (variantMode || c.shade)) {
     // shade categories: colour + shade number + name + exact colour, numbers never repeat
     if (!c.color_option_id && !out.includes("children.err.color")) out.push("children.err.color");
     if (!c.shade?.code.trim()) out.push("children.err.shadeCode");

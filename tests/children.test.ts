@@ -179,3 +179,35 @@ test("pack sizes: a saved size keeps its own price and discount when the form op
   } as never], true)[0]!;
   assert.deepEqual(loaded.sizes.map((s) => [s.price, s.sale_price]), [["", ""], ["300", ""], ["", "150"]]);
 });
+
+/* ---- colour shades (owner 2026-12-10) ---- */
+const SHADES = { config: false, hasRam: false, shades: true };
+const shadeChild = (color: string, code: string, name = "أحمر", hex = "#B3122E") => ({
+  ...emptyChild(false, color), price: "120", sizes: [{ size_option_id: "", stock: "3", sku: null }],
+  shade: { code, name_ar: name, name_en: "", hex },
+});
+
+test("shades: one colour may hold several shades; numbers must not repeat", () => {
+  const a = shadeChild("red", "101");
+  const b = shadeChild("red", "102", "أحمر ناري", "#D0142F");
+  assert.deepEqual(childProblems(a, [a, b], true, false, SHADES), []);
+  const dup = shadeChild("pink", "101", "وردي", "#E8A1B0");
+  assert.ok(childProblems(dup, [a, dup], true, false, SHADES).includes("children.err.shadeTaken"));
+});
+
+test("shades: a shade needs its colour, number, name and a valid hex", () => {
+  const bad = { ...shadeChild("", " ", "", "red"), color_option_id: "" };
+  const other = shadeChild("red", "102");
+  const problems = childProblems(bad, [bad, other], true, false, SHADES);
+  for (const key of ["children.err.color", "children.err.shadeCode", "children.err.shadeName", "children.err.shadeHex"]) {
+    assert.ok(problems.includes(key), key);
+  }
+});
+
+test("shades: the payload carries the shade (trimmed, upper-case hex); other categories keep one colour per child", () => {
+  const c = { ...shadeChild("red", " 101 ", " أحمر "), shade: { code: " 101 ", name_ar: " أحمر ", name_en: "", hex: "#b3122e" } };
+  assert.deepEqual(childrenPayload([c])[0]!.shade, { code: "101", name_ar: "أحمر", name_en: "", hex: "#B3122E" });
+  const x = { ...emptyChild(false, "red"), price: "10", sizes: [{ size_option_id: "", stock: "1", sku: null }] };
+  const y = { ...emptyChild(false, "red"), price: "10", sizes: [{ size_option_id: "", stock: "1", sku: null }] };
+  assert.ok(childProblems(x, [x, y], true, false).includes("children.err.colorTaken"));
+});

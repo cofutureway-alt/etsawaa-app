@@ -210,7 +210,10 @@ export function BuyBox({ page, lang, requestedKey = null, onColorImages, onAdded
 
       {/* shade products: colour filter chips + the full shade grid */}
       {shadeAxis ? (() => {
-        const shades = shadeAxis.options.filter((o) => !family || shadeColor(o.id) === family);
+        // the seller's order (child products), not the order the options arrived in
+        const rank = new Map(page.groups.map((g, i) => [g.shade_option_id ?? "", i]));
+        const shades = shadeAxis.options.filter((o) => !family || shadeColor(o.id) === family)
+          .sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
         const current = shadeAxis.options.find((o) => o.id === pickedShade) ?? null;
         const shadeName = (o: { label_ar: string; label_en: string; shade_code?: string | null }) =>
           [o.shade_code, label(o)].filter(Boolean).join(" · ");
