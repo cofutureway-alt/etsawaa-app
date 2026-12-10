@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { NavLink } from "react-router";
+import { useState, type ReactNode } from "react";
+import { NavLink, useLocation } from "react-router";
 
 export interface SidebarItem {
   to: string;
@@ -11,12 +11,16 @@ export interface SidebarItem {
   /** Upcoming-phase item: rendered as non-interactive with its phase number. */
   disabled?: boolean;
   phase?: string;
+  /** Small amber dot (something waits on this page, e.g. verification). */
+  dot?: boolean;
 }
 
 export interface SidebarGroup {
   /** Section caption (reference `side-label`). */
   label?: string;
   items: SidebarItem[];
+  /** Folded under its label ("More"); opens by itself when one of its pages is open. */
+  collapsible?: boolean;
 }
 
 /**
@@ -39,17 +43,37 @@ export function SidebarNav({
   return (
     <nav aria-label={label} className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
       {groups.map((group, groupIndex) => (
-        <div key={group.label ?? groupIndex} className="flex flex-col gap-0.5">
-          {group.label ? (
-            <p
-              className={`px-2.5 pb-1 pt-3.5 text-xs font-black uppercase tracking-[1px] text-side-label ${
-                collapsed ? "sr-only" : ""
-              }`}
-            >
-              {group.label}
-            </p>
-          ) : null}
-          {group.items.map((item) =>
+        <NavGroup key={group.label ?? groupIndex} group={group} collapsed={collapsed} onNavigate={onNavigate} />
+      ))}
+    </nav>
+  );
+}
+
+function NavGroup({ group, collapsed, onNavigate }: { group: SidebarGroup; collapsed: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const holdsCurrent = group.items.some((item) => pathname.startsWith(item.to));
+  const [open, setOpen] = useState(holdsCurrent);
+  const folded = Boolean(group.collapsible) && !collapsed;
+  const items = folded && !(open || holdsCurrent) ? [] : group.items;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {folded ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open || holdsCurrent}
+          className="mt-2 flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm font-bold text-side-text hover:bg-side-hover hover:text-white"
+        >
+          {group.label}
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`ms-auto size-4 text-side-muted transition-transform ${open || holdsCurrent ? "rotate-180" : ""}`}><path d="M8 10l4 4 4-4" /></svg>
+        </button>
+      ) : group.label ? (
+        <p className={`px-2.5 pb-1 pt-3.5 text-xs font-black uppercase tracking-[1px] text-side-label ${collapsed ? "sr-only" : ""}`}>
+          {group.label}
+        </p>
+      ) : null}
+      <div className={folded ? "flex flex-col gap-0.5 ps-2" : "contents"}>
+          {items.map((item) =>
             item.disabled ? (
               <span
                 key={item.to}
@@ -99,6 +123,9 @@ export function SidebarNav({
                   ) : null}
                 </span>
                 <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
+                {item.dot && !(item.badge && item.badge > 0) ? (
+                  <span aria-hidden="true" className={`ms-auto size-2 rounded-full bg-featured ${collapsed ? "hidden" : ""}`} />
+                ) : null}
                 {item.badge !== undefined && item.badge > 0 ? (
                   <span
                     className={`num ms-auto grid h-5 min-w-5 place-items-center rounded-full bg-side-badge px-1.5 text-2xs font-extrabold leading-none text-side-badge-text ${
@@ -111,8 +138,7 @@ export function SidebarNav({
               </NavLink>
             ),
           )}
-        </div>
-      ))}
-    </nav>
+      </div>
+    </div>
   );
 }

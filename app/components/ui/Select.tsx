@@ -1,3 +1,4 @@
+import { FieldMark } from "./FieldMark";
 import { useId, type SelectHTMLAttributes, type ReactNode } from "react";
 import { ChevronDownIcon } from "./icons";
 
@@ -7,21 +8,19 @@ export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement
   error?: ReactNode;
   /** Stable id override (error-summary focus targets). */
   id?: string;
+  /** Shows "(اختياري)" beside the label. */
+  optional?: boolean;
 }
 
 /** Native select styled from tokens — keyboard and screen-reader friendly. */
-export function Select({ label, options, error, className = "", id: idOverride, ...rest }: SelectProps) {
+export function Select({ label, options, error, className = "", id: idOverride, optional, ...rest }: SelectProps) {
   const id = idOverride ?? useId();
   const errorId = `${id}-error`;
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
       <label htmlFor={id} className="relative block text-sm font-bold text-text">
         {label}
-        {rest.required ? (
-          <span aria-hidden="true" className="ms-0.5 text-danger">
-            *
-          </span>
-        ) : null}
+        <FieldMark required={rest.required} optional={optional} />
       </label>
       <div className="relative">
         <select

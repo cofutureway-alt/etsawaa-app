@@ -21,6 +21,7 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ChangeDiff, type ChangeRequest } from "~/features/vendor/components/ChangeDiff";
 import { VendorStoreSkeleton } from "~/skeletons/vendor/store";
 import { StoreImageSize } from "~/features/vendor/components/StoreImageSize";
+import { FieldMark } from "~/components/ui/FieldMark";
 
 
 /**
@@ -174,6 +175,13 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
   const [govId, setGovId] = useState(vendor.governorate_id ? String(vendor.governorate_id) : "");
   const [areaId, setAreaId] = useState(vendor.area_id ? String(vendor.area_id) : "");
   const lastToast = useRef<string | null>(null);
+  const [tab, setTab] = useState<"front" | "contact" | "team" | "history">("front");
+  const [shown, setShown] = useState({
+    name: (isAr ? vendor.store_name_ar : vendor.store_name_en) || vendor.store_name_ar,
+    desc: (isAr ? vendor.short_desc_ar : vendor.short_desc_en) ?? "",
+  });
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (fetcher.state === "idle" && fetcher.data?.ok) setDirty(false); }, [fetcher.state, fetcher.data]);
 
   /* one toast per completed action; the lastToast ref guard makes the
      extra dep-triggered runs (t/locale change) no-ops */
@@ -200,28 +208,59 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
     supabaseUrl: loaderData.supabaseUrl,
   };
 
+  const tabs = [
+    { key: "front" as const, label: t("vendorStore.tab.front") },
+    { key: "contact" as const, label: t("vendorStore.tab.contact") },
+    ...(loaderData.team ? [{ key: "team" as const, label: t("teamListing.title") }] : []),
+    ...(loaderData.history.length ? [{ key: "history" as const, label: t("storeChange.history"), n: loaderData.history.length }] : []),
+  ];
+  const formTab = tab === "front" || tab === "contact";
+
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-extrabold text-text">{t("vendorStore.title")}</h1>
-      {loaderData.reviewed ? <p className="-mt-2 text-sm text-text-muted">{t("storeChange.intro")}</p> : null}
+    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-black text-text">{t("vendorStore.title")}</h1>
+        {loaderData.reviewed ? <p className="mt-1 text-sm text-text-muted">{t("storeChange.intro")}</p> : null}
+      </div>
 
       {loaderData.pending ? (
-        <section className="flex flex-col gap-3 rounded-xl border-2 border-warning bg-warning-soft/60 p-4" role="status">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-extrabold text-text">{t("storeChange.pendingTitle")}</p>
-              <p className="text-xs text-text-muted">{t("storeChange.pendingHint")} · <span className="num">{new Date(loaderData.pending.created_at).toLocaleString(isAr ? "ar-EG-u-nu-latn" : "en-GB")}</span></p>
-            </div>
+        <details className="rounded-xl border border-info/30 bg-info-soft" role="status">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2.5 px-4 py-2.5 text-sm">
+            <span aria-hidden="true" className="size-2 rounded-full bg-info" />
+            <span className="min-w-0 flex-1 text-text">
+              <b>{t("storeChange.pendingTitle")}</b>{" "}
+              <span className="num text-xs text-text-muted">· {new Date(loaderData.pending.created_at).toLocaleString(isAr ? "ar-EG-u-nu-latn" : "en-GB")}</span>
+            </span>
+            <span className="text-xs font-extrabold text-action">{t("storeChange.showChanges")}</span>
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-info/20 px-4 py-3">
+            <p className="text-xs text-text-muted">{t("storeChange.pendingHint")}</p>
+            <div className="rounded-lg bg-surface p-3"><ChangeDiff changes={loaderData.pending.changes} previous={loaderData.pending.previous} lookups={lookups} /></div>
             <fetcher.Form method="post">
               <input type="hidden" name="intent" value="cancel" />
               <Button type="submit" size="sm" variant="ghost" className="text-danger">{t("storeChange.cancel")}</Button>
             </fetcher.Form>
           </div>
-          <div className="rounded-lg bg-surface p-3"><ChangeDiff changes={loaderData.pending.changes} previous={loaderData.pending.previous} lookups={lookups} /></div>
-        </section>
+        </details>
       ) : null}
 
-      {loaderData.team ? (
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+      <nav className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label={t("vendorStore.title")}>
+        <ul className="flex w-max gap-1 border-b border-border">
+          {tabs.map((item) => (
+            <li key={item.key}>
+              <button type="button" onClick={() => setTab(item.key)} aria-current={tab === item.key ? "page" : undefined}
+                className={`-mb-px flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-sm font-extrabold ${tab === item.key ? "border-action text-text" : "border-transparent text-text-muted hover:text-text"}`}>
+                {item.label}
+                {"n" in item ? <span className="num rounded-full bg-surface-alt px-2 text-2xs text-text-muted">{item.n}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {tab === "team" && loaderData.team ? (
         <Card>
           <CardBody className="p-5">
             <fetcher.Form method="post" className="flex flex-col gap-3" key={`${loaderData.team.listed}-${loaderData.team.hideProducts}`}>
@@ -249,22 +288,27 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
         </Card>
       ) : null}
 
-      <fetcher.Form method="post" className="flex flex-col gap-4">
-        <Card>
+      <fetcher.Form method="post" className={`flex flex-col gap-4 ${formTab ? "" : "hidden"}`}
+        onChange={() => setDirty(true)}>
+        <Card className={tab === "front" ? "" : "hidden"}>
           <CardBody className="flex flex-col gap-4 p-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="store_name_ar" name="store_name_ar" label={t("vendorOnboarding.step1.nameAr")} defaultValue={vendor.store_name_ar} required />
-              <Input id="store_name_en" name="store_name_en" label={t("vendorOnboarding.step1.nameEn")} defaultValue={vendor.store_name_en} dir="ltr" required />
+              <Input id="store_name_ar" name="store_name_ar" label={t("vendorOnboarding.step1.nameAr")} defaultValue={vendor.store_name_ar} required
+                onInput={(e) => { if (isAr) setShown((v) => ({ ...v, name: e.currentTarget.value })); }} />
+              <Input id="store_name_en" name="store_name_en" label={t("vendorOnboarding.step1.nameEn")} defaultValue={vendor.store_name_en} dir="ltr" required
+                onInput={(e) => { if (!isAr) setShown((v) => ({ ...v, name: e.currentTarget.value })); }} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="short_desc_ar" name="short_desc_ar" label={t("vendorOnboarding.step1.shortDescAr")} defaultValue={vendor.short_desc_ar} />
-              <Input id="short_desc_en" name="short_desc_en" label={t("vendorOnboarding.step1.shortDescEn")} defaultValue={vendor.short_desc_en} dir="ltr" />
+              <Input id="short_desc_ar" name="short_desc_ar" label={t("vendorOnboarding.step1.shortDescAr")} defaultValue={vendor.short_desc_ar} optional
+                onInput={(e) => { if (isAr) setShown((v) => ({ ...v, desc: e.currentTarget.value })); }} />
+              <Input id="short_desc_en" name="short_desc_en" label={t("vendorOnboarding.step1.shortDescEn")} defaultValue={vendor.short_desc_en} dir="ltr" optional
+                onInput={(e) => { if (!isAr) setShown((v) => ({ ...v, desc: e.currentTarget.value })); }} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-bold text-text">{t("vendorOnboarding.step1.categories")}</p>
+              <p className="text-sm font-bold text-text">{t("vendorOnboarding.step1.categories")}<FieldMark required /></p>
               <div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border border-border bg-surface p-3 sm:grid-cols-2">
                 {roots.map((root) => {
                   const subs = loaderData.categories.filter((c) => c.parent_id === root.id);
@@ -302,7 +346,7 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.logo")}</span>
+                <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.logo")}<FieldMark optional /></span>
                 <input type="hidden" name="logo_path" value={logoPath} />
                 <div className="flex items-center gap-3">
                   <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-tint">
@@ -332,7 +376,7 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                 <StoreImageSize kind="logo" path={logoPath} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.banner")}</span>
+                <span className="text-sm font-bold text-text">{t("vendorOnboarding.step1.banner")}<FieldMark optional /></span>
                 <input type="hidden" name="banner_path" value={bannerPath} />
                 <div className="flex items-center gap-3">
                   <div className="flex aspect-[4/1] w-48 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint">
@@ -365,18 +409,18 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className={tab === "contact" ? "" : "hidden"}>
           <CardBody className="flex flex-col gap-4 p-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="first_name" name="first_name" label={t("vendorOnboarding.step2.firstName")} defaultValue={vendor.first_name} />
-              <Input id="last_name" name="last_name" label={t("vendorOnboarding.step2.lastName")} defaultValue={vendor.last_name} />
+              <Input id="first_name" name="first_name" label={<>{t("vendorOnboarding.step2.firstName")}<FieldMark required /></>} defaultValue={vendor.first_name} />
+              <Input id="last_name" name="last_name" label={<>{t("vendorOnboarding.step2.lastName")}<FieldMark required /></>} defaultValue={vendor.last_name} />
             </div>
-            <Input id="phone" name="phone" label={t("vendorOnboarding.step2.phone")} defaultValue={vendor.phone ?? ""} dir="ltr" inputClassName="text-start" />
+            <Input id="phone" name="phone" label={<>{t("vendorOnboarding.step2.phone")}<FieldMark required /></>} defaultValue={vendor.phone ?? ""} dir="ltr" inputClassName="text-start" />
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
                 id="governorate_id"
                 name="governorate_id"
-                label={t("vendorOnboarding.step2.governorate")}
+                label={<>{t("vendorOnboarding.step2.governorate")}<FieldMark required /></>}
                 value={govId}
                 onChange={(e) => {
                   setGovId(e.target.value);
@@ -390,7 +434,7 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
               <Select
                 id="area_id"
                 name="area_id"
-                label={t("vendorOnboarding.step2.area")}
+                label={<>{t("vendorOnboarding.step2.area")}<FieldMark required /></>}
                 value={areaId}
                 disabled={!govId}
                 options={[
@@ -400,10 +444,10 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                 onChange={(e) => setAreaId(e.target.value)}
               />
             </div>
-            <Input id="address1" name="address1" label={t("vendorOnboarding.step2.address1")} defaultValue={vendor.address1} />
+            <Input id="address1" name="address1" label={<>{t("vendorOnboarding.step2.address1")}<FieldMark required /></>} defaultValue={vendor.address1} />
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input id="address2" name="address2" label={t("vendorOnboarding.step2.address2")} defaultValue={vendor.address2} />
-              <Input id="postal_code" name="postal_code" label={t("vendorOnboarding.step2.postal")} defaultValue={vendor.postal_code} />
+              <Input id="address2" name="address2" label={t("vendorOnboarding.step2.address2")} defaultValue={vendor.address2} optional />
+              <Input id="postal_code" name="postal_code" label={t("vendorOnboarding.step2.postal")} defaultValue={vendor.postal_code} optional />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {(["facebook", "instagram", "x", "tiktok", "whatsapp"] as const).map((platform) => (
@@ -414,24 +458,28 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
                   label={t(`vendorOnboarding.socials.${platform}`)}
                   defaultValue={vendor.socials?.[platform] ?? ""}
                   dir="ltr"
+                  optional
                 />
               ))}
             </div>
           </CardBody>
         </Card>
 
-        <div className="flex justify-end">
-          <Button type="submit" size="lg" loading={fetcher.state !== "idle"}>
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 shadow-[0_-4px_16px_rgba(38,33,31,0.08)] max-lg:bottom-16">
+          <p className="min-w-0 flex-1 text-sm text-text-muted">
+            {dirty ? <b className="text-text">{t("vendorStore.unsaved")} </b> : null}
+            {loaderData.reviewed ? t("vendorStore.reviewNote") : null}
+          </p>
+          <Button type="submit" loading={fetcher.state !== "idle" && !fetcher.formData?.get("intent")}>
             <CheckIcon aria-hidden="true" className="size-4" />
             {t(loaderData.reviewed ? "storeChange.submit" : "vendorStore.save")}
           </Button>
         </div>
       </fetcher.Form>
 
-      {loaderData.history.length ? (
-        <details className="rounded-xl border border-border bg-surface">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-extrabold text-text">{t("storeChange.history")}</summary>
-          <ol className="divide-y divide-border border-t border-border">
+      {tab === "history" && loaderData.history.length ? (
+        <section className="rounded-xl border border-border bg-surface">
+          <ol className="divide-y divide-border">
             {loaderData.history.map((r) => (
               <li key={r.id} className="flex flex-col gap-2 px-4 py-3">
                 <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -443,8 +491,29 @@ export default function VendorStoreSettings({ loaderData }: Route.ComponentProps
               </li>
             ))}
           </ol>
-        </details>
+        </section>
       ) : null}
+      </div>
+
+      {/* how buyers will see the store, updated while typing */}
+      <aside className="flex flex-col gap-2 lg:sticky lg:top-20">
+        <p className="text-xs font-extrabold text-text-muted">{t("vendorStore.previewTitle")}</p>
+        <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+          <div className="aspect-[4/1] bg-surface-tint">
+            {bannerPath ? <MediaImage path={bannerPath} alt="" width={480} height={120} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" /> : null}
+          </div>
+          <div className="flex items-end gap-3 px-4 pb-4">
+            <span className="relative z-[1] -mt-7 flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-[3px] border-surface bg-surface-tint">
+              {logoPath ? <MediaImage path={logoPath} alt="" width={64} height={64} supabaseUrl={loaderData.supabaseUrl} className="size-full object-cover" /> : null}
+            </span>
+            <div className="flex min-w-0 flex-col pt-2">
+              <b className="truncate text-text">{shown.name}</b>
+              {shown.desc ? <span className="line-clamp-2 text-xs text-text-muted">{shown.desc}</span> : null}
+            </div>
+          </div>
+        </div>
+      </aside>
+      </div>
     </div>
   );
 }

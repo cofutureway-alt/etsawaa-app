@@ -6,6 +6,7 @@ import type { MediaSettings } from "~/lib/media.shared";
 import type { CatRow } from "../server";
 import type { FormState, OnboardingPatch } from "../useOnboarding";
 import { StoreImageSize } from "~/features/vendor/components/StoreImageSize";
+import { FieldMark } from "~/components/ui/FieldMark";
 
 /**
  * step1-store.tsx — wizard step 1 "store": bilingual names, descriptions,
@@ -54,13 +55,13 @@ export function Step1Store({
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           id="short_desc_ar"
-          label={t("vendorOnboarding.step1.shortDescAr")}
+          label={t("vendorOnboarding.step1.shortDescAr")} optional
           value={form.short_desc_ar}
           onChange={(e) => patch({ short_desc_ar: e.target.value })}
         />
         <Input
           id="short_desc_en"
-          label={t("vendorOnboarding.step1.shortDescEn")}
+          label={t("vendorOnboarding.step1.shortDescEn")} optional
           value={form.short_desc_en}
           onChange={(e) => patch({ short_desc_en: e.target.value })}
           dir="ltr"
@@ -68,7 +69,7 @@ export function Step1Store({
       </div>
       <Input
         id="slug"
-        label={t("vendorOnboarding.step1.slug")}
+        label={t("vendorOnboarding.step1.slug")} optional
         hint={t("vendorOnboarding.step1.slugHint")}
         value={form.slug}
         dir="ltr"
@@ -130,7 +131,7 @@ function MediaField({
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-bold text-text">{label}</span>
+      <span className="text-sm font-bold text-text">{label}<FieldMark optional /></span>
       <div className="flex items-center gap-3">
         <div
           className={`flex items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint ${

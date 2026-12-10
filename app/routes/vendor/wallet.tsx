@@ -1,4 +1,4 @@
-import { data, useFetcher } from "react-router";
+import { data, useFetcher, useSearchParams } from "react-router";
 import type { Route } from "./+types/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,6 +44,22 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   const url = new URL(request.url);
   const type = url.searchParams.get("type") ?? "";
+
+  // account statement for a period (moved here from the reports page)
+  const from = url.searchParams.get("from") ?? "";
+  const to = url.searchParams.get("to") ?? "";
+  let stQuery = client.from("wallet_transactions").select("type, amount_piastres").eq("vendor_id", vendorId);
+  if (from) stQuery = stQuery.gte("created_at", `${from}T00:00:00Z`);
+  if (to) stQuery = stQuery.lte("created_at", `${to}T23:59:59Z`);
+  const { data: stRows } = await stQuery.limit(5000);
+  let sales = 0, commission = 0, pickup = 0, shipping = 0;
+  for (const tx of (stRows ?? []) as Array<{ type: string; amount_piastres: number }>) {
+    if (tx.type === "earning") sales += tx.amount_piastres;
+    else if (tx.type === "commission") commission += Math.abs(tx.amount_piastres);
+    else if (tx.type === "pickup_fee") pickup += Math.abs(tx.amount_piastres);
+    else if (tx.type === "shipping_revenue") shipping += tx.amount_piastres;
+  }
+  const statement = { from, to, sales, commission, pickup, shipping, net: sales - commission - pickup + shipping, hasData: (stRows ?? []).length > 0 };
   const allTxs = (txRes.data ?? []) as WalletTx[];
   // a filter chip is a group of ledger types (or one exact type)
   const groups: Record<string, string[]> = {
@@ -65,6 +81,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     allTxs: JSON.parse(JSON.stringify(allTxs)),
     withdrawals: JSON.parse(JSON.stringify(wdRes.data ?? [])),
     filterType: type,
+    statement,
+    tab: url.searchParams.get("tab") === "statement" || from || to ? "st" : "tx",
     lastDebit: lastDebit ? JSON.parse(JSON.stringify(lastDebit)) : null,
     openBalances: ((balRes.data ?? []) as unknown as Array<{ id: string; amount_piastres: number; packaging_orders: { number: string } | null }>)
       .map((b) => ({ id: b.id, amount: b.amount_piastres, number: b.packaging_orders?.number ?? "" })),
@@ -134,7 +152,15 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
   const money = (p: number) => formatPiastres(p, en ? "en" : "ar");
   const view = loaderData.view as WalletView;
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [tab, setTab] = useState<"tx" | "wd">("tx");
+  const [tab, setTab] = useState<"tx" | "wd" | "st">(loaderData.tab as "tx" | "st");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setRange = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value); else next.delete(key);
+    next.set("tab", "statement");
+    setSearchParams(next, { preventScrollReset: true });
+  };
+  const st = loaderData.statement;
   const withdrawFetcher = useFetcher<typeof action>();
   const cancelFetcher = useFetcher<typeof action>();
   const busy = withdrawFetcher.state !== "idle";
@@ -146,9 +172,6 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
   const wdResult = withdrawFetcher.data as { ok: boolean; reason?: string; min_piastres?: number } | undefined;
   const [method, setMethod] = useState("bank");
   const [amount, setAmount] = useState("");
-  const progessPct = level?.next_min_orders
-    ? Math.min(100, Math.round((view.successful_orders / level.next_min_orders) * 100))
-    : null;
 
   // the last 30 days at a glance (from the ledger rows loaded for this page)
   const since = Date.now() - 30 * 86_400_000;
@@ -173,45 +196,27 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
         <Button type="button" size="md" onClick={() => setDialogOpen(true)} disabled={available < min}>{t("wallet.withdraw")}</Button>
       </div>
 
-      {/* balances */}
-      <section className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]" aria-label={t("wallet.title")}>
-        <div className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-2xl bg-action p-6 text-on-action shadow-2">
-          <span aria-hidden="true" className="pointer-events-none absolute -end-10 -top-10 size-40 rounded-full bg-white/10" />
-          <span aria-hidden="true" className="pointer-events-none absolute -bottom-16 end-16 size-40 rounded-full bg-white/5" />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold opacity-85">{t("wallet.available")}</p>
-            {level ? <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold">{en ? level.name_en : level.name_ar}</span> : null}
-          </div>
-          <p className="num text-4xl font-black tracking-tight" dir="ltr">{money(available)}</p>
-          <p className="text-xs opacity-85">{available >= min ? t("wallet.readyToWithdraw") : t("wallet.minWarn", { min: money(min) })}</p>
+      {/* balances: one card, three numbers */}
+      <section className="grid overflow-hidden rounded-2xl border border-border bg-surface lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]" aria-label={t("wallet.title")}>
+        <div className="flex flex-col gap-1.5 p-5 sm:p-6">
+          <p className="text-sm font-bold text-text-muted">{t("wallet.available")}</p>
+          <p className="num text-4xl font-black tracking-tight text-text" dir="ltr">{money(available)}</p>
+          <p className={`text-xs font-bold ${available >= min ? "text-success-strong" : "text-text-muted"}`}>{available >= min ? t("wallet.readyToWithdraw") : t("wallet.minWarn", { min: money(min) })}</p>
         </div>
-        <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5 shadow-1">
+        <div className="flex flex-col gap-1.5 border-border p-5 max-lg:border-t lg:border-s sm:p-6">
           <p className="text-sm font-bold text-text-muted">{t("wallet.pending")}</p>
           <p className="num text-2xl font-black text-text" dir="ltr">{money(pending)}</p>
           <p className="text-xs leading-5 text-text-muted">{level ? t("wallet.holdDays", { days: level.hold_days }) : t("wallet.pendingHint")}</p>
         </div>
-        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-5 shadow-1">
+        <div className="flex flex-col gap-2 border-border p-5 max-lg:border-t lg:border-s sm:p-6">
           <p className="text-sm font-bold text-text-muted">{t("wallet.last30")}</p>
-          <dl className="flex flex-col gap-2 text-sm">
-            <div className="flex justify-between gap-2"><dt className="text-text-muted">{t("wallet.earned")}</dt><dd className="num font-extrabold text-success" dir="ltr">+{money(earned30)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-text-muted">{t("wallet.fees")}</dt><dd className="num font-extrabold text-danger" dir="ltr">−{money(fees30)}</dd></div>
-            <div className="flex justify-between gap-2 border-t border-border pt-2"><dt className="text-text-muted">{t("wallet.withdrawnTotal")}</dt><dd className="num font-extrabold text-text" dir="ltr">{money(withdrawn)}</dd></div>
+          <dl className="flex flex-col gap-1.5 text-sm">
+            <div className="flex justify-between gap-2"><dt className="text-text-muted">{t("wallet.earned")}</dt><dd className="num font-extrabold text-success-strong" dir="ltr">+{money(earned30)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-text-muted">{t("wallet.fees")}</dt><dd className="num font-extrabold text-text" dir="ltr">−{money(Math.abs(fees30))}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-text-muted">{t("wallet.withdrawnTotal")}</dt><dd className="num font-extrabold text-text" dir="ltr">{money(withdrawn)}</dd></div>
           </dl>
         </div>
       </section>
-
-      {level?.next_min_orders ? (
-        <section className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5 shadow-1">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p className="font-extrabold text-text">{t("wallet.levelProgress")}</p>
-            <p className="num text-text-muted">{t("wallet.progress", { done: view.successful_orders, next: level.next_min_orders })}</p>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-tint" role="progressbar" aria-valuenow={progessPct ?? 0} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-action transition-all duration-300" style={{ width: `${progessPct}%` }} />
-          </div>
-          <p className="text-xs text-text-muted">{t("wallet.levelHint", { commission: level.commission_percent, days: level.hold_days })}</p>
-        </section>
-      ) : null}
 
       {/* US-06 edge: negative balance explained by its cause, not a generic warning */}
       {available < 0 && loaderData.lastDebit ? (
@@ -233,16 +238,46 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
         </p>
       ) : null}
 
-      <nav className="flex gap-1.5 rounded-xl border border-border bg-surface p-1.5 shadow-1" role="tablist">
-        {(["tx", "wd"] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-sm font-extrabold sm:flex-none ${tab === k ? "bg-action text-on-action" : "text-text-muted hover:bg-surface-tint"}`}>
-            {k === "tx" ? t("wallet.transactions") : t("wallet.withdrawals")}
-          </button>
-        ))}
+      <nav className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label={t("wallet.title")}>
+        <ul className="flex w-max gap-1 border-b border-border">
+          {([["tx", t("wallet.transactions")], ["wd", t("wallet.withdrawals")], ["st", t("wallet.statement")]] as const).map(([k, label]) => (
+            <li key={k}>
+              <button type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}
+                className={`-mb-px flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-sm font-extrabold ${tab === k ? "border-action text-text" : "border-transparent text-text-muted hover:text-text"}`}>
+                {label}
+                {k === "wd" && pendingWd.length ? <span className="num rounded-full bg-surface-alt px-2 text-2xs">{pendingWd.length}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
       </nav>
 
-      {tab === "tx" ? (
+      {tab === "st" ? (
+        <section className="flex max-w-xl flex-col gap-4 rounded-2xl border border-border bg-surface p-5" aria-label={t("wallet.statement")}>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-1 flex-col gap-1 text-xs font-bold text-text-muted">{t("report.from")}
+              <input type="date" value={st.from} onChange={(e) => setRange("from", e.target.value)} className="h-10 rounded-lg border border-border bg-surface px-2.5 text-sm text-text" />
+            </label>
+            <label className="flex flex-1 flex-col gap-1 text-xs font-bold text-text-muted">{t("report.to")}
+              <input type="date" value={st.to} onChange={(e) => setRange("to", e.target.value)} className="h-10 rounded-lg border border-border bg-surface px-2.5 text-sm text-text" />
+            </label>
+          </div>
+          {st.hasData ? (
+            <dl className="flex flex-col gap-2.5 text-sm">
+              {([["report.sales", st.sales, "+"], ["report.commission", st.commission, "−"], ["report.pickup", st.pickup, "−"], ["report.shippingRevenue", st.shipping, "+"]] as const).map(([key, value, sign]) => (
+                <div key={key} className="flex justify-between gap-2"><dt className="text-text-muted">{t(key)}</dt><dd className="num font-extrabold text-text" dir="ltr">{sign}{money(value)}</dd></div>
+              ))}
+              <div className="flex justify-between gap-2 border-t border-border pt-3"><dt className="font-black text-text">{t("report.net")}</dt><dd className="num text-lg font-black text-action" dir="ltr">{money(st.net)}</dd></div>
+            </dl>
+          ) : (
+            <p className="rounded-lg bg-surface-alt px-4 py-6 text-center text-sm font-bold text-text-muted">{t("report.empty")}</p>
+          )}
+          <p className="text-xs text-text-muted">{t("report.hint")}</p>
+          <button type="button" onClick={() => window.print()} className="flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border text-sm font-extrabold text-text hover:bg-surface-alt print:hidden">{t("wallet.printStatement")}</button>
+        </section>
+      ) : null}
+
+      {tab === "st" ? null : tab === "tx" ? (
         <section className="flex flex-col gap-3" aria-label={t("wallet.transactions")}>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
             {["", "in", "out", "withdrawals", "ads"].map((g) => (
@@ -261,7 +296,9 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
                 return (
                   <li key={x.id} className="flex items-center gap-3 px-4 py-3">
                     <span className={`grid size-10 shrink-0 place-items-center rounded-full text-lg font-black ${inflow ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`} aria-hidden="true">
-                      {inflow ? "↓" : "↑"}
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                        <path d={inflow ? "M12 5v14M6 13l6 6 6-6" : "M12 19V5M6 11l6-6 6 6"} />
+                      </svg>
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-extrabold text-text">{t(`tx.type_${x.type}`)}</p>

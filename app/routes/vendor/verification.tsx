@@ -6,7 +6,9 @@ import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { fetchVendorConfig, fetchVendorDocuments, fetchVendorRow } from "~/features/vendor/api";
-import { DocumentsPanel } from "~/features/vendor/components/DocumentsPanel";
+import { DocumentRows, documentRowStates } from "~/features/vendor/components/DocumentsPanel";
+import { graceDaysLeft, isGraceActive } from "~/features/vendor/config";
+import { idSides } from "~/features/vendor/id-sides";
 import { Button } from "~/components/ui";
 import { AlertIcon, CheckIcon, ShieldIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
@@ -35,7 +37,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   ]);
   return {
     lang, documents, config,
-    status: vendor.status, verification: vendor.verification_status,
+    status: vendor.status, verification: vendor.verification_status, graceUntil: vendor.grace_until,
     note: (extra.data?.verification_note as string | null) ?? null,
     suspension: (extra.data?.suspension_reason as string | null) ?? null,
     history: (history.data ?? []) as Array<{ id: string; field: string; from_value: string | null; to_value: string; reason: string | null; created_at: string }>,
@@ -56,66 +58,84 @@ export async function action({ request, params }: Route.ActionArgs) {
 export default function VendorVerification({ loaderData }: Route.ComponentProps) {
   const { t, i18n } = useTranslation();
   const en = i18n.language?.startsWith("en");
-  const { lang, documents, config, status, verification, note, suspension, history } = loaderData;
+  const { lang, documents, config, status, verification, note, suspension, history, graceUntil } = loaderData;
   const fetcher = useFetcher<typeof action>();
   useActionToast(fetcher, { success: t("verify.resubmitted") });
   const revalidator = useRevalidator();
   const suspended = status === "suspended";
-  const required = ["commercial_register", "tax_card"] as const;
-  const newestFirst = [...documents].reverse();
-  const currentBusiness = required.map((type) => newestFirst.find((doc) => doc.type === type));
-  const rejectedCount = currentBusiness.filter((d) => d?.status === "rejected").length;
-  const missing = currentBusiness.some((doc) => !doc);
+  const states = documentRowStates(documents);
+  const done = states.filter((s) => s === "verified" || s === "pending").length;
+  const rejected = states.filter((s) => s === "rejected").length;
+  // older ID uploads without a side still count (idSides), like the review does
+  const sides = idSides(documents.filter((d) => d.type === "national_id"));
+  const missing = (sides.front ? 0 : 1) + (sides.back ? 0 : 1) + states.slice(2).filter((s) => s === "missing").length;
   const canResubmit = !suspended && ["unverified", "needs_changes", "rejected", "grace_expired"].includes(verification);
+  const graceActive = !suspended && status === "active" && verification !== "verified"
+    && isGraceActive({ verification_status: verification, grace_until: graceUntil });
+  const days = graceActive ? graceDaysLeft({ grace_until: graceUntil }) : 0;
+  const urgent = graceActive && days <= 7;
+  const date = graceUntil
+    ? new Date(graceUntil).toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" })
+    : "";
 
-  const hero = suspended
-    ? { tone: "border-danger bg-danger-soft", icon: <AlertIcon className="size-6 text-danger" />, title: t("verify.state.suspended"), body: suspension }
+  const head = suspended
+    ? { tone: "border-danger/40 bg-danger-soft", title: t("verify.state.suspended"), body: suspension }
     : verification === "verified"
-      ? { tone: "border-success/40 bg-success-soft", icon: <CheckIcon className="size-6 text-success-strong" />, title: t("verify.state.verified"), body: null }
-      : verification === "needs_changes"
-        ? { tone: "border-warning bg-warning-soft", icon: <AlertIcon className="size-6 text-warning-strong" />, title: t("verify.state.needs_changes"), body: note }
-        : verification === "submitted"
-          ? { tone: "border-border bg-surface", icon: <ShieldIcon className="size-6 text-action" />, title: t("verify.state.submitted"), body: null }
-          : { tone: "border-border bg-surface", icon: <ShieldIcon className="size-6 text-text-muted" />, title: t(`verify.state.${verification}`), body: note };
+      ? { tone: "border-success/40 bg-success-soft", title: t("verify.state.verified"), body: null }
+      : graceActive
+        ? { tone: urgent ? "border-danger/30 bg-danger-soft" : "border-border bg-surface", title: t("verify.graceTitle", { date }), body: t("verify.graceBody") }
+        : { tone: verification === "needs_changes" || verification === "grace_expired" ? "border-warning bg-warning-soft" : "border-border bg-surface",
+            title: t(`verify.state.${verification}`), body: note };
+  const ring = urgent ? "var(--color-danger)" : "var(--color-featured)";
+  const pct = Math.min(100, Math.round((days / 90) * 100));
+  const blockReason = missing > 0 ? t("verify.blockMissing", { count: missing }) : rejected > 0 ? t("verify.replaceFirst") : null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-5">
       <h1 className="text-xl font-black text-text">{t("verify.title")}</h1>
 
-      <section className={`flex items-start gap-3 rounded-xl border-2 p-4 ${hero.tone}`} role={suspended || verification === "needs_changes" ? "alert" : undefined}>
-        {hero.icon}
-        <div className="min-w-0">
-          <p className="text-base font-extrabold text-text">{hero.title}</p>
-          {hero.body ? <p className="mt-1 whitespace-pre-line text-sm text-text">{hero.body}</p> : null}
-          {suspended ? <p className="mt-2 text-xs font-bold text-danger">{t("verify.suspendedHelp")}</p> : null}
-          {!suspended && rejectedCount > 0 ? <p className="mt-2 text-xs font-bold text-danger">{t("verify.rejectedCount", { count: rejectedCount })}</p> : null}
+      <section className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 sm:p-5 ${head.tone}`} role={suspended || verification === "needs_changes" ? "alert" : undefined}>
+        {graceActive ? (
+          <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full"
+            style={{ background: `conic-gradient(${ring} 0 ${pct}%, color-mix(in srgb, ${ring} 22%, transparent) ${pct}% 100%)` }}>
+            <span className={`num flex size-11 items-center justify-center rounded-full bg-surface text-base font-black ${urgent ? "text-danger" : "text-warning-strong"}`}>{days}</span>
+          </span>
+        ) : (
+          <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface">
+            {verification === "verified" ? <CheckIcon className="size-6 text-success-strong" /> : suspended ? <AlertIcon className="size-6 text-danger" /> : <ShieldIcon className="size-6 text-action" />}
+          </span>
+        )}
+        <div className="flex min-w-56 flex-1 flex-col gap-0.5">
+          <p className="text-base font-black text-text">{head.title}</p>
+          {head.body ? <p className="whitespace-pre-line text-sm text-text-muted">{head.body}</p> : null}
+          {suspended ? <p className="text-xs font-bold text-danger">{t("verify.suspendedHelp")}</p> : null}
           {!suspended && verification === "needs_changes" ? (
-            <Link to={`/${lang}/vendor/profile`} className="mt-2 inline-block text-xs font-bold text-action hover:underline">{t("verify.editInfo")}</Link>
+            <Link to={`/${lang}/vendor/profile`} className="w-fit text-xs font-bold text-action hover:underline">{t("verify.editInfo")}</Link>
           ) : null}
         </div>
+        {verification !== "verified" ? (
+          <span className="num text-sm font-extrabold text-text-muted">{t("verify.docsDone", { done, total: states.length })}</span>
+        ) : null}
       </section>
 
-      <DocumentsPanel config={config} types={required} documents={documents} readOnly={suspended} onChanged={() => void revalidator.revalidate()} />
+      <section className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <h2 className="px-4 py-3 text-base font-black text-text">{t("verify.requiredDocs")}</h2>
+        <DocumentRows config={config} documents={documents} readOnly={suspended} onChanged={() => void revalidator.revalidate()} />
+      </section>
 
       {canResubmit ? (
-        <fetcher.Form method="post" className="flex flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4">
-          <p className="text-sm text-text">{t("verify.resubmitHint")}</p>
-          <Button type="submit" loading={fetcher.state !== "idle"} disabled={missing || rejectedCount > 0}>{t("verify.resubmit")}</Button>
-          {missing ? <p className="text-xs text-text-muted">{t("stores.businessUploadRequired")}</p> : null}
-          {rejectedCount > 0 ? <p className="text-xs text-danger">{t("verify.replaceFirst")}</p> : null}
+        <fetcher.Form method="post" className="flex flex-wrap items-center gap-3">
+          <Button type="submit" loading={fetcher.state !== "idle"} disabled={Boolean(blockReason)}>{t("verify.resubmit")}</Button>
+          <p className="text-sm text-text-muted">{blockReason ?? t("verify.resubmitHint")}</p>
         </fetcher.Form>
       ) : null}
 
-      <section className="grid gap-3">
-        <h2 className="text-sm font-extrabold text-text">{t("stores.idPanel")}</h2>
-        <DocumentsPanel config={config} types={["national_id"]} documents={documents} readOnly={suspended}
-          onChanged={() => void revalidator.revalidate()} />
-      </section>
-
       {history.length ? (
-        <section className="rounded-xl border border-border bg-surface">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-extrabold text-text">{t("verify.history")}</h2>
-          <ol className="divide-y divide-border">
+        <details className="rounded-2xl border border-border bg-surface">
+          <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-extrabold text-text">
+            {t("verify.history")} <span className="num rounded-full bg-surface-alt px-2 text-2xs text-text-muted">{history.length}</span>
+          </summary>
+          <ol className="divide-y divide-border border-t border-border">
             {history.map((h) => (
               <li key={h.id} className="flex flex-col gap-0.5 px-4 py-2.5 text-sm">
                 <span className="font-bold text-text">
@@ -126,7 +146,7 @@ export default function VendorVerification({ loaderData }: Route.ComponentProps)
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       ) : null}
     </div>
   );

@@ -273,10 +273,10 @@ function Tasks({ data, className = "" }: { data: Data; className?: string }) {
   if (data.counts.rejected > 0) rows.push({ n: data.counts.rejected, tone: "text-warning-strong", title: t("vhome.task.changes"), to: `${base}/products?status=rejected` });
   if ((data.insights?.low_stock_total ?? 0) > 0) rows.push({
     n: data.insights!.low_stock_total, tone: "text-text", title: t("vhome.task.lowStock"),
-    sub: t("vhome.task.lowStockSub", { n: data.insights!.low_threshold }), to: `${base}/reports`,
+    sub: t("vhome.task.lowStockSub", { n: data.insights!.low_threshold }), to: `${base}/reports?tab=stock`,
   });
   if ((data.insights?.unsold_total ?? 0) > 0) rows.push({
-    n: data.insights!.unsold_total, tone: "text-text", title: t("vhome.task.unsold", { days: data.insights!.unsold_days }), to: `${base}/reports`,
+    n: data.insights!.unsold_total, tone: "text-text", title: t("vhome.task.unsold", { days: data.insights!.unsold_days }), to: `${base}/reports?tab=stock`,
   });
   if (data.total === 0 && data.vendor.status !== "pending") rows.push({ n: 0, tone: "text-action", title: t("vendor.dash.emptyTitle"), sub: t("vendor.dash.emptyBody"), to: `${base}/products/new` });
 

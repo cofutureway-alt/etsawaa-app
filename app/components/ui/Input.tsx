@@ -1,3 +1,4 @@
+import { FieldMark } from "./FieldMark";
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { AlertIcon, EyeIcon, EyeOffIcon } from "./icons";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,8 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   type?: InputHTMLAttributes<HTMLInputElement>["type"];
   /** Stable id override (error-summary focus targets). */
   id?: string;
+  /** Shows "(اختياري)" beside the label. */
+  optional?: boolean;
 }
 
 /**
@@ -30,6 +33,7 @@ export function Input({
   type = "text",
   className = "",
   id: idOverride,
+  optional,
   ...rest
 }: InputProps) {
   const { t } = useTranslation();
@@ -43,11 +47,7 @@ export function Input({
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
       <label htmlFor={id} className="text-sm font-bold text-text">
         {label}
-        {rest.required ? (
-          <span aria-hidden="true" className="ms-0.5 text-danger">
-            *
-          </span>
-        ) : null}
+        <FieldMark required={rest.required} optional={optional} />
       </label>
       <div className="relative">
         <input

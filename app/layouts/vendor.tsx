@@ -117,24 +117,30 @@ export default function VendorLayout({ loaderData }: Route.ComponentProps) {
       label: t("vendorNav.group.growth"),
       items: [
         { to: `/${lang}/vendor/ads`, label: t("va.title"), icon: <MegaphoneIcon /> },
-        { to: `/${lang}/vendor/services`, label: t("svc.navTitle"), icon: <CameraIcon /> },
         { to: `/${lang}/vendor/events`, label: t("vev.title"), icon: <TagIcon /> },
         { to: `/${lang}/vendor/reviews`, label: t("vr.title"), icon: <StarIcon /> },
-        { to: `/${lang}/vendor/packaging`, label: t("pkg.navStore"), icon: <PackageIcon />, end: true },
-        { to: `/${lang}/vendor/packaging/orders`, label: t("pkg.myOrders"), icon: <ListIcon /> },
+        { to: `/${lang}/vendor/services`, label: t("svc.navTitle"), icon: <CameraIcon /> },
       ],
     },
-    // store set-up sits last; changes there go to admin review
+    // the store itself; changes there go to admin review
     {
       label: t("vendorNav.group.storeSettings"),
       items: [
         { to: `/${lang}/vendor/store`, label: t("vendorStore.title"), icon: <StoreIcon /> },
-        { to: `/${lang}/vendor/verification`, label: t("verify.title"), icon: <ShieldIcon /> },
-        { to: `/${lang}/vendor/agreement`, label: t("legal.myAgreement"), icon: <FileIcon /> },
-        { to: `/${lang}/vendor/categories`, label: t("vcat.title"), icon: <ListIcon /> },
+        { to: `/${lang}/vendor/verification`, label: t("verify.title"), icon: <ShieldIcon />, dot: loaderData.verification?.verification_status !== "verified" && Boolean(loaderData.verification) },
         { to: `/${lang}/vendor/levels`, label: t("vlv.title"), icon: <StarIcon /> },
+        // packaging orders are a tab of this page now
+        { to: `/${lang}/vendor/packaging`, label: t("pkg.navStore"), icon: <PackageIcon /> },
+      ],
+    },
+    // pages opened rarely sit folded under "More"; print history lives in each order's details
+    {
+      label: t("vendorNav.group.more"),
+      collapsible: true,
+      items: [
         { to: `/${lang}/vendor/media`, label: t("media.title"), icon: <UploadIcon /> },
-        { to: `/${lang}/vendor/print-history`, label: t("vph.title"), icon: <ListIcon /> },
+        { to: `/${lang}/vendor/categories`, label: t("vcat.title"), icon: <ListIcon /> },
+        { to: `/${lang}/vendor/agreement`, label: t("legal.myAgreement"), icon: <FileIcon /> },
         { to: `/${lang}/vendor/penalties`, label: t("penalties.title"), icon: <AlertIcon /> },
       ],
     },

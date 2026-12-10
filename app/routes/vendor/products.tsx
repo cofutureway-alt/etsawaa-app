@@ -12,7 +12,6 @@ import {
   EmptyState,
   useToast,
   CopyIcon,
-  PencilIcon,
   TrashIcon,
 } from "~/components/ui";
 import { AlertIcon, PackageIcon, StarIcon } from "~/components/ui/icons";
@@ -23,7 +22,6 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { fetchVendorRow } from "~/features/vendor/api";
 import { publicMediaUrl } from "~/lib/media.shared";
-import { PanelProductSearch } from "~/components/admin/PanelProductSearch";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
 import { VendorProductsSkeleton } from "~/skeletons/vendor/products";
@@ -85,7 +83,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(200);
-  if (allowed.includes(status)) query = query.eq("status", status);
+  void allowed;
 
   const [{ data: products }, { data: slots }, { data: soldRows }, { data: reviewRows }] = await Promise.all([
     query,
@@ -211,18 +209,24 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
   const status = loaderData.status;
   const [searchParams] = useSearchParams();
   const stockFilter = searchParams.get("stock") ?? "";
-  const rows = useMemo(() => loaderData.rows.filter((row) =>
-    stockFilter === "out" ? row.offers > 0 && row.stock === 0 : stockFilter === "low" ? row.stock > 0 && row.stock <= 5 : true,
-  ), [loaderData.rows, stockFilter]);
+  const inTab = (row: ProductListRow, tabStatus: string, tabStock: string) =>
+    tabStock === "out" ? row.offers > 0 && row.stock === 0
+      : tabStock === "low" ? row.stock > 0 && row.stock <= 5
+      : tabStatus ? row.status === tabStatus : true;
+  const rows = useMemo(() => loaderData.rows.filter((row) => inTab(row, status, stockFilter)), [loaderData.rows, status, stockFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = loaderData.rows;
-  const kpis = [
-    { key: "live", label: t("vendor.products.kpi.live"), value: all.filter((r) => r.status === "approved").length, to: "?status=approved", tone: "text-success-strong" },
-    { key: "pending", label: t("vendor.products.kpi.pending"), value: all.filter((r) => r.status === "pending").length, to: "?status=pending", tone: "text-warning-strong" },
-    { key: "changes", label: t("vendor.products.kpi.changes"), value: all.filter((r) => r.status === "rejected" && !r.rejected_final).length, to: "?status=rejected", tone: "text-danger" },
-    { key: "low", label: t("vendor.products.kpi.low"), value: all.filter((r) => r.stock > 0 && r.stock <= 5).length, to: "?stock=low", tone: "text-warning-strong" },
-    { key: "out", label: t("vendor.products.kpi.out"), value: all.filter((r) => r.offers > 0 && r.stock === 0).length, to: "?stock=out", tone: "text-danger" },
-    { key: "sold", label: t("vendor.products.kpi.sold"), value: all.reduce((sum, r) => sum + r.sold, 0), to: "", tone: "text-text" },
-  ];
+  // tabs replace the old count cards: status tabs + two stock tabs, each with its count
+  const tabs = [
+    { key: "all", status: "", stock: "", label: t("common.all") },
+    { key: "approved", status: "approved", stock: "", label: t("vendorStates.status.approved") },
+    { key: "pending", status: "pending", stock: "", label: t("vendorStates.status.pending") },
+    { key: "draft", status: "draft", stock: "", label: t("vendorStates.status.draft") },
+    { key: "rejected", status: "rejected", stock: "", label: t("vhome.needsChanges"), alert: true },
+    { key: "out", status: "", stock: "out", label: t("vendor.products.kpi.out") },
+    { key: "low", status: "", stock: "low", label: t("vendor.products.kpi.low") },
+  ].map((tab) => ({ ...tab, n: all.filter((r) => inTab(r, tab.status, tab.stock)).length }))
+    .filter((tab) => tab.key === "all" || tab.n > 0 || (tab.status && tab.status === status) || (tab.stock && tab.stock === stockFilter));
+  const currentTab = stockFilter ? stockFilter : status || "all";
   const money = (p: number) => formatPiastres(p, lang === "en" ? "en" : "ar");
   const addButton = loaderData.underReview ? (
     <div className="flex flex-col items-end gap-1">
@@ -240,18 +244,17 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-black text-text">{t("vendor.products.title")}</h1>
-            <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-black text-action">
-              {rows.length} {t("vendor.products.countLabel")}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-text-muted">
-            {t("vendor.products.subtitle")}
-          </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-black text-text">{t("vendor.products.title")}</h1>
+          <p className="mt-1 text-xs text-text-muted">{t("vendor.products.subtitle")}</p>
         </div>
+        {loaderData.featuredSlots > 0 ? (
+          <span title={t("vendor.products.featuredHint")} className="flex h-9 items-center gap-1.5 rounded-full border border-featured/50 bg-warning-soft px-3 text-xs font-extrabold text-warning-strong">
+            <StarIcon aria-hidden="true" className="size-4 fill-current text-featured" />
+            {t("vendor.products.featuredSlots", { used: loaderData.featuredUsed, total: loaderData.featuredSlots })}
+          </span>
+        ) : null}
         {addButton}
       </div>
 
@@ -262,56 +265,26 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
         </div>
       ) : null}
 
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {kpis.map((k) => (
-          <li key={k.key}>
-            {k.to ? (
-              <Link to={k.to} className="flex h-full flex-col gap-0.5 rounded-lg border border-border bg-surface px-3.5 py-3 shadow-1 transition-colors hover:border-action/40">
-                <span className={`num text-2xl font-black ${k.tone}`}>{k.value}</span>
-                <span className="text-xs font-bold text-text-muted">{k.label}</span>
-              </Link>
-            ) : (
-              <div className="flex h-full flex-col gap-0.5 rounded-lg border border-border bg-surface px-3.5 py-3 shadow-1">
-                <span className={`num text-2xl font-black ${k.tone}`}>{k.value}</span>
-                <span className="text-xs font-bold text-text-muted">{k.label}</span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      {loaderData.featuredSlots > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-featured/60 bg-surface px-4 py-3 text-sm shadow-1">
-          <StarIcon className="size-4 text-featured" aria-hidden="true" />
-          <span className="font-bold text-text">
-            {t("vendor.products.featuredSlots", { used: loaderData.featuredUsed, total: loaderData.featuredSlots })}
-          </span>
-          <span className="text-xs text-text-muted">{t("vendor.products.featuredHint")}</span>
-        </div>
-      ) : null}
-
-      {/* quick find: image + title dropdown, opens the product's editor */}
-      <PanelProductSearch placeholder={t("panelSearch.vendorPlaceholder")} lang={lang}
-        hrefFor={(id) => `/${lang}/vendor/products/${id}/edit`} className="max-w-xl" />
-
-      <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-1" role="tablist" aria-label={t("vendor.products.filter")}>
-        {STATUS_FILTERS.map((filter) => (
-          <button
-            key={filter || "all"}
-            type="button"
-            role="tab"
-            aria-selected={status === filter}
-            onClick={() => setSearchParams(filter ? { status: filter } : {})}
-            className={`cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
-              status === filter
-                ? "border-action bg-action text-on-action shadow-1"
-                : "border-transparent bg-transparent text-text-muted hover:bg-surface-tint hover:text-text"
-            }`}
-          >
-            {filter ? t(`vendorStates.status.${filter}`) : t("common.all")}
-          </button>
-        ))}
-      </div>
+      <nav aria-label={t("vendor.products.filter")} className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <ul className="flex w-max gap-1 border-b border-border">
+          {tabs.map((tab) => {
+            const on = currentTab === tab.key;
+            return (
+              <li key={tab.key}>
+                <button
+                  type="button"
+                  aria-current={on ? "page" : undefined}
+                  onClick={() => setSearchParams(tab.status ? { status: tab.status } : tab.stock ? { stock: tab.stock } : {})}
+                  className={`-mb-px flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 text-sm font-extrabold transition-colors ${on ? "border-action text-text" : "border-transparent text-text-muted hover:text-text"}`}
+                >
+                  {tab.label}
+                  <span className={`num rounded-full px-2 py-px text-2xs font-extrabold ${on ? "bg-action text-on-action" : tab.alert && tab.n > 0 ? "bg-danger-soft text-danger" : "bg-surface-alt text-text-muted"}`}>{tab.n}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
       {listLoading ? <ListSkeleton chrome="toolbar" /> : rows.length === 0 ? (
         <Card>
@@ -410,29 +383,13 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
                 <div className="flex flex-col">
                   <span className="num text-sm font-bold text-text">{row.sold}</span>
                   {row.revenue > 0 ? <span className="num text-2xs text-text-muted">{money(row.revenue)}</span> : null}
+                  {row.rating_count > 0 ? (
+                    <span className="mt-0.5 inline-flex items-center gap-1 text-2xs font-bold text-text-muted">
+                      <StarIcon aria-hidden="true" className="size-3 fill-current text-featured" />
+                      <span className="num">{row.rating_avg?.toFixed(1)} ({row.rating_count})</span>
+                    </span>
+                  ) : null}
                 </div>
-              ),
-            },
-            {
-              key: "rating",
-              header: t("vendor.products.col.rating"),
-              text: (row) => String(row.rating_avg ?? ""),
-              render: (row) => row.rating_count > 0 ? (
-                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-text">
-                  <Rating value={row.rating_avg ?? 0} size="sm" />
-                  <span className="num">{row.rating_avg?.toFixed(1)}</span>
-                  <span className="num text-2xs font-normal text-text-muted">({row.rating_count})</span>
-                </span>
-              ) : <span className="text-2xs text-text-faint">{t("vendor.products.noRatings")}</span>,
-            },
-            {
-              key: "updated",
-              header: t("vendor.products.col.updated"),
-              text: (row) => row.updated_at,
-              render: (row) => (
-                <span className="num text-xs text-text-muted">
-                  {new Date(row.updated_at).toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB")}
-                </span>
               ),
             },
             {
@@ -440,54 +397,45 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
               header: t("vendor.products.col.actions"),
               text: () => "",
               render: (row) => (
-                <div className="flex items-center gap-1">
-                  {row.status === "approved" && (row.featured || loaderData.featuredSlots > 0) ? (
-                    <fetcher.Form method="post">
-                      <input type="hidden" name="intent" value="feature" />
-                      <input type="hidden" name="productId" value={row.id} />
-                      <input type="hidden" name="on" value={row.featured ? "0" : "1"} />
-                      <button
-                        type="submit"
-                        aria-pressed={row.featured}
-                        aria-label={row.featured ? t("vendor.products.unfeature") : t("vendor.products.feature")}
-                        title={row.featured ? t("vendor.products.unfeature") : t("vendor.products.feature")}
-                        className={`flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 hover:bg-surface-tint ${row.featured ? "text-featured" : "text-text-muted"}`}
-                      >
-                        <StarIcon aria-hidden="true" className={row.featured ? "fill-current" : ""} />
-                      </button>
-                    </fetcher.Form>
-                  ) : null}
+                <div className="flex items-center justify-end gap-1.5">
                   {row.status !== "rejected" || !row.rejected_final ? (
                     <Link
                       to={`/${lang}/vendor/products/${row.id}/edit`}
-                      aria-label={t("common.edit")}
-                      title={t("common.edit")}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text transition-colors duration-150 hover:bg-surface-tint"
+                      className={`flex h-9 items-center rounded-lg px-3 text-xs font-extrabold whitespace-nowrap ${row.status === "rejected" ? "bg-action text-on-action hover:bg-action-hover" : "border border-border text-text hover:bg-surface-alt"}`}
                     >
-                      <PencilIcon aria-hidden="true" />
+                      {row.status === "rejected" ? t("vendor.products.fixNow") : t("common.edit")}
                     </Link>
                   ) : null}
-                  <fetcher.Form method="post">
-                    <input type="hidden" name="intent" value="clone" />
-                    <input type="hidden" name="productId" value={row.id} />
-                    <button
-                      type="submit"
-                      aria-label={t("vendor.products.clone")}
-                      title={t("vendor.products.clone")}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-md text-text transition-colors duration-150 hover:bg-surface-tint"
-                    >
-                      <CopyIcon aria-hidden="true" />
-                    </button>
-                  </fetcher.Form>
-                  <button
-                    type="button"
-                    aria-label={t("vendor.products.archive")}
-                    title={t("vendor.products.archive")}
-                    onClick={() => setConfirmArchive(row)}
-                    className="flex size-8 cursor-pointer items-center justify-center rounded-md text-danger transition-colors duration-150 hover:bg-danger-soft"
-                  >
-                    <TrashIcon aria-hidden="true" />
-                  </button>
+                  <details className="relative">
+                    <summary aria-label={t("vendor.products.more")} title={t("vendor.products.more")}
+                      className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-alt hover:text-text [&::-webkit-details-marker]:hidden">
+                      <DotsIcon />
+                    </summary>
+                    <div className="absolute end-0 top-10 z-20 flex w-48 flex-col rounded-xl border border-border bg-surface p-1.5 shadow-[0_12px_32px_rgba(38,33,31,0.16)]">
+                      {row.status === "approved" && (row.featured || loaderData.featuredSlots > 0) ? (
+                        <fetcher.Form method="post">
+                          <input type="hidden" name="intent" value="feature" />
+                          <input type="hidden" name="productId" value={row.id} />
+                          <input type="hidden" name="on" value={row.featured ? "0" : "1"} />
+                          <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
+                            <StarIcon aria-hidden="true" className={`size-4 ${row.featured ? "fill-current text-featured" : ""}`} />
+                            {row.featured ? t("vendor.products.unfeature") : t("vendor.products.feature")}
+                          </button>
+                        </fetcher.Form>
+                      ) : null}
+                      <fetcher.Form method="post">
+                        <input type="hidden" name="intent" value="clone" />
+                        <input type="hidden" name="productId" value={row.id} />
+                        <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
+                          <CopyIcon aria-hidden="true" className="size-4" />{t("vendor.products.clone")}
+                        </button>
+                      </fetcher.Form>
+                      <button type="button" onClick={() => setConfirmArchive(row)}
+                        className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg border-t border-border px-2.5 py-2 text-start text-sm font-bold text-danger hover:bg-danger-soft">
+                        <TrashIcon aria-hidden="true" className="size-4" />{t("vendor.products.archive")}
+                      </button>
+                    </div>
+                  </details>
                 </div>
               ),
             },
@@ -527,4 +475,12 @@ export function ErrorBoundary() {
 /** H-24: shown while the client hydrates / while the loader streams — stable shapes, CLS 0. */
 export function HydrateFallback() {
   return <VendorProductsSkeleton />;
+}
+
+function DotsIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" className="size-4">
+      <path d="M5 12h.01M12 12h.01M19 12h.01" />
+    </svg>
+  );
 }

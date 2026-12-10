@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, useToast } from "~/components/ui";
 import { FileIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
@@ -326,4 +326,172 @@ function DocTypeSection({ type, docs, maxMb, onChanged, readOnly, deadline }: {
       <p className="mt-2 text-2xs text-text-faint">{t("vendorOnboarding.docs.limits", { max: maxMb })}</p>
     </section>
   );
+}
+
+/* ------------------------------------------- verification page: one row each */
+
+type RowState = "missing" | "pending" | "verified" | "rejected";
+
+/** State of every required document row: ID front, ID back, register, tax card. */
+export function documentRowStates(documents: VendorDocumentRow[]): RowState[] {
+  const id = documents.filter((d) => d.type === "national_id");
+  const ofType = (type: string) => documents.filter((d) => d.type === type);
+  const many = (docs: VendorDocumentRow[]): RowState =>
+    docs.length === 0 ? "missing" : docs.some((d) => d.status === "rejected") ? "rejected"
+      : docs.every((d) => d.status === "verified") ? "verified" : "pending";
+  return [
+    ...ID_SIDES.map((side) => { const d = latestOfSide(id, side); return (d ? d.status : "missing") as RowState; }),
+    many(ofType("commercial_register")), many(ofType("tax_card")),
+  ];
+}
+
+const ROW_TONE: Record<RowState, string> = {
+  missing: "bg-surface-alt text-text-muted",
+  pending: "bg-warning-soft text-warning-strong",
+  verified: "bg-success-soft text-success-strong",
+  rejected: "bg-danger-soft text-danger",
+};
+
+/**
+ * The verification page list: the ID front and the ID back are two separate
+ * rows (each its own image, state and upload), then the commercial register
+ * and the tax card. Every row shows its state and its own upload button.
+ */
+export function DocumentRows({ config, documents, onChanged, readOnly = false }: {
+  config: VendorConfig; documents: VendorDocumentRow[]; onChanged: () => void; readOnly?: boolean;
+}) {
+  const { t } = useTranslation();
+  const maxMb = Math.min(config.max_document_mb, DOCUMENTS_BUCKET_MAX_MB);
+  const id = documents.filter((d) => d.type === "national_id");
+  const older = id.filter((d) => idSideOf(d) === null);
+  return (
+    <div className="flex flex-col">
+      {ID_SIDES.map((side) => (
+        <IdSideRow key={side} side={side} doc={latestOfSide(id, side)} maxMb={maxMb} onChanged={onChanged} readOnly={readOnly} />
+      ))}
+      {older.length ? (
+        <ul className="grid gap-2 border-t border-border px-4 py-3 sm:grid-cols-2">
+          {older.map((d, i) => <OlderImage key={d.id} doc={d} n={i + 1} maxMb={maxMb} onChanged={onChanged} readOnly={readOnly} />)}
+        </ul>
+      ) : null}
+      {(["commercial_register", "tax_card"] as const).map((type) => (
+        <ManyImagesRow key={type} type={type} docs={documents.filter((d) => d.type === type)} maxMb={maxMb} onChanged={onChanged} readOnly={readOnly} />
+      ))}
+      <p className="border-t border-border px-4 py-2.5 text-2xs text-text-faint">{t("vendorOnboarding.docs.limits", { max: maxMb })}</p>
+    </div>
+  );
+}
+
+function RowShell({ state, title, sub, children, below }: {
+  state: RowState; title: string; sub: ReactNode; children?: ReactNode; below?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={`border-t border-border px-4 py-3.5 ${state === "rejected" ? "bg-danger-soft/30" : ""}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${ROW_TONE[state]}`}>
+          {state === "verified" ? <CheckGlyph /> : <UploadGlyph />}
+        </span>
+        <div className="flex min-w-48 flex-1 flex-col gap-0.5">
+          <p className="text-sm font-extrabold text-text">{title}<span aria-hidden="true" className="ms-0.5 text-danger">*</span></p>
+          <div className="text-xs text-text-muted">{sub}</div>
+        </div>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${ROW_TONE[state]}`}>{t(`verify.docState.${state}`)}</span>
+        {children}
+      </div>
+      {below}
+    </div>
+  );
+}
+
+function IdSideRow({ side, doc, maxMb, onChanged, readOnly }: {
+  side: IdSide; doc?: VendorDocumentRow; maxMb: number; onChanged: () => void; readOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const { pct, upload } = useDocumentUpload(maxMb);
+  const state: RowState = doc ? (doc.status as RowState) : "missing";
+  const label = t(`vendorDocs.side.${side}`);
+  const canChange = !readOnly && state !== "verified" && state !== "pending";
+  return (
+    <RowShell state={state} title={label}
+      sub={doc?.status === "rejected" ? <RejectNote doc={doc} /> : t("vendorDocs.idHint")}
+      below={<Progress pct={pct} />}>
+      {doc ? (
+        <a href={docUrl(doc)} target="_blank" rel="noreferrer" className="block size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-tint" aria-label={label}>
+          {isImageDoc(doc) ? <img src={docUrl(doc)} alt="" loading="lazy" className="size-full object-cover" /> : <FileIcon className="m-auto mt-3 size-5 text-action" />}
+        </a>
+      ) : null}
+      {canChange ? (
+        <Button type="button" size="sm" variant={state === "rejected" ? "primary" : "outline"} disabled={pct !== null} onClick={() => input.current?.click()}>
+          {t(doc ? "verify.uploadNew" : "verify.uploadSide", { side: label })}
+        </Button>
+      ) : null}
+      <input ref={input} type="file" accept={DOCUMENT_ACCEPT} disabled={pct !== null} className="hidden" aria-label={label}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void upload([file], "national_id", { side }).then((ok) => { if (ok) onChanged(); });
+        }} />
+    </RowShell>
+  );
+}
+
+function ManyImagesRow({ type, docs, maxMb, onChanged, readOnly }: {
+  type: "commercial_register" | "tax_card"; docs: VendorDocumentRow[]; maxMb: number; onChanged: () => void; readOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const { pct, upload, remove } = useDocumentUpload(maxMb);
+  const state: RowState = docs.length === 0 ? "missing" : docs.some((d) => d.status === "rejected") ? "rejected"
+    : docs.every((d) => d.status === "verified") ? "verified" : "pending";
+  return (
+    <RowShell state={state} title={t(`verify.doc.${type}`)} sub={t(`verify.docHint.${type}`)}
+      below={<>
+        {docs.length ? (
+          <ul className="mt-2.5 flex flex-col gap-1.5 ps-[3.25rem]">
+            {docs.map((d, i) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-2 text-xs">
+                <a href={docUrl(d)} target="_blank" rel="noreferrer" className="font-bold text-action hover:underline">{t("verify.imageN", { n: i + 1 })}</a>
+                <span className={`rounded-full px-2 py-px font-extrabold ${ROW_TONE[d.status as RowState] ?? ROW_TONE.pending}`}>{t(`vendorOnboarding.docs.status.${d.status}`)}</span>
+                {d.status === "rejected" ? <span className="w-full"><RejectNote doc={d} /></span> : null}
+                {!readOnly && d.status === "rejected" ? (
+                  <button type="button" onClick={() => { setReplacing(d.id); input.current?.click(); }} className="cursor-pointer font-bold text-action hover:underline">{t("verify.replace")}</button>
+                ) : null}
+                {!readOnly && d.status !== "verified" ? (
+                  <button type="button" onClick={() => void remove(d.id).then(onChanged)} className="inline-flex cursor-pointer items-center gap-1 font-bold text-text-muted hover:text-danger">
+                    <TrashIcon className="size-3.5" />{t("common.remove")}
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <Progress pct={pct} />
+      </>}>
+      {!readOnly && state !== "verified" ? (
+        <Button type="button" size="sm" variant={state === "missing" ? "outline" : "ghost"} disabled={pct !== null} onClick={() => { setReplacing(null); input.current?.click(); }}>
+          <PlusIcon className="size-4" />{t(docs.length ? "verify.addImages" : "verify.uploadDoc")}
+        </Button>
+      ) : null}
+      <input ref={input} type="file" multiple={!replacing} accept={DOCUMENT_ACCEPT} disabled={pct !== null} className="hidden"
+        aria-label={t(`verify.doc.${type}`)}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (!files.length) return;
+          const replaceId = replacing ?? undefined;
+          setReplacing(null);
+          void upload(files, type, { replaceId }).then((ok) => { if (ok) onChanged(); });
+        }} />
+    </RowShell>
+  );
+}
+
+function CheckGlyph() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-5"><path d="M5 12l5 5 9-10" /></svg>;
+}
+function UploadGlyph() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5"><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>;
 }

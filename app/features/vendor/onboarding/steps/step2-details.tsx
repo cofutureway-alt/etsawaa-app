@@ -85,13 +85,13 @@ export function Step2Details({
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           id="address2"
-          label={t("vendorOnboarding.step2.address2")}
+          label={t("vendorOnboarding.step2.address2")} optional
           value={form.address2}
           onChange={(e) => patch({ address2: e.target.value })}
         />
         <Input
           id="postal_code"
-          label={t("vendorOnboarding.step2.postal")}
+          label={t("vendorOnboarding.step2.postal")} optional
           value={form.postal_code}
           onChange={(e) => patch({ postal_code: e.target.value })}
         />
@@ -101,7 +101,7 @@ export function Step2Details({
           <Input
             key={platform}
             id={`social_${platform}`}
-            label={t(`vendorOnboarding.socials.${platform}`)}
+            label={t(`vendorOnboarding.socials.${platform}`)} optional
             value={form.socials[platform]}
             dir="ltr"
             onChange={(e) => patch({ socials: { ...form.socials, [platform]: e.target.value } })}
