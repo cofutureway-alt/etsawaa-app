@@ -28,7 +28,8 @@ import type { ProductWizardProps, SaveActionData, TemplateAttr, WizardBrand, Wiz
 
 /**
  * Product wizard (V-11..V-17): 5 steps — basics · classification/media ·
- * specifications · child products · shipping/review. Autosave drafts via
+ * price & stock (simple product or child products) · specifications ·
+ * shipping/review. Autosave drafts via
  * `fn_save_product`; child products (colour + sizes + stock per size + price
  * + discount + images) via `fn_save_children`. The form is generated from the
  * leaf template — vendors pick admin options only (AGENT §6.8).
@@ -55,10 +56,14 @@ export { attrLabel, egpToPiastres, piastresToEgp } from "./wizard/helpers";
 const STEP_KEYS = [
   "productWizard.steps.basics",
   "productWizard.steps.classification",
-  "productWizard.steps.attributes",
   "productWizard.steps.children",
+  "productWizard.steps.attributes",
   "productWizard.steps.shipping",
 ] as const;
+/** price & stock comes before the specifications (owner 2026-12-10) */
+const STEP_CHILDREN = 3;
+const STEP_SPECS = 4;
+const STEP_LAST = 5;
 
 /**
  * Size types that carry a body-measurement chart (clothing / shoes). Pack
@@ -77,7 +82,8 @@ const CHART_SIZE_TYPE_IDS = [
  * saved copy. Kept per tab (sessionStorage), dropped after submitting.
  */
 interface WizardSnapshot { productId: string | null; ts: number; step: number; form: WizardForm; children: ChildDraft[] }
-const SNAP_KEY = "etsawaa:product-wizard";
+// v2: the step order changed — an older snapshot would land on the wrong step
+const SNAP_KEY = "etsawaa:product-wizard:v2";
 function readSnapshot(productId: string | null, productUpdatedAt: string | null): WizardSnapshot | null {
   if (typeof window === "undefined") return null;
   // never on the first (hydrating) render of a full page load — the server had
@@ -502,7 +508,7 @@ export function ProductWizard({
   }
 
   useEffect(() => {
-    if (step === 4 && hasSizeChart && editable && !form.size_chart && suggestedGarment && !product?.id) {
+    if (step === STEP_CHILDREN && hasSizeChart && editable && !form.size_chart && suggestedGarment && !product?.id) {
       patch({ size_chart: defaultChart(suggestedGarment, sizeLabels) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -532,8 +538,8 @@ export function ProductWizard({
     setStepErrors([]);
     setDirty(true);
     // leaving the children step persists them
-    if (step === 4 && childrenDirty && productId && editable) saveChildren();
-    setStep((s) => Math.min(s + 1, 5));
+    if (step === STEP_CHILDREN && childrenDirty && productId && editable) saveChildren();
+    setStep((s) => Math.min(s + 1, STEP_LAST));
   }
 
   function submitProduct() {
@@ -563,7 +569,17 @@ export function ProductWizard({
     );
   }
 
-  /** admin mode: the sticky bar saves everything and records the reason */
+  /** jump from the stepper: admins go anywhere, sellers back to a done step */
+  function jumpTo(index: number) {
+    const target = index + 1;
+    if (target === step) return;
+    if (step === STEP_CHILDREN && childrenDirty && productId && editable && !admin) saveChildren();
+    setStepErrors([]);
+    setDirty(true);
+    setStep(target);
+  }
+
+  /** admin mode: the last step saves everything and records the reason */
   function saveAdmin() {
     const trimmed = reason.trim();
     if (trimmed.length < 5) {
@@ -606,7 +622,13 @@ export function ProductWizard({
 
       {admin ? null : <WizardBanners product={currentProduct} editable={editable} stale={stale} />}
 
-      <Stepper steps={STEP_KEYS.map((key) => t(key))} current={step - 1} label={t("productWizard.progressLabel")} />
+      <Stepper
+        steps={STEP_KEYS.map((key) => t(key))}
+        current={step - 1}
+        label={t("productWizard.progressLabel")}
+        onSelect={jumpTo}
+        canSelect={(index) => admin || index < step - 1}
+      />
       {/* platform commission — admin and staff only (the route passes the store id only to them) */}
       {commissionVendorId ? (
         <LiveCommissionBox vendorId={commissionVendorId} leafId={form.leaf_category_id || null} lang={isAr ? "ar" : "en"}
@@ -643,9 +665,7 @@ export function ProductWizard({
             />
           ) : null}
 
-          {step === 3 ? <AttributesStep template={template} form={form} patch={patch} isAr={isAr} /> : null}
-
-          {step === 4 ? (
+          {step === STEP_CHILDREN ? (
             <ChildrenStep
               childList={childList}
               setChildList={setChildList}
@@ -664,9 +684,10 @@ export function ProductWizard({
               onSave={saveChildren}
               editable={editable}
               adminMode={admin}
+              productImages={form.media.filter((m) => m.kind === "image").map((m) => m.path)}
             />
           ) : null}
-          {step === 4 && hasSizeChart ? (
+          {step === STEP_CHILDREN && hasSizeChart ? (
             <SizeChartEditor
               chart={form.size_chart}
               onChange={(next) => patch({ size_chart: next })}
@@ -677,7 +698,9 @@ export function ProductWizard({
             />
           ) : null}
 
-          {step === 5 ? (
+          {step === STEP_SPECS ? <AttributesStep template={template} form={form} patch={patch} isAr={isAr} /> : null}
+
+          {step === STEP_LAST ? (
             <ShippingStep
               form={form}
               patch={patch}
@@ -692,6 +715,29 @@ export function ProductWizard({
               showActions={!admin}
             />
           ) : null}
+
+          {/* admin mode: the reason (shown to the seller) and the one save sit at
+              the end of the last step only — no bar pinned over every step */}
+          {admin && step === STEP_LAST ? (
+            <div className="flex flex-col gap-3 rounded-lg border-2 border-action/40 bg-surface p-4">
+              <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
+                {t("adminProductEdit.reasonLabel")}
+                <textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  className="rounded-md border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus:border-action focus:outline-none"
+                />
+                <span className="text-xs font-normal text-text-muted">{t("adminProductEdit.reasonHint")}</span>
+              </label>
+              <div className="flex justify-end">
+                <Button type="button" loading={adminSave.state !== "idle"} disabled={reason.trim().length < 5} onClick={saveAdmin} className="max-sm:w-full">
+                  {t("adminProductEdit.save")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </CardBody>
       </Card>
 
@@ -699,34 +745,12 @@ export function ProductWizard({
         <Button type="button" variant="outline" disabled={step === 1} onClick={() => { setStepErrors([]); setStep((s) => Math.max(s - 1, 1)); setDirty(true); }}>
           {t("common.back")}
         </Button>
-        {step < 5 ? (
+        {step < STEP_LAST ? (
           <Button type="button" onClick={goNext}>
             {t("common.next")}
           </Button>
         ) : null}
       </div>
-
-      {/* admin mode: one sticky action — the reason is shown to the seller */}
-      {admin ? (
-        <div className="sticky bottom-0 z-20 flex flex-col gap-2 rounded-lg border-2 border-action/40 bg-surface p-3 shadow-2">
-          <label className="flex flex-col gap-1.5 text-sm font-bold text-text">
-            {t("adminProductEdit.reasonLabel")}
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-              maxLength={500}
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus:border-action focus:outline-none"
-            />
-            <span className="text-xs font-normal text-text-muted">{t("adminProductEdit.reasonHint")}</span>
-          </label>
-          <div className="flex justify-end">
-            <Button type="button" loading={adminSave.state !== "idle"} disabled={reason.trim().length < 5} onClick={saveAdmin}>
-              {t("adminProductEdit.save")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
 
       <Dialog open={blocker.state === "blocked"} onClose={() => { setLeaving(false); blocker.reset?.(); }} title={t("productWizard.leave.title")}>
         <div className="flex flex-col gap-4">

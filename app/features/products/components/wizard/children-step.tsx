@@ -6,7 +6,8 @@ import { ChevronDownIcon, CopyIcon, PlusIcon, TrashIcon } from "~/components/ui/
 import { SelectMenu } from "~/components/ui/SelectMenu";
 import { MediaImage, MediaPickerDialog } from "~/features/media/components/media-ui";
 import type { MediaSettings } from "~/lib/media.shared";
-import { addVariant, childProblems, emptyChild, isBaseOffer, lowestPrice, newKey, nextConfigRow, nextVariant, SIZES_MODE, sizeAxisKind, type ChildDraft, type ChildSize, type SizeOption, type VariantMode } from "./children";
+import { Dialog } from "~/components/ui/Overlay";
+import { addVariant, childProblems, emptyChild, isBaseOffer, isPlainChild, lowestPrice, newKey, nextConfigRow, nextVariant, SIZES_MODE, sizeAxisKind, type ChildDraft, type ChildSize, type SizeOption, type VariantMode } from "./children";
 import { piastresToEgp } from "~/lib/money";
 import { ColorPicker, swatchStyle } from "./color-picker";
 import type { SaveActionData, TemplateOption } from "./types";
@@ -22,8 +23,10 @@ import type { SaveActionData, TemplateOption } from "./types";
 export function ChildrenStep({
   childList, setChildList, colors, sizes, hasColor, hasSize, isAr,
   media, uid, supabaseUrl, canSave, saving, onSave, editable, adminMode = false,
-  ramOptions = [], mode = SIZES_MODE,
+  ramOptions = [], mode = SIZES_MODE, productImages = [],
 }: {
+  /** the product's own images (step 2): carried to the first option on a switch to options */
+  productImages?: string[];
   /** admin edit: one sticky save action instead of per-step save/submit */
   adminMode?: boolean;
   /** RAM options (phones / computers) */
@@ -48,9 +51,16 @@ export function ChildrenStep({
   const { t } = useTranslation();
   const [openKey, setOpenKey] = useState<string | null>(childList[0]?.key ?? null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
-  // "Add variant" was clicked → show the variants list even while it holds one plain variant
-  const [variantMode, setVariantMode] = useState(() => !isBaseOffer(childList));
-  const showBase = isBaseOffer(childList) && (!variantMode || childList.length === 0);
+  // Product type (owner 2026-12-10): the seller picks "simple" or "with options"
+  // up front. Phones / computers keep their configuration rows (storage + RAM)
+  // and never offer the choice.
+  const typeChoice = !mode.config;
+  const [variantMode, setVariantMode] = useState(() =>
+    !isBaseOffer(childList) || (typeChoice && childList.length === 1 && !isPlainChild(childList[0]!)));
+  const simple = typeChoice && !variantMode;
+  const showBase = typeChoice ? simple : isBaseOffer(childList) && (!variantMode || childList.length === 0);
+  const optionsAvailable = hasColor || hasSize;
+  const [confirmType, setConfirmType] = useState<"toOptions" | "toSimple" | null>(null);
   const base = childList[0];
   // edit the base offer; the first keystroke creates it (one plain variant)
   const patchBase = (patch: Partial<ChildDraft>) =>
@@ -76,7 +86,46 @@ export function ChildrenStep({
   const removeChild = (key: string) => {
     const next = childList.filter((o) => o.key !== key);
     setChildList(next);
-    if (isBaseOffer(next)) setVariantMode(false);
+    // with the explicit type choice the seller stays in "options" until they switch back
+    if (!typeChoice && isBaseOffer(next)) setVariantMode(false);
+  };
+  const baseHasData = Boolean(base && (base.price.trim() || base.sale_price.trim() || base.images.length
+    || base.sizes.some((x) => Number(x.stock) > 0 || (x.sku ?? "").trim())));
+  /** simple → options: the simple offer becomes option 1 with everything typed (and the product's photos) */
+  const toOptions = () => {
+    setConfirmType(null);
+    if (base && baseHasData) {
+      const first: ChildDraft = { ...base, images: base.images.length ? base.images : productImages.slice(0, 12) };
+      setChildList([first]);
+      setOpenKey(first.key);
+    }
+    setVariantMode(true);
+  };
+  /** options → simple: option 1 keeps its price, stock, SKU and images; colour, sizes and other options go */
+  const toSimple = () => {
+    setConfirmType(null);
+    const first = childList[0];
+    if (first) {
+      const row = first.sizes[0] ?? { size_option_id: "", stock: "0", sku: null };
+      setChildList([{
+        ...first,
+        color_option_id: "",
+        price: first.price.trim() ? first.price : row.price ?? "",
+        sale_price: first.price.trim() ? first.sale_price : row.sale_price ?? "",
+        sizes: [{ ...row, size_option_id: "", ram_option_id: "", price: "", sale_price: "" }],
+      }]);
+    }
+    setVariantMode(false);
+  };
+  const pickType = (next: "simple" | "options") => {
+    if (!editable || (next === "options") === variantMode) return;
+    if (next === "options") {
+      if (baseHasData) setConfirmType("toOptions"); else toOptions();
+    } else if (childList.length > 1 || (childList[0] && !isPlainChild(childList[0]))) {
+      setConfirmType("toSimple");
+    } else {
+      toSimple();
+    }
   };
 
   // custom colours the seller adds here join the palette right away
@@ -155,8 +204,10 @@ export function ChildrenStep({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-extrabold text-text">{t("children.title")}</h2>
-          <p className="mt-0.5 max-w-xl text-xs text-text-muted">{hasColor || hasSize ? t("children.hint") : t("children.hintPlain")}</p>
+          <h2 className="text-base font-extrabold text-text">{t("productWizard.steps.children")}</h2>
+          <p className="mt-0.5 max-w-xl text-xs text-text-muted">
+            {typeChoice ? t("children.type.pick") : hasColor || hasSize ? t("children.hint") : t("children.hintPlain")}
+          </p>
         </div>
         {editable && !adminMode ? (
           <Button type="button" variant="outline" size="sm" onClick={onSave} loading={saving} disabled={!canSave}>
@@ -166,15 +217,38 @@ export function ChildrenStep({
       </div>
       {!canSave && editable && !adminMode ? <p className="rounded-md bg-warning-soft px-3 py-2 text-xs font-bold text-warning-strong">{t("children.saveFirst")}</p> : null}
 
+      {typeChoice ? (
+        <div role="radiogroup" aria-label={t("productWizard.steps.children")} className="grid gap-3 sm:grid-cols-2">
+          <TypeCard
+            checked={simple}
+            disabled={!editable}
+            title={t("children.type.simple")}
+            hint={t("children.type.simpleHint")}
+            onPick={() => pickType("simple")}
+          />
+          <TypeCard
+            checked={!simple}
+            disabled={!editable || (!optionsAvailable && simple)}
+            title={t("children.type.options")}
+            hint={optionsAvailable ? t("children.type.optionsHint") : t("children.type.noOptions")}
+            onPick={() => pickType("options")}
+          />
+        </div>
+      ) : null}
+
       {showBase ? (
         /* no variants: the base offer is one group + one row, so it can carry
            an optional colour / size (or storage + RAM on phones) too */
         <fieldset disabled={!editable} className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-4 sm:p-5">
           <legend className="sr-only">{t("children.baseTitle")}</legend>
-          <div>
-            <p className="text-sm font-extrabold text-text">{t("children.baseTitle")}</p>
-            <p className="mt-0.5 text-xs text-text-muted">{hasColor || hasSize ? t("children.baseHintOptions") : t("children.baseHint")}</p>
-          </div>
+          {typeChoice ? (
+            <p className="text-xs text-text-muted">{t("children.simpleImagesHint")}</p>
+          ) : (
+            <div>
+              <p className="text-sm font-extrabold text-text">{t("children.baseTitle")}</p>
+              <p className="mt-0.5 text-xs text-text-muted">{hasColor || hasSize ? t("children.baseHintOptions") : t("children.baseHint")}</p>
+            </div>
+          )}
 
           {mode.config ? (
             <>
@@ -212,7 +286,7 @@ export function ChildrenStep({
             </>
           ) : (
             <>
-              {hasColor || hasSize ? (
+              {(hasColor || hasSize) && !typeChoice ? (
                 <div className="grid items-start gap-4 sm:grid-cols-2">
                   {hasColor ? (
                     <ColorPicker
@@ -473,13 +547,40 @@ export function ChildrenStep({
       </ul>
       ) : null}
 
-      {editable && canAddVariant ? (
+      {editable && canAddVariant && !simple ? (
         <button type="button" onClick={() => (showBase ? startVariants() : add())}
           className="flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-border py-2 text-sm font-extrabold text-action hover:border-action">
           <span className="flex items-center gap-2"><PlusIcon className="size-4" />{t("children.add")}</span>
           {showBase ? <span className="text-2xs font-bold text-text-muted">{t("children.addHint")}</span> : null}
         </button>
       ) : null}
+
+      <Dialog open={confirmType === "toOptions"} onClose={() => setConfirmType(null)} title={t("children.toOptions.title")}>
+        <div className="flex flex-col gap-3 text-sm text-text">
+          <p>{t("children.toOptions.body")}</p>
+          <ul className="list-disc ps-5 text-xs leading-7 text-text-muted">
+            {base?.price.trim() ? <li>{t("children.toOptions.price", { price: base.price })}</li> : null}
+            {base?.sale_price.trim() ? <li>{t("children.toOptions.sale", { sale: base.sale_price })}</li> : null}
+            <li>{t("children.toOptions.stock", { stock: baseRow.stock || "0" })}</li>
+            {(baseRow.sku ?? "").trim() ? <li>{t("children.toOptions.sku")}</li> : null}
+            {(base?.images.length || productImages.length) ? <li>{t("children.toOptions.images", { count: base?.images.length || productImages.length })}</li> : null}
+          </ul>
+          <p className="text-xs text-text-muted">{t("children.toOptions.after")}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmType(null)}>{t("common.cancel")}</Button>
+            <Button type="button" onClick={toOptions}>{t("children.toOptions.confirm")}</Button>
+          </div>
+        </div>
+      </Dialog>
+      <Dialog open={confirmType === "toSimple"} onClose={() => setConfirmType(null)} title={t("children.toSimple.title")}>
+        <div className="flex flex-col gap-3 text-sm text-text">
+          <p>{childList.length > 1 ? t("children.toSimple.bodyMany", { count: childList.length - 1 }) : t("children.toSimple.body")}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmType(null)}>{t("common.cancel")}</Button>
+            <Button type="button" onClick={toSimple}>{t("children.toSimple.confirm")}</Button>
+          </div>
+        </div>
+      </Dialog>
 
       <MediaPickerDialog
         open={pickerFor !== null}
@@ -641,5 +742,31 @@ function SkuInput({ value, onChange, className = "" }: { value: string | null; o
       placeholder={t("children.skuAuto")} aria-label={t("children.sku")}
       onChange={(e) => onChange(e.target.value.toUpperCase().replace(/[^A-Z0-9._-]/g, ""))}
       className={`num w-full min-w-0 rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm placeholder:text-text-faint focus:border-action focus:outline-none ${className}`} />
+  );
+}
+
+/** One product-type choice (radio card): simple product or product with options. */
+function TypeCard({ checked, disabled, title, hint, onPick }: {
+  checked: boolean; disabled: boolean; title: string; hint: string; onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      disabled={disabled && !checked}
+      onClick={onPick}
+      className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 text-start transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
+        checked ? "border-action bg-surface-tint" : "border-border bg-surface hover:border-border-strong"
+      }`}
+    >
+      <span aria-hidden="true" className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${checked ? "border-action" : "border-border-strong"}`}>
+        {checked ? <span className="size-2.5 rounded-full bg-action" /> : null}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-extrabold text-text">{title}</span>
+        <span className="text-xs text-text-muted">{hint}</span>
+      </span>
+    </button>
   );
 }
