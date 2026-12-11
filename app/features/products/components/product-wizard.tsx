@@ -250,6 +250,11 @@ export function ProductWizard({
   const editable = admin || !product || product.status === "draft" || product.status === "pending"
     || (product.status === "rejected" && !product.rejected_final);
 
+  // a live product is read-only until the seller reopens it; a tap anywhere on
+  // the locked form opens that confirm instead of doing nothing
+  const lockedLive = !admin && !editable && product?.status === "approved";
+  const [reopenAsk, setReopenAsk] = useState(0);
+
   // staleness base: advanced after every successful save so consecutive
   // autosaves in THIS session never flag themselves as two-tab conflicts
   const baseUpdatedRef = useRef(product?.updated_at ?? "");
@@ -628,7 +633,7 @@ export function ProductWizard({
         storeName={storeName}
       />
 
-      {admin ? null : <WizardBanners product={currentProduct} editable={editable} stale={stale} />}
+      {admin ? null : <WizardBanners product={currentProduct} editable={editable} stale={stale} reopenRequest={reopenAsk} />}
 
       <Stepper
         steps={STEP_KEYS.map((key) => t(key))}
@@ -644,7 +649,12 @@ export function ProductWizard({
       ) : null}
       <ErrorSummary errors={stepErrors} summaryRef={submitRef} />
 
-      <Card>
+      <Card className="relative">
+        {lockedLive ? (
+          <button type="button" aria-label={t("productWizard.reopenLive")} title={t("productWizard.reopenLive")}
+            onClick={() => setReopenAsk((n) => n + 1)}
+            className="absolute inset-0 z-20 cursor-pointer rounded-[inherit] bg-transparent" />
+        ) : null}
         <CardBody className="flex flex-col gap-4 p-5">
           {step === 1 ? <BasicInfoStep form={form} patch={patch} /> : null}
 

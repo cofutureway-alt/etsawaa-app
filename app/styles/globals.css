@@ -412,3 +412,13 @@
     border: 0 !important; box-shadow: none !important; padding: 0 !important;
   }
 }
+
+/* Controls inside a disabled <fieldset> (a locked product form) must look
+   locked too: without this, buttons such as "add images" keep their active
+   colours and the seller thinks the page is broken. */
+fieldset:disabled button,
+fieldset:disabled label:has(> input),
+fieldset:disabled select {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

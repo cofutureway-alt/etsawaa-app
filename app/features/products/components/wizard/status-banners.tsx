@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui";
@@ -15,9 +15,11 @@ export interface WizardBannersProps {
   product: WizardProduct | null;
   editable: boolean;
   stale: boolean;
+  /** bumped when the seller taps a locked live product: opens the reopen confirm */
+  reopenRequest?: number;
 }
 
-export function WizardBanners({ product, editable, stale }: WizardBannersProps) {
+export function WizardBanners({ product, editable, stale, reopenRequest = 0 }: WizardBannersProps) {
   const { t } = useTranslation();
   const isRejected = product?.status === "rejected";
   // a submitted / published product is edited by reopening it as a draft:
@@ -27,11 +29,12 @@ export function WizardBanners({ product, editable, stale }: WizardBannersProps) 
   const live = product?.status === "approved";
   const pending = product?.status === "pending";
   const canReopen = !editable && live;
+  useEffect(() => { if (reopenRequest > 0 && canReopen) setConfirm(true); }, [reopenRequest, canReopen]);
   const failed = reopen.state === "idle" && reopen.data?.intent === "reopen" && !reopen.data.ok;
   return (
     <>
       {!editable ? (
-        <div role="status" className="flex flex-col gap-3 rounded-md border border-info/40 bg-info-soft p-3 text-sm text-text sm:flex-row sm:items-center sm:justify-between">
+        <div role="status" className="sticky top-[72px] z-30 flex flex-col gap-3 rounded-md border border-info/40 bg-info-soft p-3 text-sm text-text shadow-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-bold">
             {canReopen ? t(live ? "productWizard.reopenLiveNote" : "productWizard.reopenPendingNote") : t("productWizard.readOnly")}
           </p>
