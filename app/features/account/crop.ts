@@ -57,10 +57,22 @@ export async function cropToFile(
   targetWidth: number,
   targetHeight: number,
 ): Promise<File> {
+  // iOS Safari can refuse createImageBitmap on very large camera photos; the
+  // <img> fallback decodes them (EXIF rotation applied) at a reduced size, so
+  // the crop box, measured on the full-size photo, is scaled to match.
+  let scale = 1;
   const bitmap = await createImageBitmap(source, { imageOrientation: "from-image" })
-    .catch(() => createImageBitmap(source));
+    .catch(() => createImageBitmap(source))
+    .catch(async () => {
+      const decoded = await decodeWithImage(source);
+      scale = decoded.scale;
+      return decoded.bitmap;
+    });
   try {
-    const box = clampCropRect(rect, bitmap.width, bitmap.height);
+    const scaled = scale === 1 ? rect : {
+      x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale,
+    };
+    const box = clampCropRect(scaled, bitmap.width, bitmap.height);
     const size = outputSize(box, targetWidth, targetHeight);
     const canvas = document.createElement("canvas");
     canvas.width = size.width;
@@ -79,5 +91,29 @@ export async function cropToFile(
     return new File([blob], `crop.${ext}`, { type: blob.type });
   } finally {
     bitmap.close();
+  }
+}
+
+/** Largest canvas side used by the fallback: keeps under iOS's ~16.7M pixel canvas cap. */
+const FALLBACK_MAX_SIDE = 4000;
+
+/** Fallback decoder: draw through an <img>, shrunk to fit FALLBACK_MAX_SIDE. */
+async function decodeWithImage(source: File): Promise<{ bitmap: ImageBitmap; scale: number }> {
+  const url = URL.createObjectURL(source);
+  try {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, FALLBACK_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no_canvas");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { bitmap: await createImageBitmap(canvas), scale };
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }
