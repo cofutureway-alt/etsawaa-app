@@ -1,3 +1,4 @@
+import { isSafePersonName } from "~/lib/person-name";
 import { data, redirect } from "react-router";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
@@ -176,6 +177,7 @@ export async function checkoutAction(request: Request, params: { lang?: string }
         return data({ ok: false, reason: "address_incomplete" }, { status: 400 });
       }
     }
+    if (!isSafePersonName(String(address.full_name ?? ""))) return data({ ok: false, reason: "name_invalid" }, { status: 400 });
     const primary = normalizeEgyptianPhone(String(address.phone_primary ?? ""));
     if (!primary.ok) return data({ ok: false, reason: "phone_primary_invalid" }, { status: 400 });
     address.phone_primary = primary.e164;

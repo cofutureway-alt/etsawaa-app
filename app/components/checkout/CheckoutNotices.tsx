@@ -23,7 +23,7 @@ export interface CheckoutPlaceError {
 
 const KNOWN_PLACE_ERRORS = [
   "cod_cap", "cod_vendor_ship", "cod_disabled", "items_unavailable", "insufficient_stock",
-  "phones_equal", "phone_invalid", "address_incomplete", "area_unavailable",
+  "phones_equal", "phone_invalid", "address_incomplete", "area_unavailable", "name_invalid",
   "coupon_expired", "coupon_limit", "coupon_min_subtotal", "coupon_invalid",
   "payment_unavailable", "duplicate", "wallet_test_mode"] as const;
 
@@ -57,6 +57,7 @@ export function PlaceErrorSummary({
         {reason === "phone_invalid" && t("checkout.errPhone")}
         {reason === "address_incomplete" && t("checkout.errAddress1")}
         {reason === "area_unavailable" && t("checkout.errArea")}
+        {reason === "name_invalid" && t("auth.errors.nameInvalid")}
         {reason === "coupon_expired" && t("cart.coupon.error.expired")}
         {reason === "coupon_limit" && t("cart.coupon.error.limit")}
         {reason === "coupon_min_subtotal" && t("cart.coupon.error.min_subtotal")}

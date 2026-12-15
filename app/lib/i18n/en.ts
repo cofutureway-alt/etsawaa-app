@@ -179,6 +179,7 @@ export const en = {
 
   "auth.errors.rateLimited": "Too many requests. Wait a moment and try again.",
   "auth.errors.generic": "Something went wrong. Try again.",
+  "auth.errors.nameInvalid": "Use letters only, without symbols such as < > / \" = { }.",
 
   "auth.otp.heading": "Verification code",
   "auth.otp.sentToEmail": "We sent a 6-digit code to your email.",

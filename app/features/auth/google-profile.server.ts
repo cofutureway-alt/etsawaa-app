@@ -1,3 +1,4 @@
+import { isSafePersonName } from "~/lib/person-name";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 /**
@@ -27,7 +28,7 @@ export async function syncGoogleProfile(client: SupabaseClient, user: User): Pro
   if (!profile || profile.status === "blocked") return;
 
   const patch: Record<string, string> = {};
-  if (!profile.full_name?.trim() && googleName) patch.full_name = googleName;
+  if (!profile.full_name?.trim() && googleName && isSafePersonName(googleName)) patch.full_name = googleName;
   if (!profile.avatar_url && googlePhoto) {
     const path = await copyGooglePhoto(user.id, googlePhoto);
     if (path) patch.avatar_url = path;

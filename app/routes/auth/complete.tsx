@@ -103,6 +103,7 @@ function useErrorText() {
     if (code === "phone:taken") return t("auth.complete.phoneTaken");
     if (code.startsWith("phone:")) return t("checkout.errPhone");
     if (code === "terms:required") return t("common.required");
+    if (code === "name:invalid") return t("auth.errors.nameInvalid");
     return t("auth.complete.nameError");
   };
 }

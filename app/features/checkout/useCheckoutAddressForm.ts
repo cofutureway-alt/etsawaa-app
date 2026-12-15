@@ -1,3 +1,4 @@
+import { isSafePersonName } from "~/lib/person-name";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PinValue } from "~/components/checkout/MapPin";
@@ -134,7 +135,7 @@ export function useCheckoutAddressForm({
   const validate = (field: string): string | undefined => {
     const phone = addressMode === "saved" ? selectedAddress?.phone ?? "" : primaryPhone;
     switch (field) {
-      case "full_name": return fullName.trim() ? undefined : t("checkout.errName");
+      case "full_name": return !fullName.trim() ? t("checkout.errName") : isSafePersonName(fullName) ? undefined : t("auth.errors.nameInvalid");
       case "phone_primary": return phone.trim() ? (normalizeEgyptianPhone(phone).ok ? undefined : t("checkout.errPhone")) : t("checkout.errPhoneRequired");
       case "phone_alternate": {
         if (!alternatePhone.trim()) return undefined;

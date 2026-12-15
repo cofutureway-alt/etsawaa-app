@@ -1,3 +1,4 @@
+import { isSafePersonName } from "~/lib/person-name";
 import { PhoneInput } from "~/components/phone/PhoneInput";
 import { data, Link, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/profile";
@@ -86,7 +87,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       alternate = a.e164;
     }
     const fullName = String(form.get("full_name") ?? "").trim();
-    if (!fullName) return data({ ok: false, reason: "name" }, { status: 400 });
+    if (!fullName || fullName.length > 120 || !isSafePersonName(fullName)) return data({ ok: false, reason: "name" }, { status: 400 });
     const { error } = await client
       .from("profiles")
       .update({ full_name: fullName, phone: primary.e164, phone_alternate: alternate })
@@ -192,6 +193,7 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
           <p role="alert" className="mt-2 text-sm text-danger">
             {fetcher.data.reason === "phones_equal" ? t("checkout.errPhonesEqual")
               : fetcher.data.reason === "phone_alternate" ? t("checkout.errPhone")
+              : fetcher.data.reason === "name" ? t("auth.errors.nameInvalid")
               : t("profile.failed")}
           </p>
         ) : null}

@@ -1,5 +1,6 @@
 import { data } from "react-router";
 import { z } from "zod";
+import { isSafePersonName } from "~/lib/person-name";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { sendEmail } from "~/lib/email/server";
@@ -24,7 +25,7 @@ import type { Viewer } from "~/lib/auth/guards";
  */
 
 const createSchema = z.object({
-  full_name: z.string().trim().min(2, "name").max(120, "name"),
+  full_name: z.string().trim().min(2, "name").max(120, "name").refine(isSafePersonName, "name"),
   email: z.string().trim().toLowerCase().email("email").max(254, "email"),
   phone: z.string().trim().max(30).optional().default(""),
   phone_alternate: z.string().trim().max(30).optional().default(""),

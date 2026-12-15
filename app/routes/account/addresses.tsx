@@ -1,3 +1,4 @@
+import { isSafePersonName } from "~/lib/person-name";
 import { PhoneInput } from "~/components/phone/PhoneInput";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/addresses";
@@ -125,6 +126,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       ...pin,
     };
     if (!payload.full_name || !payload.address1) return data({ ok: false, reason: "incomplete" }, { status: 400 });
+    if (!isSafePersonName(payload.full_name)) return data({ ok: false, reason: "name_invalid" }, { status: 400 });
     const makeDefault = form.get("is_default") === "on";
     const { data: result, error } = await client.rpc("fn_save_address", { p_id: id || null, p_data: payload, p_default: makeDefault });
     return error || !result?.ok ? data({ ok: false, reason: result?.reason ?? "failed" }, { status: 400 }) : { ok: true as const };
@@ -303,6 +305,7 @@ export default function AccountAddressesPage({ loaderData }: Route.ComponentProp
           {reason === "phone" || reason === "alternate" ? t("addresses.error_phone")
             : reason === "phones_equal" ? t("checkout.errPhonesEqual")
             : reason === "area" ? t("addresses.error_area")
+            : reason === "name_invalid" ? t("auth.errors.nameInvalid")
             : t("addresses.error_failed")}
         </p>
       ) : null}

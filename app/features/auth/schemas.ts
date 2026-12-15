@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { normalizeEgyptianPhone } from "~/lib/phone";
+import { isSafePersonName, PERSON_NAME_INVALID } from "~/lib/person-name";
+
+const namePart = (min: number, max: number, short?: string) =>
+  z.string().trim().min(min, short).max(max).refine(isSafePersonName, PERSON_NAME_INVALID);
 
 /**
  * Auth schemas (Zod) shared between UI forms and server actions —
@@ -29,8 +33,8 @@ export const passwordSchema = z
 
 export const registerSchema = z
   .object({
-    firstName: z.string().trim().min(2).max(60),
-    lastName: z.string().trim().min(2).max(60),
+    firstName: namePart(2, 60),
+    lastName: namePart(2, 60),
     email,
     phone: phone,
     password: passwordSchema,
@@ -102,7 +106,7 @@ export const otpCodeSchema = z
 export function completeProfileSchema(needsTerms: boolean) {
   return z
     .object({
-      fullName: z.string().trim().min(2, "name:short").max(120),
+      fullName: namePart(2, 120, "name:short"),
       phone: phone,
       phoneAlternate: z.string().trim().length(0).transform(() => null).or(phone).optional(),
       terms: z.boolean(),

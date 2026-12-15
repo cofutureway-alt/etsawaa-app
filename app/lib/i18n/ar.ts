@@ -179,6 +179,7 @@ export const ar = {
 
   "auth.errors.rateLimited": "طلبات كثيرة جدًا. انتظر قليلًا وحاول مجددًا.",
   "auth.errors.generic": "حدث خطأ ما. حاول مجددًا.",
+  "auth.errors.nameInvalid": "اكتب الاسم بالحروف فقط، بدون رموز مثل < > / \" = { }.",
 
   "auth.otp.heading": "رمز التحقق",
   "auth.otp.sentToEmail": "أرسلنا رمزًا من 6 أرقام إلى بريدك الإلكتروني.",

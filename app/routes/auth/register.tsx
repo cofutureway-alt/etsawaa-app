@@ -168,6 +168,7 @@ const STRENGTH_COLORS = ["bg-border-strong", "bg-danger", "bg-warning", "bg-succ
 
 export default function RegisterPage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
+  const nameErr = (m: string | undefined) => (m === "name:invalid" ? t("auth.errors.nameInvalid") : m);
   const lang = loaderData.lang;
   const isVendor = loaderData.intent === "vendor";
   const actionData = useActionData<typeof action>();
@@ -238,8 +239,8 @@ export default function RegisterPage({ loaderData }: Route.ComponentProps) {
           className="flex flex-col gap-4"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label={t("auth.register.firstName")} autoComplete="given-name" error={errors.firstName?.message ?? failed?.fieldErrors?.firstName} {...register("firstName")} />
-            <Input label={t("auth.register.lastName")} autoComplete="family-name" error={errors.lastName?.message ?? failed?.fieldErrors?.lastName} {...register("lastName")} />
+            <Input label={t("auth.register.firstName")} autoComplete="given-name" error={nameErr(errors.firstName?.message ?? failed?.fieldErrors?.firstName)} {...register("firstName")} />
+            <Input label={t("auth.register.lastName")} autoComplete="family-name" error={nameErr(errors.lastName?.message ?? failed?.fieldErrors?.lastName)} {...register("lastName")} />
           </div>
           <Input label={t("auth.register.email")} type="email" inputMode="email" autoComplete="email" error={errors.email?.message ?? failed?.fieldErrors?.email} {...register("email")} />
           <PhoneInput
