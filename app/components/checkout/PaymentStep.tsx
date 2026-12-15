@@ -89,6 +89,9 @@ export function PaymentStep({
               <span className="text-sm">
                 <span className="block font-bold text-text">{t("checkout.pay_cod")}</span>
                 <span className="block text-sm text-text-muted">{t("checkout.payCodDesc")}</span>
+                {(codState.fee_piastres ?? 0) > 0 ? (
+                  <span className="mt-1 block text-xs font-bold text-text">{t("checkout.codFeeNote", { amount: money(codState.fee_piastres!) })}</span>
+                ) : null}
                 {!codState.allowed ? (
                   <span className="mt-1 block text-xs text-danger">
                     {codState.reason === "cap"

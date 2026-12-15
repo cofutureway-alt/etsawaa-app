@@ -423,6 +423,7 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
             <div className="flex justify-between"><dt className="text-text-muted">{t("cart.discount")} {order.coupon_code ? `(${order.coupon_code})` : ""}</dt><dd className="font-bold text-primary">−{money(order.discount_piastres)}</dd></div>
           ) : null}
           <div className="flex justify-between"><dt className="text-text-muted">{t("cart.shipping")}</dt><dd className="font-bold text-text">{money(order.shipping_fee_piastres)}</dd></div>
+          {(order.cod_fee_piastres ?? 0) > 0 ? <div className="flex justify-between"><dt className="text-text-muted">{t("order.codFee")}</dt><dd className="font-bold text-text">{money(order.cod_fee_piastres ?? 0)}</dd></div> : null}
           <div className="mt-1 flex justify-between border-t border-border pt-2">
             <dt className="font-extrabold text-text">{t("cart.total")}</dt>
             <dd className="text-base font-extrabold text-text">{money(order.total_piastres)}</dd>

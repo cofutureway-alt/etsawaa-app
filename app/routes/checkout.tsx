@@ -120,12 +120,18 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
   const orderTotal = totals?.total_piastres ?? 0;
   const walletPart = walletCap(walletAmount, walletBalance, orderTotal);
   const walletPaysAll = walletCoversAll(orderTotal, walletPart);
-  const cardRemainder = walletRemainder(orderTotal, walletPart);
+  // cash on delivery fee: added on top when the courier collects (not when the wallet pays all)
+  const codFee = paymentMethod === "cod" && !walletPaysAll ? (codState.fee_piastres ?? 0) : 0;
+  const cardRemainder = walletRemainder(orderTotal, walletPart) + codFee;
+  const shownTotals = totals && codFee > 0
+    ? { ...totals, cod_fee_piastres: codFee, total_piastres: totals.total_piastres + codFee }
+    : totals;
   // the COD cap applies to what the courier collects (the non-wallet part)
   // (the quote blocks on the full total; the wallet can bring the rest under the cap)
-  const codEffective = codState.reason === "cap" && walletPart > 0 && cardRemainder <= codState.cap_piastres
+  const dueBeforeFee = cardRemainder - codFee;
+  const codEffective = codState.reason === "cap" && walletPart > 0 && dueBeforeFee <= codState.cap_piastres
     ? { ...codState, allowed: true, reason: null }
-    : codState.allowed && cardRemainder > codState.cap_piastres
+    : codState.allowed && dueBeforeFee > codState.cap_piastres
       ? { ...codState, allowed: false, reason: "cap" as const }
       : codState;
   // COD picked, then the quote changed (cap, vendor-shipped item, COD switched off) → make them choose again
@@ -333,7 +339,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
         <OrderSummary
           lang={lang}
           groups={groups}
-          totals={totals}
+          totals={shownTotals}
           couponInput={couponInput}
           onCouponInput={setCouponInput}
           onApplyCoupon={() => setCouponCode(couponInput.trim())}

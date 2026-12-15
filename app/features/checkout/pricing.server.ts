@@ -67,12 +67,16 @@ export interface QuoteTotals {
   total_piastres: number;
   coupon: { code: string; ok: boolean; reason?: string };
   free_shipping: boolean;
+  /** cash on delivery fee; set by the checkout page only when COD is picked */
+  cod_fee_piastres?: number;
 }
 
 export interface CodState {
   allowed: boolean;
   reason: "cap" | "vendor_ship" | "disabled" | null;
   cap_piastres: number;
+  /** fee added to the order when the customer pays cash on delivery */
+  fee_piastres?: number;
 }
 
 export interface CheckoutQuote {
@@ -260,13 +264,14 @@ export async function loadCheckoutQuote(
   const cap = codCfg.cap;
   const total = subtotal - discount + shipping;
   const vendorShip = sellable.some((l) => l.shipping_mode === "vendor");
+  const fee = codCfg.fee;
   const cod: CodState = !codCfg.enabled
-    ? { allowed: false, reason: "disabled", cap_piastres: cap }
+    ? { allowed: false, reason: "disabled", cap_piastres: cap, fee_piastres: fee }
     : vendorShip
-    ? { allowed: false, reason: "vendor_ship", cap_piastres: cap }
+    ? { allowed: false, reason: "vendor_ship", cap_piastres: cap, fee_piastres: fee }
     : total > cap
-      ? { allowed: false, reason: "cap", cap_piastres: cap }
-      : { allowed: true, reason: null, cap_piastres: cap };
+      ? { allowed: false, reason: "cap", cap_piastres: cap, fee_piastres: fee }
+      : { allowed: true, reason: null, cap_piastres: cap, fee_piastres: fee };
 
   return {
     lines,
@@ -415,11 +420,14 @@ export async function priceCouponLines(
  * COD switch + cap from the admin "Payments" settings card (key `payments`;
  * older installs kept the cap under `checkout`). Mirrors fn_create_order.
  */
-export async function loadCodSettings(client: SupabaseClient): Promise<{ enabled: boolean; cap: number }> {
+export async function loadCodSettings(client: SupabaseClient): Promise<{ enabled: boolean; cap: number; fee: number }> {
   const { data } = await client.from("settings").select("key, value").in("key", ["payments", "checkout"]);
   const rows = (data ?? []) as Array<{ key: string; value: Record<string, unknown> | null }>;
   const pay = rows.find((r) => r.key === "payments")?.value ?? {};
   const legacy = rows.find((r) => r.key === "checkout")?.value ?? {};
   const cap = Number(pay.cod_max_total_piastres ?? legacy.cod_max_total_piastres ?? 500000) || 500000;
-  return { enabled: pay.cod_enabled !== false, cap };
+  // cash on delivery fee, 10 EGP unless the admin changed it (mirrors fn_create_order)
+  const rawFee = Number(pay.cod_fee_piastres ?? 1000);
+  const fee = Number.isFinite(rawFee) && rawFee > 0 ? Math.round(rawFee) : 0;
+  return { enabled: pay.cod_enabled !== false, cap, fee };
 }

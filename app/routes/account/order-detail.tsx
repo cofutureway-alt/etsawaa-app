@@ -214,6 +214,7 @@ export default function AccountOrderDetail({ loaderData }: Route.ComponentProps)
           <div className="flex justify-between"><dt className="text-text-muted">{t("cart.subtotal")}</dt><dd className="font-bold">{money(order.subtotal_piastres)}</dd></div>
           <div className="flex justify-between"><dt className="text-text-muted">{t("cart.discount")}</dt><dd className="font-bold">−{money(order.discount_piastres)}</dd></div>
           <div className="flex justify-between"><dt className="text-text-muted">{t("cart.shipping")}</dt><dd className="font-bold">{money(order.shipping_fee_piastres)}</dd></div>
+          {(order.cod_fee_piastres ?? 0) > 0 ? <div className="flex justify-between"><dt className="text-text-muted">{t("order.codFee")}</dt><dd className="font-bold">{money(order.cod_fee_piastres ?? 0)}</dd></div> : null}
           <div className="flex justify-between border-t border-border pt-1.5"><dt className="font-extrabold">{t("cart.total")}</dt><dd className="text-base font-extrabold">{money(order.total_piastres)}</dd></div>
         </dl>
         <p className="mt-2 text-sm text-text-muted">

@@ -130,6 +130,12 @@ export function OrderSummary({
               {totals?.free_shipping ? t("checkout.freeShipping") : money(totals?.shipping_piastres ?? 0)}
             </dd>
           </div>
+          {(totals?.cod_fee_piastres ?? 0) > 0 ? (
+            <div className="flex justify-between">
+              <dt className="text-text-muted">{t("checkout.codFee")}</dt>
+              <dd className="font-bold text-text">{money(totals!.cod_fee_piastres!)}</dd>
+            </div>
+          ) : null}
           <div className="mt-1 flex justify-between border-t border-border pt-2">
             <dt className="text-sm font-extrabold text-text">{t("cart.total")}</dt>
             <dd className="text-base font-extrabold text-text">{money(totals?.total_piastres ?? 0)}</dd>

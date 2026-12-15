@@ -27,6 +27,8 @@ export interface OrderRow {
   subtotal_piastres: number;
   discount_piastres: number;
   shipping_fee_piastres: number;
+  /** cash on delivery fee added at checkout (0 when not COD) */
+  cod_fee_piastres?: number;
   total_piastres: number;
   /** part of the total paid from the customer wallet (phase A) */
   wallet_paid_piastres?: number;

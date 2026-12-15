@@ -40,6 +40,12 @@ export function FinancialSummaryCard({
           <dt className="text-text-muted">{t("cart.shipping")}</dt>
           <dd className="font-bold font-mono text-text">{money(order.shipping_fee_piastres)}</dd>
         </div>
+        {(order.cod_fee_piastres ?? 0) > 0 ? (
+          <div className="flex justify-between">
+            <dt className="text-text-muted">{t("order.codFee")}</dt>
+            <dd className="font-bold font-mono text-text">{money(order.cod_fee_piastres ?? 0)}</dd>
+          </div>
+        ) : null}
         <div className="flex justify-between border-t border-border pt-3 text-sm">
           <dt className="font-black text-text">{t("cart.total")}</dt>
           <dd className="font-black font-mono text-action text-base">{money(order.total_piastres)}</dd>

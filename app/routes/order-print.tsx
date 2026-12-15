@@ -89,6 +89,8 @@ async function renderOne(request: Request, params: Record<string, string | undef
       address1: "", address2: null, postal_code: null,
       subtotal_piastres: Number(s.subtotal_piastres), discount_piastres: Number(s.discount_piastres),
       shipping_fee_piastres: Number(s.shipping_fee_piastres), total_piastres: Number(s.total_piastres),
+      // the vendor snapshot has no fee column; whatever the total holds beyond items, discount and shipping is the COD fee
+      cod_fee_piastres: Math.max(0, Number(s.total_piastres) - Number(s.subtotal_piastres) + Number(s.discount_piastres) - Number(s.shipping_fee_piastres)),
       coupon_code: null,
       delivered_at: (s.delivered_at as string | null) ?? null,
       cancel_reason: (s.cancel_reason as string | null) ?? null,

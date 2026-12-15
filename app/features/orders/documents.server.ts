@@ -293,6 +293,7 @@ export function renderAdminInvoice(input: DocInput): string {
         <tr><td>${L.subtotal}</td><td class="num">${money(order.subtotal_piastres, lang)}</td></tr>
         ${order.discount_piastres > 0 ? `<tr><td>${L.discount}${order.coupon_code ? ` (${esc(order.coupon_code)})` : ""}</td><td class="num">−${money(order.discount_piastres, lang)}</td></tr>` : ""}
         <tr><td>${L.shipping}</td><td class="num">${money(order.shipping_fee_piastres, lang)}</td></tr>
+        ${(order.cod_fee_piastres ?? 0) > 0 ? `<tr><td>${ar ? "رسوم الدفع عند الاستلام" : "Cash on delivery fee"}</td><td class="num">${money(order.cod_fee_piastres ?? 0, lang)}</td></tr>` : ""}
         <tr><td class="grand">${L.grand}</td><td class="num grand">${money(order.total_piastres, lang)}</td></tr>
         ${input.exchange ? `<tr><td>${ar ? "قيمة المرتجع" : "Return value"}</td><td class="num">−${money(input.exchange.applied_piastres, lang)}</td></tr>
         <tr><td class="grand">${ar ? "الفرق" : "Difference"}</td><td class="num grand">${money(Math.max(0, order.total_piastres - input.exchange.applied_piastres), lang)}</td></tr>` : ""}
@@ -370,6 +371,7 @@ export async function renderCarrierLabel(input: DocInput): Promise<string> {
         <tbody>
           <tr><td>${L.products}</td><td class="num">${money(order.subtotal_piastres, lang)}</td></tr>
           <tr><td>${L.shipping}</td><td class="num">${money(order.shipping_fee_piastres, lang)}</td></tr>
+          ${(order.cod_fee_piastres ?? 0) > 0 ? `<tr><td>${ar ? "رسوم الدفع عند الاستلام" : "Cash on delivery fee"}</td><td class="num">${money(order.cod_fee_piastres ?? 0, lang)}</td></tr>` : ""}
           ${order.payment_method === "cod" ? `<tr><td class="grand">${L.cod}</td><td class="num grand">${money(cashDue(order), lang)} ${L.only}</td></tr>`
             : `<tr><td>${L.cod}</td><td class="num">${L.codOnly} — 0.00</td></tr>`}
           ${(order.wallet_paid_piastres ?? 0) > 0 ? `<tr><td>${L.wallet}</td><td class="num">${money(order.wallet_paid_piastres ?? 0, lang)}</td></tr>` : ""}

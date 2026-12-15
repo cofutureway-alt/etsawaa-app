@@ -337,6 +337,11 @@ export default function AdminSettingsSections({ loaderData }: Route.ComponentPro
               {t("st.codCap")}
               <input name="f_cod_max_total_piastres" type="number" min={0} step="0.01" inputMode="decimal" defaultValue={piastresToEgp(Number(get("payments", "cod_max_total_piastres", "500000")))} dir="ltr" className={INPUT} />
             </label>
+            <label className={LABEL}>
+              {t("st.codFee")}
+              <input name="f_cod_fee_piastres" type="number" min={0} step="0.01" inputMode="decimal" defaultValue={piastresToEgp(Number(get("payments", "cod_fee_piastres", "1000")))} dir="ltr" className={INPUT} />
+            </label>
+            <p className="text-xs text-text-muted">{t("st.codFeeHint")}</p>
             <p className="text-xs text-text-muted">{t("st.codVendorNote")}</p>
             <KashierSettingsBlock settings={s.payments} kashier={loaderData.kashier} />
           </SectionCard>
