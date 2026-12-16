@@ -10,7 +10,7 @@
 import crypto from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
-import { verifyAccessToken } from "~/lib/auth/jwt.server";
+import { verifyUserToken } from "~/lib/auth/jwt.server";
 import { getSupabaseEnv } from "~/lib/env.server";
 import type { AccountSwitch } from "~/lib/supabase/request-scope";
 
@@ -99,7 +99,7 @@ export function switchedFetch(value: AccountSwitch, base: typeof fetch): typeof 
     }
     if (!/\/(rest|storage)\/v1\//.test(path)) throw new Error("switch_blocked");
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const claims = verifyAccessToken(headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
+    const claims = await verifyUserToken(headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
     if (!claims || claims.sub !== value.staff || claims.session_id !== value.session) {
       throw new Error("switch_identity_mismatch");
     }

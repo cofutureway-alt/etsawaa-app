@@ -33,3 +33,23 @@ test("tampered payload, wrong secret, other algorithm, expired, wrong audience/r
   assert.equal(verifyAccessToken("not.a.jwt"), null);
   assert.equal(verifyAccessToken(""), null);
 });
+
+test("verifyUserToken accepts Auth's ES256 tokens and refuses forgeries", async () => {
+  const { verifyUserToken, setJwksForTest } = await import("../app/lib/auth/jwt.server.ts");
+  const { generateKeyPairSync, sign: ecSign } = await import("node:crypto");
+  const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const other = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  setJwksForTest(new Map([["k1", pair.publicKey]]));
+  const es = (claims: object, key = pair.privateKey, kid = "k1") => {
+    const h = b64({ alg: "ES256", typ: "JWT", kid });
+    const p = b64(claims);
+    const s = ecSign("sha256", Buffer.from(`${h}.${p}`), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
+    return `${h}.${p}.${s}`;
+  };
+  assert.equal((await verifyUserToken(es(good)))?.sub, good.sub);
+  assert.equal(await verifyUserToken(es(good, other.privateKey)), null);
+  assert.equal(await verifyUserToken(es({ ...good, exp: now() - 1 })), null);
+  assert.equal(await verifyUserToken(es({ ...good, role: "anon" })), null);
+  assert.equal((await verifyUserToken(sign(good)))?.sub, good.sub);
+  setJwksForTest(null);
+});
