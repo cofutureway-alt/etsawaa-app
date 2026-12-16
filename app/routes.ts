@@ -160,6 +160,8 @@ export default [
       // Phase 07 — admin suite
       route("withdrawals", "routes/admin/withdrawals.tsx"),
       route("reports", "routes/admin/reports.tsx"),
+      // full backups to R2 (admins only)
+      route("backups", "routes/admin/backups.tsx"),
       route("refunds", "routes/admin/refunds.tsx"),
       // phase A — customer wallets (balances, gifts, ledger)
       route("customer-wallets", "routes/admin/customer-wallets.tsx"),

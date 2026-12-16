@@ -92,6 +92,8 @@ export const ADMIN_NAV: readonly AdminNavGroup[] = [
     { path: "document-settings", label: "ds.title", icon: "file", perms: ["settings.documents"] },
     { path: "messages", label: "msgs.title", icon: "mail", perms: ["settings.email_templates"] },
     { path: "zones", label: "z.title", icon: "map", perms: ["zones.manage"] },
+    // admins only, never a staff permission (adminRoutePerms and the page check it too)
+    { path: "backups", label: "bk.title", icon: "shield", perms: [], adminOnly: true },
     { path: "profile", label: "account.profile", icon: "user", perms: [] },
   ] },
 ];
@@ -116,6 +118,8 @@ const EXTRA_ROUTES: ReadonlyArray<{ path: string; perms: readonly string[] }> = 
 export function adminRoutePerms(subPath: string): readonly string[] {
   const p = subPath.replace(/^\/+|\/+$/g, "");
   if (p === "") return ["dashboard.view"];
+  // full backups: no permission opens them, only the admin role ("*")
+  if (p === "backups" || p.startsWith("backups/")) return ["*"];
   if (/^vendors\/[^/]+\/edit$/.test(p)) return ["vendors.edit"];
   let best: { len: number; perms: readonly string[] } | null = null;
   const consider = (path: string, perms: readonly string[]) => {

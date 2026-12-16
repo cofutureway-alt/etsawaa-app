@@ -67,6 +67,7 @@ const events: Array<[string, "customer" | "vendor" | "admin", string, string, st
   ["ad_order_rejected", "vendor", "لم يتم قبول طلب الإعلان", "Your ad order was declined", "راجع سبب القرار من لوحة البائع.", "Review the reason in your seller dashboard."],
   ["ad_order_paid", "vendor", "تم تأكيد دفع الإعلان", "Your ad payment is confirmed", "تفاصيل الدفع متاحة في لوحة البائع.", "The payment details are in your seller dashboard."],
   ["service_order", "admin", "طلب خدمة جديد", "A new service order", "راجع الطلب وتفاصيله لمتابعة التنفيذ.", "Review the order and its details to follow up."],
+  ["backup.finished", "admin", "تحديث النسخة الاحتياطية", "Backup update", "لم يبدأ أحد من المديرين هذه النسخة؟ غيّر كلمة مرورك فورًا وأبلغ باقي المديرين.", "Did no admin start this backup? Change your password now and tell the other admins."],
   ["messaging.low_balance", "admin", "رصيد الرسائل قليل", "Your message balance is low", "اشحن رصيد Rasvio حتى لا تتوقف رسائل SMS.", "Top up your Rasvio balance so SMS keeps sending."],
 ];
 
