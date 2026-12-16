@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { data, useFetcher, useSearchParams } from "react-router";
+import { data, useFetcher, useSearchParams, redirect } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import type { Route } from "./+types/orders";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -77,6 +78,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     const groupId = String(form.get("group_id") ?? "");
     const status = String(form.get("status") ?? "");
     const note = String(form.get("note") ?? "");
+    // handing to the carrier charges the merchant a pickup fee (the database refuses too)
+    if (clientSwitch(client) && status === "handed_to_carrier") throw redirect(`/${lang}/vendor/orders?switch=blocked`);
     const { data: res, error } = await client.rpc("fn_vendor_set_fulfillment", {
       p_group_id: groupId, p_status: status, p_note: note || null,
     });

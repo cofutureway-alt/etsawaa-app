@@ -1,4 +1,6 @@
-import { data, useFetcher, useSearchParams } from "react-router";
+import { data, useFetcher, useRouteLoaderData, useSearchParams, redirect } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
+import type { RootLoaderData } from "~/features/settings/api";
 import type { Route } from "./+types/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -94,6 +96,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   await requirePanelAccess(client, lang, "vendor", request);
+  // switched into this merchant: no money or identity actions, whatever the URL said
+  if (clientSwitch(client)) throw redirect(`/${lang}/vendor?switch=blocked`);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 
@@ -146,6 +150,8 @@ interface WalletView {
 }
 
 export default function WalletPage({ loaderData }: Route.ComponentProps) {
+  // switched into this merchant: the wallet is read-only (the server refuses too)
+  const switched = Boolean((useRouteLoaderData("root") as RootLoaderData | undefined)?.actingAs);
   const listLoading = useListLoading();
   const { t, i18n } = useTranslation();
   const en = i18n.language?.startsWith("en");
@@ -193,7 +199,7 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
           <h1 className="text-2xl font-black text-text">{t("wallet.title")}</h1>
           <p className="mt-1 text-sm text-text-muted">{t("wallet.subtitle")}</p>
         </div>
-        <Button type="button" size="md" onClick={() => setDialogOpen(true)} disabled={available < min}>{t("wallet.withdraw")}</Button>
+        <Button type="button" size="md" onClick={() => setDialogOpen(true)} disabled={available < min || switched}>{t("wallet.withdraw")}</Button>
       </div>
 
       {/* balances: one card, three numbers */}
@@ -336,7 +342,7 @@ export default function WalletPage({ loaderData }: Route.ComponentProps) {
                     <cancelFetcher.Form method="post" preventScrollReset>
                       <input type="hidden" name="intent" value="cancel_withdrawal" />
                       <input type="hidden" name="id" value={w.id} />
-                      <Button type="submit" variant="ghost" size="sm" disabled={cancelFetcher.state !== "idle"}>{t("wallet.cancelWithdrawal")}</Button>
+                      <Button type="submit" variant="ghost" size="sm" disabled={cancelFetcher.state !== "idle" || switched}>{t("wallet.cancelWithdrawal")}</Button>
                     </cancelFetcher.Form>
                   ) : null}
                 </li>

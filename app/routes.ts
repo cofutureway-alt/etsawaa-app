@@ -220,6 +220,8 @@ export default [
   route("api/contact-upload", "routes/api/contact-upload.ts"),
   // admin attribute archive pre-check (fn_attribute_usage under the cookie)
   route("api/attribute-usage", "routes/api/attribute-usage.ts"),
+  // staff "switch into a merchant account": start / return
+  route("api/account-switch", "routes/api/account-switch.ts"),
   // platform commission for a store + category (product wizard, admin/staff only)
   route("api/admin-commission", "routes/api/admin-commission.ts"),
   route("api/phone-code", "routes/api/phone-code.ts"),

@@ -151,12 +151,14 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
   if (vendor.status === "active") {
     const { data: res, error } = await client.rpc("fn_vendor_request_store_change", { p_changes: update });
+    if (error?.message === "switch_blocked") throw redirect(`/${lang}/vendor/store?switch=blocked`);
     if (error) return data<ActionData>({ ok: false, error: error.message.includes("store_suspended") ? "store_suspended" : error.message }, { status: 400 });
     const r = res as { ok: boolean; reason?: string; unchanged?: boolean };
     if (!r.ok) return data<ActionData>({ ok: false, error: r.reason ?? "failed" }, { status: 400 });
     return { ok: true, pending: !r.unchanged, unchanged: Boolean(r.unchanged) };
   }
   const { error } = await client.from("vendors").update(update).eq("id", vendor.id);
+  if (error?.message === "switch_blocked") throw redirect(`/${lang}/vendor/store?switch=blocked`);
   if (error) return data<ActionData>({ ok: false, error: error.message }, { status: 400 });
   return { ok: true };
 }

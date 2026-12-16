@@ -2,6 +2,7 @@ import { CampaignDailyDetails } from "~/features/ads/CampaignDailyDetails";
 import { BANNER_SIZES } from "~/components/catalog/FitBanner";
 import { useEffect, useState, type ReactNode } from "react";
 import { data, redirect, useFetcher, useSearchParams } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import type { Route } from "./+types/ads";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -125,6 +126,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "vendor", request);
+  // switched into this merchant: no money or identity actions, whatever the URL said
+  if (clientSwitch(client)) throw redirect(`/${lang}/vendor?switch=blocked`);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
 

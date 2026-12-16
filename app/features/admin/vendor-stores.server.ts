@@ -29,6 +29,7 @@ export function storeAccess(viewer: Viewer) {
     edit: allowed("vendors.edit"), suspend: allowed("vendors.suspend"), penalty: allowed("penalties.manage"),
     users: allowed("users.view"), products: allowed("products.view"), orders: allowed("orders.view"),
     changes: allowed("store_changes.review"), levels: allowed("levels.manage"),
+    switchInto: allowed("vendors.switch"),
     create: allowed("vendors.create") || allowed("users.create"), commissionEdit: viewer.profile.role === "admin",
   };
 }

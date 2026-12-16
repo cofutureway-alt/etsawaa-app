@@ -1,9 +1,11 @@
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { databaseError } from "~/lib/error-log.server";
+import { recordAppAudit } from "~/lib/audit-log.server";
 import { data, type ActionFunctionArgs } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import { DOCUMENTS_BUCKET_MAX_MB, normalizeMime, publicMediaUrl, VIDEO_MIMES } from "~/lib/media.shared";
 import { processUpload, processedObjectPath, UploadRejected } from "~/lib/media-pipeline.server";
 import { loadMediaSettings } from "~/features/media/server-api";
@@ -46,6 +48,10 @@ export async function action({ request }: ActionFunctionArgs) {
   const uid = viewer.user.id;
 
   const form = await request.formData().catch(() => null);
+  // switched into a merchant account: identity documents and private files stay closed
+  if (clientSwitch(client) && (String(form?.get("op") ?? "").startsWith("vendorDocument") || form?.get("bucket") === "documents")) {
+    return data({ ok: false, reason: "switch_blocked" }, { status: 403, headers });
+  }
   if (form && String(form.get("op") ?? "") === "vendorDocumentDelete") {
     const vendor = await fetchVendorRow(client, uid);
     if (!vendor) return data({ ok: false, reason: "no_vendor" }, { status: 403, headers });
@@ -92,6 +98,14 @@ export async function action({ request }: ActionFunctionArgs) {
     const stored = await store(bucket, uid, file);
     if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
     const path = stored;
+    const switched = clientSwitch(client);
+    if (switched) {
+      // written with the service role, so the database cannot attribute it
+      await recordAppAudit(switched.staff, {
+        action: "switch.upload", entity: "storage", entity_id: path, before: null, after: { bucket },
+        acting_as: switched.merchant, switch_id: switched.id,
+      });
+    }
     // public bucket only: the rich-text editor inserts this URL into the HTML
     const url = bucket === "media" ? publicMediaUrl(process.env.SUPABASE_URL ?? "", path) : null;
     return data({ ok: true, path, url }, { headers });

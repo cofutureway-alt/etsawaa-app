@@ -1,3 +1,4 @@
+import { canSwitchInto, SwitchAccountButton } from "~/components/admin/SwitchAccountButton";
 import { data, Link, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { Route } from "./+types/vendors_.$id";
@@ -238,6 +239,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
           <a className={storeLink} href={`tel:${phone.e164}`}><PhoneIcon />{t("stores.call")}</a>
           <a className={storeLink} href={`https://wa.me/${phone.e164.slice(1)}`} target="_blank" rel="noreferrer"><MessageCircleIcon />{t("stores.whatsapp")}</a>
         </> : null}
+        {access.switchInto && canSwitchInto(v.status) ? <SwitchAccountButton lang={lang} vendorId={v.id} name={name} logo={v.logo_path} supabaseUrl={supabaseUrl} /> : null}
         <StoreManagementLinks lang={lang} id={v.id} ownerId={v.owner_id} edit={access.edit} users={access.users} />
         {v.slug ? <a className={storePrimary} href={`/${lang}/store/${encodeURIComponent(v.slug)}`} target="_blank" rel="noreferrer">{t("stores.openStore")}</a> : null}
       </div>

@@ -18,6 +18,9 @@ import type { Route } from "./+types/root";
 import { I18nextProvider } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { sessionCookieMiddleware } from "~/lib/supabase/session-cookies.server";
+import { accountSwitchMiddleware } from "~/lib/account-switch-middleware.server";
+import { readSwitchCookie } from "~/lib/account-switch.server";
+import { AccountSwitchWidget } from "~/components/layout/AccountSwitchWidget";
 import { getI18n, dirFor, ensureLocale, isLocale, DEFAULT_LOCALE, type Locale } from "~/lib/i18n/config";
 import { loadPublicSettings } from "~/features/settings/api";
 import { tokensToCss } from "~/lib/tokens";
@@ -28,7 +31,7 @@ import { cookieLocale } from "~/lib/locale-preference.server";
 
 import "~/styles/globals.css";
 
-export const middleware = [sessionCookieMiddleware] satisfies Route.MiddlewareFunction[];
+export const middleware = [sessionCookieMiddleware, accountSwitchMiddleware] satisfies Route.MiddlewareFunction[];
 
 /** Reload ONCE (per 30 s) when a lazily loaded route chunk of an older build is missing. */
 const CHUNK_RELOAD_SCRIPT = `(function(){var K="etsawaa:chunk-reload";function go(){try{var t=+sessionStorage.getItem(K)||0;if(Date.now()-t<30000)return;sessionStorage.setItem(K,String(Date.now()))}catch(e){}location.reload()}function bad(m){return /dynamically imported module|Importing a module script failed|Failed to fetch dynamically|error loading dynamically imported module|Unable to preload CSS/i.test(String(m||""))}addEventListener("vite:preloadError",function(e){if(e&&e.preventDefault)e.preventDefault();go()});addEventListener("unhandledrejection",function(e){if(bad(e.reason&&(e.reason.message||e.reason)))go()});addEventListener("error",function(e){if(bad(e.message))go()});window.__etsawaaChunkReload=function(m){if(bad(m)){go();return true}return false}})();`;
@@ -64,7 +67,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   // the staff portal address goes to the team only (admins and staff, supervisors included);
   // everyone else never gets it, not even in the page data
   // the same rule for the team webmail (mail.etsawaa.com); the mail admin site (dmail) is never linked
-  const role = client ? (await getViewer(client).catch(() => null))?.viewer?.profile.role : null;
+  const viewer = client ? (await getViewer(client).catch(() => null))?.viewer : null;
+  const role = viewer?.profile.role;
+  // the "return to my account" widget: for the staff member who opened the switch
+  // (on vendor pages the viewer already is the merchant)
+  const open = readSwitchCookie(request);
+  const actingAs = open && viewer && (viewer.user.id === open.staff || viewer.user.id === open.merchant)
+    ? { id: open.id, name_ar: open.name_ar, name_en: open.name_en }
+    : null;
   const team = role === "admin" || role === "staff";
   const site = team ? settings.site : { ...settings.site, portal_url: "", portal_label_ar: "", portal_label_en: "" };
   const teamMailUrl = team ? "https://mail.etsawaa.com" : "";
@@ -72,6 +82,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     locale,
     site,
     teamMailUrl,
+    actingAs,
     design: settings.design,
     social: settings.social,
     contact: settings.contact,
@@ -220,6 +231,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
             <NavigationProgress />
             <LocalePreference locale={locale} />
             <Outlet />
+            <AccountSwitchWidget actingAs={loaderData.actingAs} locale={locale} />
           </ToastProvider>
           <ScrollRestoration />
           <Scripts />

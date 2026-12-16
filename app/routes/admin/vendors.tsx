@@ -18,6 +18,7 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
 import { StaffTrail } from "~/components/admin/StaffTrail";
+import { canSwitchInto, SwitchAccountButton } from "~/components/admin/SwitchAccountButton";
 import { getI18n } from "~/lib/i18n/config";
 import { createUserFromAdmin } from "~/features/admin/create-user.server";
 import { handleStoreAction, storeAccess, vendorDirectory, type StoreActionResult } from "~/features/admin/vendor-stores.server";
@@ -307,6 +308,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
               <button type="button" aria-expanded={open === row.id} aria-controls={`peek-${row.id}`} className={storeLink}
                 onClick={() => setOpen(open === row.id ? null : row.id)}>{t(open === row.id ? "stores.hidePeek" : "stores.peek")}</button>
               <Link to={detail + anchor} className={stage === "review" ? storePrimary : storeLink}>{t(`stores.${actionLabel}`)}</Link>
+              {access.switchInto && canSwitchInto(row.status) ? <SwitchAccountButton lang={lang} vendorId={row.id} name={name} logo={row.logo_path} supabaseUrl={supabaseUrl} /> : null}
             </div>
           </div>
           <div id={`peek-${row.id}`} hidden={open !== row.id}>

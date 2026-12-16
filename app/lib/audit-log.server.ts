@@ -6,6 +6,9 @@ interface AppAuditEntry {
   entity_id: string | null;
   before: unknown;
   after: unknown;
+  /** set when the actor was switched into this merchant account */
+  acting_as?: string;
+  switch_id?: string;
 }
 
 /** Records an operation after its route has authorized the viewer and completed the work. */

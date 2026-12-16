@@ -1,6 +1,7 @@
 import { databaseError } from "~/lib/error-log.server";
 import type { Route } from "./+types/verification";
-import { Link, data, useFetcher, useRevalidator } from "react-router";
+import { Link, data, useFetcher, useRevalidator, redirect } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import { useTranslation } from "react-i18next";
 import { requireLang } from "~/lib/lang.server";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -49,6 +50,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   await requirePanelAccess(client, lang, "vendor", request);
+  // switched into this merchant: no money or identity actions, whatever the URL said
+  if (clientSwitch(client)) throw redirect(`/${lang}/vendor?switch=blocked`);
   const { data: res, error } = await client.rpc("fn_vendor_resubmit_verification");
   if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }, error.message.includes("store_suspended") ? "store_suspended" : undefined) }, { status: 400 });
   const r = res as { ok: boolean; reason?: string };

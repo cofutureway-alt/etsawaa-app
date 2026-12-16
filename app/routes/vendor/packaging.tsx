@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import type { Route } from "./+types/packaging";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -78,6 +79,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "vendor", request);
+  // switched into this merchant: no money or identity actions, whatever the URL said
+  if (clientSwitch(client)) throw redirect(`/${lang}/vendor?switch=blocked`);
   const form = await request.formData();
   let items: unknown;
   try { items = JSON.parse(String(form.get("items") ?? "[]")); } catch { items = null; }

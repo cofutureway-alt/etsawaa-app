@@ -4,7 +4,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { canAccessPanel, canAny, isRole, type Role } from "~/lib/permissions";
 import { adminRoutePerms, firstAdminPath } from "~/features/admin/nav";
 import type { VendorRow } from "~/features/vendor/config";
-import { isSharedClient } from "~/lib/supabase/request-scope";
+import { clientSwitch, isSharedClient } from "~/lib/supabase/request-scope";
 import { markSettled, peekSettled, scoped } from "~/lib/supabase/request-scope";
 
 export interface ProfileRow {
@@ -97,10 +97,17 @@ export function getViewerContext(client: SupabaseClient): Promise<ContextResult>
     if (ctxError) return { ctx: null, sessionStale: true };
     const raw = data as { profile?: ProfileRow; legal?: LegalStatus | null; permissions?: unknown; vendor?: ViewerVendor | null; unread?: number } | null;
     if (!raw?.profile || !isRole(raw.profile.role)) return { ctx: null };
+    // Switched into a merchant account: the database answered as the merchant,
+    // so the app uses the merchant's id too. The staff member never accepts
+    // terms for them, hence no legal status.
+    const switched = clientSwitch(client);
+    if (switched && raw.profile.id !== switched.merchant) return { ctx: null, sessionStale: true };
     const ctx: ViewerContext = {
-      user: userData.user,
+      user: switched
+        ? { ...userData.user, id: switched.merchant, email: undefined, phone: undefined, user_metadata: {}, identities: [] }
+        : userData.user,
       profile: raw.profile,
-      legal: raw.legal ?? null,
+      legal: switched ? null : (raw.legal ?? null),
       permissions: Array.isArray(raw.permissions) ? raw.permissions.filter((x): x is string => typeof x === "string") : [],
       vendor: raw.vendor ?? null,
       unread: Number(raw.unread ?? 0),

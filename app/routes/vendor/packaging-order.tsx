@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
+import { clientSwitch } from "~/lib/supabase/request-scope";
 import type { Route } from "./+types/packaging-order";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
@@ -44,6 +45,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "vendor", request);
+  // switched into this merchant: no money or identity actions, whatever the URL said
+  if (clientSwitch(client)) throw redirect(`/${lang}/vendor?switch=blocked`);
   const order = await getPackagingOrder(client, decodeURIComponent(params.number ?? ""));
   if (!order) return data({ ok: false, reason: "not_found" }, { status: 404 });
   const form = await request.formData();

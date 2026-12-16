@@ -84,6 +84,8 @@ export interface RootLoaderData {
   dbConnected: boolean;
   /** team webmail address: set for admins and staff only, empty for everyone else */
   teamMailUrl?: string;
+  /** set while a staff member is switched into a merchant account */
+  actingAs?: { id: string; name_ar: string; name_en: string } | null;
 }
 
 function parseSiteGeneral(raw: unknown): SiteGeneral {

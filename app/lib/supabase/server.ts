@@ -9,7 +9,8 @@ import { getSupabaseEnv } from "~/lib/env.server";
 import { AUTH_COOKIE_NAME } from "./cookie-name";
 import { supabaseFetch } from "./fetch.server";
 import { currentSessionCookies, rememberSessionCookie, sessionCookieOptions } from "./session-cookies.server";
-import { forgetScope, forgetSettled, isReadRequest, markClientShared } from "./request-scope";
+import { forgetScope, forgetSettled, isReadRequest, markClientShared, markClientSwitched } from "./request-scope";
+import { currentSwitch, switchedFetch } from "~/lib/account-switch.server";
 
 export interface SupabaseServer {
   /** Null when SUPABASE_URL/ANON_KEY are not configured — callers must surface
@@ -66,14 +67,23 @@ export function createSupabaseServerClient(request: Request): SupabaseServer {
   return created;
 }
 
-function buildServerClient(request: Request): SupabaseServer {
+/**
+ * A client that is always the signed-in person themself, whatever switch is
+ * open. Not shared with the request's loaders.
+ */
+export function createOwnSupabaseClient(request: Request): SupabaseServer {
+  return buildServerClient(request, false);
+}
+
+function buildServerClient(request: Request, allowSwitch = true): SupabaseServer {
   const env = getSupabaseEnv();
   const headers = new Headers();
   if (!env) return { client: null, headers };
 
   const cookieHeader = request.headers.get("Cookie") ?? "";
+  const switched = allowSwitch ? currentSwitch() : null;
   const client = createServerClient(env.url, env.anonKey, {
-    global: { fetch: supabaseFetch },
+    global: { fetch: switched ? switchedFetch(switched, supabaseFetch) : supabaseFetch },
     // @supabase/ssr defaults to httpOnly:false + no Secure + 400 days.
     // The session cookie is read by our own server client (getAll parses the
     // raw Cookie header), so httpOnly costs us nothing and removes XSS token
@@ -103,5 +113,6 @@ function buildServerClient(request: Request): SupabaseServer {
       },
     },
   });
+  if (switched) markClientSwitched(client, switched);
   return { client, headers };
 }

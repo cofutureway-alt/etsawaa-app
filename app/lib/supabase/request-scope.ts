@@ -55,6 +55,25 @@ export function isSharedClient(client: object): boolean {
   return sharedClients.get(client) === true;
 }
 
+/** An open "switch into a merchant account" (see lib/account-switch.server.ts). */
+export interface AccountSwitch {
+  id: string;
+  staff: string;
+  merchant: string;
+  /** the staff member's Auth session the switch belongs to */
+  session: string;
+  name_ar: string;
+  name_en: string;
+}
+
+const switchedClients = new WeakMap<object, AccountSwitch>();
+export function markClientSwitched(client: object, value: AccountSwitch): void {
+  switchedClients.set(client, value);
+}
+export function clientSwitch(client: object): AccountSwitch | undefined {
+  return switchedClients.get(client);
+}
+
 export function isReadRequest(request: Request): boolean {
   const m = request.method.toUpperCase();
   return m === "GET" || m === "HEAD";

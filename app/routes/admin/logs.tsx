@@ -26,6 +26,8 @@ export interface AuditRow {
   after: unknown;
   ip_address: string | null;
   created_at: string;
+  /** set when the actor was switched into this merchant account */
+  acting_as: string | null;
 }
 
 const SENSITIVE = /(key|secret|token|password|credential)/i;
@@ -58,7 +60,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   let q = client
     .from("audit_logs")
-    .select("id, actor, action, entity, entity_id, before, after, ip_address, created_at")
+    .select("id, actor, action, entity, entity_id, before, after, ip_address, created_at, acting_as")
     .order("created_at", { ascending: false })
     .limit(200);
   if (action) q = q.ilike("action", `%${action}%`);
@@ -115,6 +117,7 @@ export default function AdminLogs({ loaderData }: Route.ComponentProps) {
                     {row.entity_id ? `#${row.entity_id.slice(0, 8)}` : ""}
                   </span>
                   <span className="num text-xs text-text-faint">{row.actor ? row.actor.slice(0, 8) : "system"}</span>
+                  {row.acting_as ? <Badge tone="warning">{t("switch.onBehalf")} {row.acting_as.slice(0, 8)}</Badge> : null}
                 </summary>
                 {/* before/after diff (masked) */}
                 <div className="mt-2 grid gap-2 md:grid-cols-2">
