@@ -15,7 +15,7 @@
  * links, etc. rejected) is left at DOMPurify's defaults.
  */
 
-import DOMPurify from "isomorphic-dompurify";
+import DOMPurify, { clearWindow } from "isomorphic-dompurify";
 import { EMBED_HOSTS } from "./embed-hosts";
 
 /**
@@ -99,6 +99,12 @@ function cleanStyle(style: string): string {
     .join("; ");
 }
 
+// The shared jsdom window accumulates DOM state; renew it every N calls.
+// Hooks live on the purify instance and are added/removed per call, so a
+// renewal between calls loses nothing.
+const CLEAR_EVERY = 200;
+let sanitizeCount = 0;
+
 function sanitizeRich(html: string, tags: readonly string[], attrs: readonly string[], ugcLinks: boolean): string {
   DOMPurify.addHook("uponSanitizeElement", (node, data) => {
     if (data.tagName === "iframe" && !embedAllowed((node as Element).getAttribute?.("src") ?? "")) {
@@ -135,6 +141,10 @@ function sanitizeRich(html: string, tags: readonly string[], attrs: readonly str
   } finally {
     DOMPurify.removeHook("uponSanitizeElement");
     DOMPurify.removeHook("afterSanitizeAttributes");
+    if (++sanitizeCount >= CLEAR_EVERY) {
+      sanitizeCount = 0;
+      clearWindow();
+    }
   }
 }
 

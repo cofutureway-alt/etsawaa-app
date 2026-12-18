@@ -8,6 +8,24 @@ const EXT_BY_TYPE: Record<string, string> = {
   "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/3gpp": "3gp", "video/x-matroska": "mkv",
 };
 
+const MAX_BODY_BYTES = 16 * 1024;
+
+/** Read the request body as text, giving up (null) once it exceeds `max` bytes. */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await reader.cancel().catch(() => undefined); return null; }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /**
  * POST /api/contact-upload — signed upload slots for contact-form attachments.
  *
@@ -20,12 +38,19 @@ const EXT_BY_TYPE: Record<string, string> = {
  */
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") return data({ ok: false, reason: "method" }, { status: 405 });
-  const ip = clientKey(request) ?? "anon";
-  if (!rateLimit(`contact-upload:${ip}`, 12, 10 * 60_000)) return data({ ok: false, reason: "rate_limited" }, { status: 429 });
+  // no trusted IP: skip the per-IP limiter (a shared bucket would let one visitor block everyone)
+  const ip = clientKey(request);
+  if (ip && !rateLimit(`contact-upload:${ip}`, 12, 10 * 60_000)) return data({ ok: false, reason: "rate_limited" }, { status: 429 });
+  if (!rateLimit("contact-upload:global", 600, 10 * 60_000)) return data({ ok: false, reason: "rate_limited" }, { status: 429 });
   const admin = getSupabaseAdminClient();
   if (!admin) return data({ ok: false, reason: "not_configured" }, { status: 503 });
 
-  const body = (await request.json().catch(() => null)) as { files?: Array<{ name?: unknown; size?: unknown; type?: unknown }> } | null;
+  // the JSON body is tiny (<= 20 file descriptors): bound it before parsing
+  const declaredLen = Number(request.headers.get("content-length") ?? 0);
+  if (!Number.isFinite(declaredLen) || declaredLen > MAX_BODY_BYTES) return data({ ok: false, reason: "too_large" }, { status: 413 });
+  const text = await readCapped(request, MAX_BODY_BYTES);
+  if (text === null) return data({ ok: false, reason: "too_large" }, { status: 413 });
+  const body = (await Promise.resolve().then(() => JSON.parse(text)).catch(() => null)) as { files?: Array<{ name?: unknown; size?: unknown; type?: unknown }> } | null;
   const files = Array.isArray(body?.files) ? body!.files : [];
   if (files.length === 0 || files.length > CONTACT_LIMITS.maxFiles) return data({ ok: false, reason: "count" }, { status: 400 });
 

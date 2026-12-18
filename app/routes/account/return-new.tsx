@@ -58,9 +58,14 @@ export async function action({ request, params }: Route.ActionArgs) {
   const itemIds = form.getAll("item_ids").map(String);
   const evidenceRaw = String(form.get("evidence") ?? "[]");
   let evidence: string[] = [];
+  // bound the raw field and the item count before parsing (the UI allows 5 files)
+  if (evidenceRaw.length > 4000) return data({ ok: false, reason: "bad_evidence" }, { status: 400 });
   try {
     const parsed = JSON.parse(evidenceRaw) as unknown;
-    if (Array.isArray(parsed)) evidence = parsed.filter((x): x is string => typeof x === "string");
+    if (Array.isArray(parsed)) {
+      if (parsed.length > 5) return data({ ok: false, reason: "bad_evidence" }, { status: 400 });
+      evidence = parsed.filter((x): x is string => typeof x === "string" && x.length <= 300);
+    }
   } catch { /* stays empty */ }
 
   const lines = itemIds.map((id) => ({

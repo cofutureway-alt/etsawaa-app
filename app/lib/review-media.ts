@@ -13,13 +13,15 @@ export interface ReviewMediaItem {
 
 export const REVIEW_MEDIA_MAX = 5;
 export const REVIEW_VIDEO_MAX = 2;
+/** Raw JSON field cap: 5 items of `u/<uid>/<uuid>.<ext>` fit in well under 2 KB. */
+export const REVIEW_MEDIA_RAW_MAX = 2000;
 
 /** Form field (JSON) → a safe list; the database rejects anything else with `bad_media`. */
 export function parseReviewMedia(raw: FormDataEntryValue | null | undefined): ReviewMediaItem[] {
-  if (typeof raw !== "string" || raw.trim() === "") return [];
+  if (typeof raw !== "string" || raw.trim() === "" || raw.length > REVIEW_MEDIA_RAW_MAX) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed) || parsed.length > 4 * REVIEW_MEDIA_MAX) return [];
     return parsed
       .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
       .filter((item) => (item.kind === "image" || item.kind === "video") && typeof item.path === "string" && item.path.length > 0)

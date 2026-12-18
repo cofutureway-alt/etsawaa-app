@@ -26,3 +26,9 @@ test("parseReviewMedia rejects junk and caps the list at five", () => {
   const many = Array.from({ length: 8 }, (_, i) => ({ kind: "image", path: `u/a/${i}.webp` }));
   assert.equal(parseReviewMedia(JSON.stringify(many)).length, REVIEW_MEDIA_MAX);
 });
+
+test("parseReviewMedia rejects oversized fields and too many items before use", () => {
+  const six = JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ kind: "image", path: `u/a/${i}.webp` })));
+  assert.deepEqual(parseReviewMedia(six), []);
+  assert.deepEqual(parseReviewMedia("[" + "1,".repeat(5000) + "1]"), []);
+});
