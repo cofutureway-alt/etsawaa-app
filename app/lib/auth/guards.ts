@@ -176,7 +176,7 @@ export async function requirePanelAccess(
  */
 function guardAdminPath(viewer: Viewer, lang: string, request: Request): void {
   const prefix = `/${lang}/admin`;
-  const { pathname } = new URL(request.url);
+  const pathname = normalizeGuardPath(new URL(request.url).pathname);
   if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return;
   const sub = pathname.slice(prefix.length).replace(/\.data$/, "");
   const perms = adminRoutePerms(sub);
@@ -187,6 +187,17 @@ function guardAdminPath(viewer: Viewer, lang: string, request: Request): void {
     throw redirect(`${prefix}/${firstAdminPath(role, list)}`);
   }
   throw new Response("Forbidden", { status: 403 });
+}
+
+/**
+ * The router matches paths case-insensitively and decodes %-escapes, so the
+ * gate must compare the same form: `/ar/ADMIN/roles` or `/ar/%61dmin/roles`
+ * would otherwise skip the permission check (security audit 2026-12-18).
+ */
+export function normalizeGuardPath(pathname: string): string {
+  let p = pathname;
+  try { p = decodeURIComponent(p); } catch { /* keep the raw path */ }
+  return p.toLowerCase().replace(/\/{2,}/g, "/");
 }
 
 /** Effective permissions of the signed-in user (fn_my_permissions). */

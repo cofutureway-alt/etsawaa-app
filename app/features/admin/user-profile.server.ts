@@ -132,8 +132,9 @@ export async function loadUserProfile(client: SupabaseClient, userId: string, ur
     out.transactions = (tx.data ?? []) as Array<Record<string, unknown>>;
   }
 
-  // addresses are owner-only under RLS; this admin-only route reads them
-  // with the service client
+  // addresses are owner-only under RLS; this route reads them with the
+  // service client. Staff with users.view see them on purpose (customer
+  // service needs them; owner decision 2026-12-18).
   if (!vendorId && tab === "personal" && admin) {
     const { data: addresses } = await admin.from("user_addresses")
       .select("id, label, full_name, phone, address1, is_default, governorates(name_ar, name_en), areas(name_ar, name_en)")
