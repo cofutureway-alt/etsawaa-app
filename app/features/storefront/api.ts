@@ -104,16 +104,14 @@ export function cardPricing(card: Pick<ProductCard, "min_price_piastres" | "min_
 }
 
 /** The single price a card displays: variant sale (in window) else regular,
- * minus the active event discount, capped — identical arithmetic to the SQL
+ * minus the active event discount (the cap limits the discount) — identical arithmetic to the SQL
  * (integer division truncates toward zero; positives → floor). */
 export function effectivePrice(card: Pick<ProductCard, "min_price_piastres" | "event_percent" | "event_max_piastres">): number {
   const base = card.min_price_piastres ?? 0;
   if (!card.event_percent || card.event_percent <= 0) return base;
-  const discounted = base - Math.trunc((base * card.event_percent) / 100);
-  if (card.event_max_piastres != null && discounted > card.event_max_piastres) {
-    return card.event_max_piastres;
-  }
-  return discounted;
+  // the cap limits the DISCOUNT, never raises the price (same as fn_create_order)
+  const off = Math.trunc((base * card.event_percent) / 100);
+  return base - Math.min(off, card.event_max_piastres ?? base);
 }
 
 export interface CategoryNode {
