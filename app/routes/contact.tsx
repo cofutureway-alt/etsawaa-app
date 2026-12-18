@@ -80,7 +80,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const topics: readonly string[] = kind === "vendor" ? VENDOR_TOPICS : CUSTOMER_TOPICS;
 
   if (name.length < 3 || name.length > 80) return { ok: false, reason: "name" } satisfies ActionData;
-  if (!EMAIL_RE.test(email)) return { ok: false, reason: "email" } satisfies ActionData;
+  if (email.length > 254 || /[,;<>"]/.test(email) || !EMAIL_RE.test(email)) return { ok: false, reason: "email" } satisfies ActionData;
   if (phone && !PHONE_RE.test(phone.replace(/[\s-]/g, ""))) return { ok: false, reason: "phone" } satisfies ActionData;
   if (!topics.includes(topic)) return { ok: false, reason: "topic" } satisfies ActionData;
   if (subject.length < 3 || subject.length > 120) return { ok: false, reason: "subject" } satisfies ActionData;
@@ -97,9 +97,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
     if (typeof a?.path !== "string" || !/^quarantine\/\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/.test(a.path)) return { ok: false, reason: "files" } satisfies ActionData;
     const { data: info } = await admin.storage.from("contact").info(a.path);
     const size = Number((info as { size?: number } | null)?.size ?? 0);
-    const type = String((info as { contentType?: string } | null)?.contentType ?? a.type ?? "");
-    const fileKind = contactFileKind(type) ?? contactFileKind(String(a.type ?? ""));
-    if (!info || !fileKind) return { ok: false, reason: "files" } satisfies ActionData;
+    // only the STORED content type counts; the client-declared type is never trusted
+    const type = String((info as { contentType?: string } | null)?.contentType ?? "");
+    const fileKind = contactFileKind(type);
+    if (!info || !fileKind || !(size > 0)) return { ok: false, reason: "files" } satisfies ActionData;
     if (fileKind === "image") { if (size > CONTACT_LIMITS.imageMax) return { ok: false, reason: "files" }; images += size; }
     else { if (size > CONTACT_LIMITS.videoMax) return { ok: false, reason: "files" }; videos += size; }
     attachments.push({ path: a.path, name: String(a.name ?? "").slice(0, 120), size, type });
@@ -122,7 +123,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
         let content = bytes;
         let mime = a.type;
         let ext = a.path.split(".").pop()!;
-        if (contactFileKind(a.type) === "image") {
+        const storedKind = contactFileKind(a.type);
+        if (storedKind === "image") {
           const out = await toWebp(bytes, a.type, "img");
           content = new Uint8Array(out.bytes); mime = "image/webp"; ext = "webp";
         }

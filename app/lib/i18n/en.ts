@@ -1547,6 +1547,7 @@ export const en = {
   "returns.windowExpired": "The allowed window for this request has passed",
   "returns.qtyExceeded": "The requested quantity exceeds what remains requestable",
   "returns.noItems": "Select at least one item",
+  "returns.badEvidence": "Too many or too large attachments.",
   "returns.failed": "Could not submit — try again",
   "returns.fullyRequested": "Full quantity already requested",
   "returns.fullyRequestedAll": "All quantities in this order were already requested — nothing remains.",

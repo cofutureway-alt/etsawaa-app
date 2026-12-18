@@ -80,6 +80,25 @@ export interface ProcessedFile {
   height: number | null;
 }
 
+const MAX_PIXELS = 80_000_000;
+
+/**
+ * Largest width*height declared by the HEIF `ispe` (image spatial extents)
+ * boxes, read from the container WITHOUT decoding pixels. null when none found.
+ */
+export function heifDeclaredPixels(bytes: Uint8Array): number | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let max: number | null = null;
+  // box layout: size(4) 'ispe'(4) version+flags(4) width(4) height(4)
+  for (let i = 4; i + 16 <= bytes.length; i++) {
+    if (bytes[i] === 0x69 && bytes[i + 1] === 0x73 && bytes[i + 2] === 0x70 && bytes[i + 3] === 0x65) {
+      const px = view.getUint32(i + 8) * view.getUint32(i + 12);
+      if (max === null || px > max) max = px;
+    }
+  }
+  return max;
+}
+
 /** Re-encode a raster image to WebP; other types pass through unchanged. */
 export async function toWebp(bytes: Uint8Array, mime: string, fallbackExt: string): Promise<ProcessedFile> {
   if (!CONVERTIBLE.has(mime) && mime !== "image/webp") return { bytes, mime, ext: fallbackExt, width: null, height: null };
@@ -92,9 +111,12 @@ export async function toWebp(bytes: Uint8Array, mime: string, fallbackExt: strin
     const animated = mime === "image/gif";
     let image = sharp(bytes, { animated, limitInputPixels: 80_000_000 });
     if (mime === "image/heic" || mime === "image/heif") {
+      // bound the declared size BEFORE libheif allocates the pixel buffer
+      const declared = heifDeclaredPixels(bytes);
+      if (declared === null || declared <= 0 || declared > MAX_PIXELS) throw new UploadRejected("bad_image");
       const decode = (await import("heic-decode")).default;
       const decoded = await decode({ buffer: bytes });
-      if (decoded.width * decoded.height > 80_000_000) throw new UploadRejected("bad_image");
+      if (decoded.width * decoded.height > MAX_PIXELS) throw new UploadRejected("bad_image");
       image = sharp(new Uint8Array(decoded.data), { raw: { width: decoded.width, height: decoded.height, channels: 4 } });
     }
     const { data, info } = await image

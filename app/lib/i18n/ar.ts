@@ -1547,6 +1547,7 @@ export const ar = {
   "returns.windowExpired": "انتهت المدة المسموحة لهذا الطلب",
   "returns.qtyExceeded": "الكمية المطلوبة أكبر من المتاح للاسترجاع",
   "returns.noItems": "اختر منتجًا واحدًا على الأقل",
+  "returns.badEvidence": "المرفقات كثيرة أو كبيرة جدًا.",
   "returns.failed": "تعذر إرسال الطلب — حاول مرة أخرى",
   "returns.fullyRequested": "طُلب استرجاع الكمية كلها",
   "returns.fullyRequestedAll": "طلبت استرجاع كل المنتجات في هذا الطلب، ولا يوجد شيء آخر يمكن طلبه.",
