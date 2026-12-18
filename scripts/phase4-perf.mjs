@@ -12,10 +12,12 @@ import { createClient } from "@supabase/supabase-js";
 import puppeteer from "puppeteer-core";
 import zlib from "node:zlib";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = "http://localhost:3000";
 const report = { generatedAt: new Date().toISOString(), meta: [], jsonld: [], sitemap: null, lighthouse: [], lcp: [] };
 let passCount = 0, failCount = 0;
@@ -222,4 +224,6 @@ try {
   fs.mkdirSync("evidence/phase-04", { recursive: true });
   fs.writeFileSync("evidence/phase-04/seo-perf.json", JSON.stringify(report, null, 1) + "\n");
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

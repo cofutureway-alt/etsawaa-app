@@ -14,12 +14,14 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const anon = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 
 const STAMP = Date.now();
-const PASSWORD = "Phase2#12345";
+const PASSWORD = randomPassword();
 const results = [];
 const lines = [];
 const emit = (o) => { const s = typeof o === "string" ? o : JSON.stringify(o); lines.push(s); console.log(s); };
@@ -188,4 +190,6 @@ try {
   fs.writeFileSync("evidence/phase-02/rls-media-tests.txt", `${lines.join("\n")}\nERROR: ${error.message}\n`);
   console.error("PHASE2 TESTS ERROR:", error.message);
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

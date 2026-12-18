@@ -10,10 +10,12 @@ import { createClient } from "@supabase/supabase-js";
 import lighthouse from "lighthouse";
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = "http://localhost:3000";
 const report = { at: new Date().toISOString(), runs: [] };
 
@@ -113,4 +115,6 @@ try {
   fs.mkdirSync("evidence/phase-08", { recursive: true });
   fs.writeFileSync("evidence/phase-08/lighthouse-3x.json", JSON.stringify(report, null, 1) + "\nERROR: " + error.message + "\n");
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

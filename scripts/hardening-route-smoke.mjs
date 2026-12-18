@@ -4,12 +4,14 @@
 // Usage: node --env-file=.env scripts/hardening-route-smoke.mjs
 import fs from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const BASE = process.env.SMOKE_BASE ?? "http://localhost:3000";
 const OUT = "evidence/phase-08.5/route-smoke.json";
 fs.mkdirSync("evidence/phase-08.5", { recursive: true });
 
 const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(admin);
 const anon = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 
 // login helper → cookie string
@@ -33,7 +35,7 @@ async function login(email, password) {
  * silently failed otherwise, which is why the recorded evidence went stale).
  */
 const PROBE_EMAIL = `smoke-admin-${Date.now()}@example.invalid`;
-const PROBE_PASS = `Smoke-${Math.random().toString(36).slice(2, 12)}-Aa1`;
+const PROBE_PASS = randomPassword();
 async function provisionAdmin() {
   const { data: created, error } = await admin.auth.admin.createUser({
     email: PROBE_EMAIL, password: PROBE_PASS, email_confirm: true,
@@ -42,13 +44,18 @@ async function provisionAdmin() {
   await admin.from("profiles").update({ role: "admin" }).eq("id", created.user.id);
   return created.user.id;
 }
-const probeUid = await provisionAdmin();
+try {
+await provisionAdmin();
 const adminCookies = await login(PROBE_EMAIL, PROBE_PASS);
 
 // vendor probe user (created during RLS probes) — may have no store; statuses matter
 let vendorCookies = null;
+// Optional: the vendor probe password comes from the environment, never from this file.
+const vendorProbePassword = process.env.SMOKE_VENDOR_PASSWORD;
 try {
-  const { error } = await anon.auth.signInWithPassword({ email: "rls-probe-vendor@etsawaa-test.com", password: "Probe-Vendor-#9" });
+  const { error } = vendorProbePassword
+    ? await anon.auth.signInWithPassword({ email: "rls-probe-vendor@etsawaa-test.com", password: vendorProbePassword })
+    : { error: new Error("SMOKE_VENDOR_PASSWORD not set") };
   if (!error) {
     vendorCookies = (await anon.auth.getSession()).data.session
       ? [`sb-access-token=${(await anon.auth.getSession()).data.session.access_token}`, `sb-refresh-token=${(await anon.auth.getSession()).data.session.refresh_token}`].join("; ")
@@ -145,8 +152,11 @@ const summary = {
 };
 fs.writeFileSync(OUT, JSON.stringify(summary, null, 1));
 console.log(`\n${bad === 0 ? "ALL PASS" : `${bad} FAILURES`} — 500s: ${summary.fiveHundreds.length}`);
-// tear down the throwaway admin so re-runs stay clean
-await admin.auth.admin.deleteUser(probeUid).catch(() => {});
-// keep cookies out of any lingering session
-await anon.auth.signOut().catch(() => {});
-process.exit(bad === 0 ? 0 : 1);
+process.exitCode = bad === 0 ? 0 : 1;
+} finally {
+  // keep cookies out of any lingering session
+  await anon.auth.signOut().catch(() => {});
+  // tear down the throwaway admin so re-runs stay clean (also after a failure)
+  await fixtures.cleanup();
+}
+process.exit(process.exitCode ?? 0);

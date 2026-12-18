@@ -4,7 +4,14 @@
 -- or psql). Each assertion impersonates anon/authenticated via SET LOCAL ROLE
 -- + request.jwt.claims, measures inside that scope, then records the result
 -- AFTER restoring the role. Any failure fails the final summary.
+--
+-- The whole suite runs inside ONE transaction that always ends in ROLLBACK, so
+-- the fixture users, addresses and notifications never survive the run. The
+-- fixture accounts get a random, unknown password (never a usable credential)
+-- and do not exist once the run ends, even when an assertion fails.
 -- ============================================================================
+
+begin;
 
 create temp table if not exists rls_results (
   id int primary key,
@@ -23,21 +30,21 @@ begin
   select id into u_a from auth.users where email = 'rls-customer-a@example.com';
   if u_a is null then
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current)
-    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-customer-a@example.com', crypt('x', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Customer A","phone_e164":"+201000000001","locale":"ar"}', now(), now(), '', '', '', '', '')
+    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-customer-a@example.com', crypt(gen_random_uuid()::text, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Customer A","phone_e164":"+201000000001","locale":"ar"}', now(), now(), '', '', '', '', '')
     returning id into u_a;
   end if;
 
   select id into u_b from auth.users where email = 'rls-customer-b@example.com';
   if u_b is null then
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current)
-    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-customer-b@example.com', crypt('x', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Customer B","phone_e164":"+201000000002","locale":"ar"}', now(), now(), '', '', '', '', '')
+    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-customer-b@example.com', crypt(gen_random_uuid()::text, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Customer B","phone_e164":"+201000000002","locale":"ar"}', now(), now(), '', '', '', '', '')
     returning id into u_b;
   end if;
 
   select id into u_s from auth.users where email = 'rls-staff@example.com';
   if u_s is null then
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current)
-    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-staff@example.com', crypt('x', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Staff","locale":"ar"}', now(), now(), '', '', '', '', '')
+    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-staff@example.com', crypt(gen_random_uuid()::text, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Staff","locale":"ar"}', now(), now(), '', '', '', '', '')
     returning id into u_s;
     update public.profiles set role = 'staff' where id = u_s;
   end if;
@@ -303,7 +310,7 @@ declare v_blocked boolean := false;
 begin
   begin
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change, email_change_token_new, email_change_token_current)
-    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-dup@example.com', crypt('x', gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Dup","phone_e164":"+201000000001","locale":"ar"}', now(), now(), '', '', '', '', '');
+    values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', 'rls-dup@example.com', crypt(gen_random_uuid()::text, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Dup","phone_e164":"+201000000001","locale":"ar"}', now(), now(), '', '', '', '', '');
   exception when unique_violation then v_blocked := true;
   end;
   insert into rls_results (id, label, passed, detail)
@@ -325,3 +332,6 @@ begin
 end $$;
 
 select id, label, passed, coalesce(detail, '') as detail from rls_results order by id;
+
+-- Remove every fixture row (users, profiles, addresses, notifications).
+rollback;

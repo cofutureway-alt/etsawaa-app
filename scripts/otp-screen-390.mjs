@@ -9,10 +9,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = "http://localhost:3000";
 const OUT = "evidence/phase-05/screens";
 
@@ -24,13 +26,11 @@ const check = (name, cond, detail = "") => {
 
 const emailOld = `p5s-otp-${STAMP}@etsawaa-e2e.com`;
 const emailNew = `p5s-otp-new-${STAMP}@gmail.com`; // free-tier default mailer rejects .example.com as invalid
-let createdId = null;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 
 try {
-  const { data: u, error } = await svc.auth.admin.createUser({ email: emailOld, password: PWD, email_confirm: true });
+  const { error } = await svc.auth.admin.createUser({ email: emailOld, password: PWD, email_confirm: true });
   if (error) throw new Error(error.message);
-  createdId = u.user.id;
 
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -76,14 +76,7 @@ try {
   console.log("FATAL:", error.message);
 } finally {
   await browser.close().catch(() => undefined);
-  if (createdId) {
-    for (let round = 0; round < 3; round += 1) {
-      const del = await svc.auth.admin.deleteUser(createdId);
-      if (!del.error) break;
-      console.log(`cleanup user ERR (round ${round + 1}):`, del.error.message);
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-  }
+  await fixtures.cleanup();
   console.log(`done — failed=${failed}`);
-  process.exit(failed ? 1 : 0);
+  process.exitCode = failed ? 1 : (process.exitCode ?? 0);
 }

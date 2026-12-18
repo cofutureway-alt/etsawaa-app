@@ -10,10 +10,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = "http://localhost:3000";
 const OUT = "evidence/phase-06/screens";
 const PDF_OUT = "evidence/phase-06/pdf";
@@ -367,4 +369,5 @@ try {
     console.error("CLEANUP ERROR:", e.message);
     process.exitCode = 1;
   }
+  await fixtures.cleanup();
 }

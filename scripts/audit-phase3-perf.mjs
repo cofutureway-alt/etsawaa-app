@@ -12,10 +12,12 @@
 import { createClient } from "@supabase/supabase-js";
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const stamp = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const report = { generatedAt: new Date().toISOString(), throttling: { cpu: "4x", network: "slow 4G (150ms RTT, 1.6Mbps down)" } };
 
 const b = await puppeteer.launch({ headless: "new", protocolTimeout: 300000, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
@@ -178,4 +180,6 @@ try {
   try { fs.writeFileSync("evidence/phase-03/perf-audit.json", JSON.stringify(report, null, 1) + "\n"); } catch { /* ignore */ }
   await b.close();
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

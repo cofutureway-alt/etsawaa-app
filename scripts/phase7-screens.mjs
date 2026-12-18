@@ -9,10 +9,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 const OUT = "evidence/phase-07/screens";
 const WIDTHS = [390, 768, 1280, 1440];
@@ -325,4 +327,5 @@ main()
       console.error("CLEANUP ERROR:", e.message);
       process.exitCode = 1;
     }
+    await fixtures.cleanup();
   });

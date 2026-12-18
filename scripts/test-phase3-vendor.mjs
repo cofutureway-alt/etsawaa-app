@@ -8,12 +8,14 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const URL = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
 const svc = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PASS_PWD = "Vendor#12345";
+const PASS_PWD = randomPassword();
 const results = [];
 const raw = [];
 
@@ -443,4 +445,6 @@ try {
   fs.mkdirSync("evidence/phase-03", { recursive: true });
   fs.writeFileSync("evidence/phase-03/rls-tests-raw.txt", raw.join("\n") + "\n");
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }
