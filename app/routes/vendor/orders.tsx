@@ -80,9 +80,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     const note = String(form.get("note") ?? "");
     // handing to the carrier charges the merchant a pickup fee (the database refuses too)
     if (clientSwitch(client) && status === "handed_to_carrier") throw redirect(`/${lang}/vendor/orders?switch=blocked`);
-    const { data: res, error } = await client.rpc("fn_vendor_set_fulfillment", {
-      p_group_id: groupId, p_status: status, p_note: note || null,
-    });
+    // 'delivered' is only open to a vendor that ships its own approved group,
+    // and fn_update_group_status is the function that enforces that rule
+    const { data: res, error } = status === "delivered"
+      ? await client.rpc("fn_update_group_status", { p_group_id: groupId, p_status: status, p_note: note })
+      : await client.rpc("fn_vendor_set_fulfillment", { p_group_id: groupId, p_status: status, p_note: note || null });
     if (error) return data({ ok: false, reason: "server_error" }, { status: 500 });
     const r = res as { ok: boolean; reason?: string };
     return r.ok ? { ok: true as const } : data({ ok: false, reason: r.reason }, { status: 400 });
@@ -242,7 +244,10 @@ function OrderRow({ group: g, items, docs }: { group: VendorGroup; items: ItemLi
   const busy = fetcher.state !== "idle";
   const [open, setOpen] = useState(false);
   const pieces = items.reduce((s, it) => s + it.qty, 0);
-  const next = g.status === "cancelled" ? undefined : NEXT_STEP[g.status];
+  // 'delivered' is the vendor's step only when it ships the group itself (approved);
+  // in platform-shipped groups the platform confirms delivery
+  const vendorFinishes = g.shipping_mode === "vendor" && g.vendor_ship_status === "approved";
+  const next = g.status === "cancelled" || (g.status === "out_for_delivery" && !vendorFinishes) ? undefined : NEXT_STEP[g.status];
   const shipBlocked = g.shipping_mode === "vendor" && g.vendor_ship_status !== "approved";
   const printQ = `?lang=${en ? "en" : "ar"}`;
   const date = new Date(g.order.created_at).toLocaleDateString(en ? "en-GB" : "ar-EG-u-nu-latn", { day: "numeric", month: "short" });
