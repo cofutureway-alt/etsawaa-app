@@ -78,7 +78,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "send");
-  const siteUrl = process.env.SITE_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;
+  // Reset links are built only from the canonical SITE_URL in production; the
+  // request Host is never trusted there (it could point the link elsewhere).
+  const siteUrl = process.env.SITE_URL?.replace(/\/$/, "")
+    || (process.env.NODE_ENV === "production" ? null : new URL(request.url).origin);
 
   if (intent === "reset_code" || intent === "reset_new") {
     const parsedBody = resetPasswordSchema.safeParse({
@@ -123,7 +126,9 @@ export async function action({ request, params }: Route.ActionArgs) {
         const { data: updated, error } = await admin.auth.admin.updateUserById(userId, { password: parsedBody.data.password });
         if (error) return data<ForgotActionData>({ ok: false, formError: "generic" }, { status: 400, headers });
         if (updated.user?.email) {
-          await client.auth.signInWithPassword({ email: updated.user.email, password: parsedBody.data.password });
+          const { error: signInError } = await client.auth.signInWithPassword({ email: updated.user.email, password: parsedBody.data.password });
+          // F-3eb5831279: end every other session of this account; keep this new one.
+          if (!signInError) await client.auth.signOut({ scope: "others" });
         }
         if (isDocumentPost) throw redirect(`/${lang}/account`, { headers });
         return data<ForgotActionData>({ ok: true, done: true }, { headers });
@@ -139,6 +144,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       await client.auth.signOut({ scope: "local" });
       return data<ForgotActionData>({ ok: false, formError: "recovery_failed" }, { status: 400, headers });
     }
+    // F-3eb5831279: a reset must end every other session (stolen refresh tokens).
+    await client.auth.signOut({ scope: "others" });
     if (isDocumentPost) throw redirect(`/${lang}/account`, { headers });
     return data<ForgotActionData>({ ok: true, done: true }, { headers });
   }
@@ -168,7 +175,8 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const email = phone.ok ? await resolveEmailFromPhone(phone.e164) : identifier;
   const env = getSupabaseEnv();
-  if (email && env) {
+  if (email && env && !siteUrl) console.error("[auth] SITE_URL is not set: password reset mail not sent");
+  if (email && env && siteUrl) {
     // Recovery verifies a token hash or emailed code on POST. Use a stateless
     // sender so the existence of an account cannot change the response cookies.
     const sender = createClient(env.url, env.anonKey, {

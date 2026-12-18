@@ -10,6 +10,7 @@ import { MediaImg } from "~/components/catalog/MediaImg";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
 import { AccountRecentSkeleton } from "~/skeletons/account/recent";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

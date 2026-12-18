@@ -8,6 +8,7 @@ import { listRefundRequests } from "~/features/orders/api";
 import { formatPiastres } from "~/lib/money";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AccountReturnsSkeleton } from "~/skeletons/account/returns";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /** Account returns list (JOURNEYS §11): statuses + timeline + amounts. */

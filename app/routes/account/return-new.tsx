@@ -12,6 +12,7 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ExchangePicker, type PickedReplacement } from "~/features/account/ExchangePicker";
 import { CashIcon, PackageIcon, RotateIcon } from "~/components/ui/icons";
 import { AccountReturnNewSkeleton } from "~/skeletons/account/return-new";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

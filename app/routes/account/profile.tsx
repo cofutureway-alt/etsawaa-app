@@ -14,6 +14,7 @@ import { MediaImg } from "~/components/catalog/MediaImg";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { GoogleMark } from "~/components/auth/GoogleButton";
 import { AccountProfileSkeleton } from "~/skeletons/account/profile";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

@@ -9,6 +9,7 @@ import { formatNotification } from "~/features/notifications/format";
 import { Button } from "~/components/ui/Button";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AccountNotificationsSkeleton } from "~/skeletons/account/notifications";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**
