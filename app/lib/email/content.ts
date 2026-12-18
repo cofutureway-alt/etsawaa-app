@@ -25,12 +25,14 @@ export function contentVariables(c: EmailContent): string[] {
 }
 
 /** No HTML, arbitrary CSS, or executable URL can enter through content fields. */
-export function validateContent(value: unknown, declared: readonly string[]): { ok: true; content: EmailTranslation } | { ok: false; reason: string } {
+export function validateContent(value: unknown, declared: readonly string[], templateKey?: string): { ok: true; content: EmailTranslation } | { ok: false; reason: string } {
   const parsed = z.object({ ar: emailContentSchema, en: emailContentSchema }).strict().safeParse(value);
   if (!parsed.success) return { ok: false, reason: "invalid_content" };
   for (const c of Object.values(parsed.data)) {
     if (contentVariables(c).some((v) => !declared.includes(v))) return { ok: false, reason: "unknown_variables" };
     if (Boolean(c.buttonLabel.trim()) !== Boolean(c.buttonUrl.trim())) return { ok: false, reason: "invalid_button" };
+    // Auth links carry one-time tokens: only the exact first-party confirmation link (or no button) is allowed.
+    if (templateKey?.startsWith("auth:") && c.buttonUrl.trim() && !/^\{\{\s*confirmation_url\s*\}\}$/.test(c.buttonUrl.trim())) return { ok: false, reason: "invalid_url" };
     // Placeholder URLs are resolved and checked again immediately before sending.
     if (c.buttonUrl && !/^\{\{\s*\w+\s*\}\}$/.test(c.buttonUrl) && !safeEmailUrl(c.buttonUrl)) return { ok: false, reason: "invalid_url" };
   }

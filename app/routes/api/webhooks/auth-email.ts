@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { data, type ActionFunctionArgs } from "react-router";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { BodyTooLargeError, readBodyLimited, tooLarge } from "~/lib/body-limit.server";
 import { encryptAuthEmail, ensureAuthEmailWorker } from "~/lib/email/auth-queue.server";
 import { authEmailPayloadSchema, authEmailMessages, authEmailLocale, verifyAuthEmailHook } from "~/lib/email/auth-hook.server";
 import { recipientLocale } from "~/lib/locale-preference.server";
@@ -10,7 +11,8 @@ export async function action({ request }: ActionFunctionArgs) {
   const encryptionKey = process.env.AUTH_EMAIL_ENCRYPTION_KEY;
   const admin = getSupabaseAdminClient();
   if (!secret || !encryptionKey || !admin) return data({ error: { message: "Email service is unavailable" } }, { status: 503, headers: { "Retry-After": "true" } });
-  const raw = await request.text();
+  let raw: string;
+  try { raw = await readBodyLimited(request); } catch (e) { if (e instanceof BodyTooLargeError) return tooLarge({ error: { message: "Payload too large" } }); throw e; }
   if (Buffer.byteLength(raw) > 128_000 || !verifyAuthEmailHook(raw, request.headers, secret)) return data({ error: { message: "Invalid signature" } }, { status: 401 });
   let body: unknown;
   try { body = JSON.parse(raw); } catch { body = null; }
