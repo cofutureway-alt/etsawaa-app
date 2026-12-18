@@ -56,3 +56,36 @@ test("category-scoped discounts cover the subtree (mirrors fn_category_within)",
   assert.equal(categoryWithin(TYPE, path, OTHER), false);
   assert.equal(categoryWithin(TYPE, null, L3), false); // unknown path: exact match only
 });
+
+import { effectivePrice, cardPricing } from "../app/features/storefront/api.ts";
+import { readFileSync } from "node:fs";
+
+test("storefront effectivePrice: the cap limits the discount, matching checkout", () => {
+  // 200000 @ 10% = 20000 discount, cap 5000 → 195000 (not the cap itself)
+  const card = { min_price_piastres: 200000, event_percent: 10, event_max_piastres: 5000 };
+  assert.equal(effectivePrice(card), 195000);
+  assert.equal(effectivePrice(card), applyEventDiscount(200000, 10, 5000));
+  assert.equal(effectivePrice({ ...card, event_max_piastres: null }), 180000);
+  assert.equal(effectivePrice({ ...card, event_percent: 0 }), 200000);
+});
+
+test("cardPricing falls back to the corrected event price", () => {
+  const p = cardPricing({
+    min_price_piastres: 200000, min_regular_piastres: 200000,
+    event_percent: 10, event_max_piastres: 5000,
+  });
+  assert.equal(p.now, 195000);
+  assert.equal(p.before, 200000);
+});
+
+test("catalog migration carries the guards", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261218000070_catalog_fixes.sql", import.meta.url), "utf8");
+  assert.match(sql, /axis % is repeated/);
+  assert.match(sql, /too many variant combinations/);
+  assert.match(sql, /new\.rejected_final\s+:= old\.rejected_final/);
+  assert.match(sql, /new\.rejected_final\s+:= false/);
+  assert.match(sql, /too many attribute filters/);
+  assert.match(sql, /v_status not in \('draft', 'rejected'\)/);
+  assert.doesNotMatch(sql, /store_members/);
+  assert.ok(!sql.includes("\r"));
+});
