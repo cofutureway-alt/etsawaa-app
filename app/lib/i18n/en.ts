@@ -4087,7 +4087,7 @@ export const en = {
   "users.err.last_admin": "This is the last admin account.",
   "users.err.has_orders": "Has placed orders — ban instead.",
   "users.err.store_has_orders": "Their store has orders — ban or suspend instead.",
-  "users.err.wallet_balance": "Their store wallet still has a balance.",
+  "users.err.wallet_balance": "This account can't be deleted because its wallet has a balance.",
   "users.err.has_history": "Linked to records that must be kept — ban instead.",
   "users.col.user": "User",
   "users.col.role": "Role",
