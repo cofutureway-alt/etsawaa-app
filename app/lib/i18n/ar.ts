@@ -4087,7 +4087,7 @@ export const ar = {
   "users.err.last_admin": "هذا آخر حساب مدير.",
   "users.err.has_orders": "لديه طلبات — قم بحظره بدلًا من ذلك.",
   "users.err.store_has_orders": "متجره لديه طلبات — قم بحظره أو إيقافه.",
-  "users.err.wallet_balance": "محفظة متجره بها رصيد.",
+  "users.err.wallet_balance": "لا يمكن حذف الحساب لأن في محفظته رصيدًا",
   "users.err.has_history": "مرتبط بسجلات يجب الاحتفاظ بها — قم بحظره.",
   "users.col.user": "المستخدم",
   "users.col.role": "الدور",
