@@ -150,6 +150,7 @@ export default function ReturnWizard({ loaderData }: Route.ComponentProps) {
           {fetcher.data.reason === "window_expired" ? t("returns.windowExpired")
             : fetcher.data.reason === "qty_exceeded" ? t("returns.qtyExceeded")
             : fetcher.data.reason === "no_items" ? t("returns.noItems")
+            : fetcher.data.reason === "bad_evidence" ? t("returns.badEvidence")
             : fetcher.data.reason === "no_replacements" ? t("exchange.err_no_replacements")
             : fetcher.data.reason === "not_same_product" ? t("exchange.err_not_same_product")
             : fetcher.data.reason === "replacement_unavailable" ? t("exchange.err_replacement_unavailable")
