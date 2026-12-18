@@ -108,11 +108,21 @@ function transportFor(cfg: SmtpSender): Transporter {
   return t;
 }
 
+/** One mailbox, at most 254 characters: keeps Nodemailer's address parser away from huge or multi-address input. */
+export function isSingleMailbox(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 254) return false;
+  if (/[,;\r\n\0]/.test(value)) return false;
+  const named = /^([^<>]*)<([^<>]+)>\s*$/.exec(value.trim());
+  const address = named ? named[2]! : value.trim();
+  return !/[\s<>]/.test(address) && address.split("@").length === 2;
+}
+
 async function sendWithSmtp(cfg: SmtpSender, input: {
   to: string;
   subject: string;
   html: string;
 }): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
+  if (!isSingleMailbox(input.to) || (cfg.replyTo && !isSingleMailbox(cfg.replyTo))) return { ok: false, error: "invalid_recipient" };
   try {
     const info = await transportFor(cfg).sendMail({
       from: cfg.from,

@@ -56,7 +56,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (raw.length > 64000) return data<StudioResult>({ ok: false, reason: "invalid_content" }, { status: 400, headers });
     try { candidate = JSON.parse(raw); } catch { candidate = null; }
   }
-  const verdict = validateContent(candidate, current.variables);
+  const verdict = validateContent(candidate, current.variables, key);
   if (!verdict.ok) return data<StudioResult>({ ok: false, reason: verdict.reason }, { status: 400, headers });
   if (key.startsWith("auth:") && Object.values(verdict.content).some((c) => !contentVariables(c).includes(key === "auth:invite" ? "confirmation_url" : "code"))) return data<StudioResult>({ ok: false, reason: "invalid_content" }, { status: 400, headers });
   if (intent === "test") {

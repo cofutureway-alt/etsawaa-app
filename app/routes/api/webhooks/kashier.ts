@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 import { data } from "react-router";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { applyKashierResult, verifyKashierWebhook } from "~/features/checkout/kashier.server";
+import { BodyTooLargeError, readBodyLimited, tooLarge } from "~/lib/body-limit.server";
 import { sendPaymentEmails } from "~/features/orders/emails.server";
 
 /**
@@ -18,7 +19,8 @@ export async function action({ request }: ActionFunctionArgs) {
   const admin = getSupabaseAdminClient();
   if (!admin) return data({ received: false, reason: "not_configured" }, { status: 503 });
 
-  const raw = await request.text();
+  let raw: string;
+  try { raw = await readBodyLimited(request); } catch (e) { if (e instanceof BodyTooLargeError) return tooLarge(); throw e; }
   const verdict = verifyKashierWebhook(raw, request.headers.get("x-kashier-signature"));
   if (!verdict.ok) {
     console.warn("[kashier-webhook] rejected:", verdict.reason);
