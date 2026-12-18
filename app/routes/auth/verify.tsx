@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Route } from "./+types/verify";
-import { Link, data, redirect, useActionData, useFetcher, useNavigate, useSearchParams } from "react-router";
+import { Form, Link, data, redirect, useActionData, useFetcher, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { otpCodeSchema } from "~/features/auth/schemas";
@@ -11,43 +11,36 @@ import { Button, Card, CardBody, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
 import { safeNext } from "~/lib/auth/next";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
+import { sameOriginRequest } from "~/lib/locale-preference.server";
 import { finishVerifiedSignup } from "~/features/auth/verified-signup.server";
 import { CodeCells } from "~/components/phone/CodeCells";
 import { VerifySkeleton } from "~/skeletons/auth/verify";
 
 
+type LinkType = "signup" | "email_change" | "magiclink";
+
+function emailLink(tokenHash: string, type: string): { tokenHash: string; type: LinkType } | null {
+  if (!/^[\w-]{16,512}$/.test(tokenHash)) return null;
+  return type === "signup" || type === "email_change" || type === "magiclink" ? { tokenHash, type } : null;
+}
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
   // Email-link path: Supabase appends token_hash&type=signup to redirectTo.
-  // Verify server-side and sign the user straight in (JOURNEYS §2).
+  // A GET must never consume the token (mail scanners and cross-site pages
+  // would confirm the account or sign the opener in): it only shows a
+  // confirmation button, and the POST action below verifies the token.
   const url = new URL(request.url);
-  const tokenHash = url.searchParams.get("token_hash");
-  const linkType = url.searchParams.get("type");
-  if (tokenHash && (linkType === "signup" || linkType === "email_change" || linkType === "magiclink")) {
-    const { client, headers } = createSupabaseServerClient(request);
-    if (client) {
-      // verifyOtp mints the session cookies; they must ride the redirect.
-      const { error } = await client.auth.verifyOtp({
-        token_hash: tokenHash,
-        type: linkType,
-      });
-      if (!error) {
-        const target = linkType === "signup"
-          ? await finishVerifiedSignup(client, lang, request.url, url.searchParams.get("next"))
-          : linkType === "email_change" ? `/${lang}/account/profile?email=changed` : safeNext(url.searchParams.get("next"), `/${lang}/account`);
-        if (linkType !== "signup") await rememberLocale(client, lang);
-        throw redirect(
-          target,
-          { headers },
-        );
-      }
-    }
-  }
+  const link = emailLink(url.searchParams.get("token_hash") ?? "", url.searchParams.get("type") ?? "");
   // email-change OTP mode: the profile flow sends a 6-digit code to the NEW
   // address and lands here for code entry (AGENT §30 — OTP, not inline edit)
   const emailChangeMode = url.searchParams.get("type") === "email_change";
   const emailChangeEmail = url.searchParams.get("email") ?? "";
-  return { lang, emailChangeMode, emailChangeEmail };
+  const next = url.searchParams.get("next") ?? "";
+  return data(
+    { lang, emailChangeMode, emailChangeEmail, link, next },
+    link ? { headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } } : undefined,
+  );
 }
 
 type VerifyActionData =
@@ -63,7 +56,26 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client, headers } = createSupabaseServerClient(request);
   if (!client) return data<VerifyActionData>({ ok: false, reason: "db_not_connected" }, { status: 503 });
+  if (!sameOriginRequest(request)) return data<VerifyActionData>({ ok: false, reason: "wrong_code" }, { status: 403 });
   const form = await request.formData();
+  const ip = clientKey(request);
+
+  // Email link branch: the confirmation button of the emailed link (POST only).
+  if (String(form.get("intent") ?? "") === "confirm_link") {
+    const link = emailLink(String(form.get("token_hash") ?? ""), String(form.get("type") ?? ""));
+    if (!link) return data<VerifyActionData>({ ok: false, reason: "expired" }, { status: 400 });
+    if (ip && !rateLimit(`otp-link:ip:${ip}`, 30, 15 * 60_000)) {
+      return data<VerifyActionData>({ ok: false, reason: "too_many" }, { status: 429 });
+    }
+    const { error: linkError } = await client.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type });
+    if (linkError) return data<VerifyActionData>({ ok: false, reason: "expired" }, { status: 400 });
+    const linkNext = String(form.get("next") ?? "") || null;
+    const target = link.type === "signup"
+      ? await finishVerifiedSignup(client, lang, request.url, linkNext)
+      : link.type === "email_change" ? `/${lang}/account/profile?email=changed` : safeNext(linkNext, `/${lang}/account`);
+    if (link.type !== "signup") await rememberLocale(client, lang);
+    throw redirect(target, { headers });
+  }
 
   // Resend branch: real Supabase resend; the server enforces the 60s throttle.
   if (String(form.get("intent") ?? "") === "resend") {
@@ -73,7 +85,6 @@ export async function action({ request, params }: Route.ActionArgs) {
     // scripted caller could resend at full speed (app/lib/rate-limit.server.ts).
     // Keyed by the target address (what gets mail-bombed) and, when a trusted
     // proxy supplies it, by client IP.
-    const ip = clientKey(request);
     if (
       !rateLimit(`otp-resend:email:${email.trim().toLowerCase()}`, 3, 5 * 60_000) ||
       (ip && !rateLimit(`otp-resend:ip:${ip}`, 20, 5 * 60_000))
@@ -96,6 +107,14 @@ export async function action({ request, params }: Route.ActionArgs) {
   // OTP type: signup codes and email-change codes share this endpoint
   const otpTypeRaw = String(form.get("otp_type") ?? "signup");
   const otpType = otpTypeRaw === "email_change" ? "email_change" : "signup";
+  // App-level attempt cap per address (and per client IP when a trusted proxy
+  // supplies it): a 6-digit code must not be guessable by many sources.
+  if (
+    !rateLimit(`otp-verify:email:${email.trim().toLowerCase()}`, 10, 15 * 60_000) ||
+    (ip && !rateLimit(`otp-verify:ip:${ip}`, 30, 15 * 60_000))
+  ) {
+    return data<VerifyActionData>({ ok: false, reason: "too_many" }, { status: 429 });
+  }
   const { error } = await client.auth.verifyOtp({ email, token: parsed.data, type: otpType });
   if (error) {
     if (/confirmed/i.test(error.message)) return data<VerifyActionData>({ ok: false, reason: "expired" });
@@ -122,7 +141,44 @@ export async function action({ request, params }: Route.ActionArgs) {
   return data<VerifyActionData>({ ok: true, redirectTo }, { headers });
 }
 
-export default function VerifyPage({ loaderData }: Route.ComponentProps) {
+export default function VerifyPage(props: Route.ComponentProps) {
+  return props.loaderData.link ? <ConfirmLinkCard {...props} /> : <VerifyCodePage {...props} />;
+}
+
+/** The emailed link only opens this page; the POST below does the verifying. */
+function ConfirmLinkCard({ loaderData }: Route.ComponentProps) {
+  const { t } = useTranslation();
+  const actionData = useActionData<typeof action>();
+  const failed = actionData && !actionData.ok ? actionData : null;
+  const link = loaderData.link!;
+  return (
+    <Card className="w-full max-w-md">
+      <CardBody className="flex flex-col gap-4 p-6">
+        <div>
+          <h1 className="text-lg font-extrabold text-text">{t("auth.verify.confirmLinkTitle")}</h1>
+          <p className="text-sm text-text-muted">{t("auth.verify.confirmLinkText")}</p>
+        </div>
+        {failed ? (
+          <div role="alert" className="flex items-start gap-1.5 rounded-md border border-danger/40 bg-danger-soft p-3 text-sm text-danger">
+            <AlertIcon aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span className="font-bold">{failed.reason === "too_many" ? t("auth.verify.tooMany") : t("auth.verify.expired")}</span>
+          </div>
+        ) : null}
+        <Form method="post" className="flex flex-col gap-4">
+          <input type="hidden" name="intent" value="confirm_link" />
+          <input type="hidden" name="token_hash" value={link.tokenHash} />
+          <input type="hidden" name="type" value={link.type} />
+          <input type="hidden" name="next" value={loaderData.next} />
+          <Button type="submit" size="lg" block>
+            {t("auth.verify.confirmLinkButton")}
+          </Button>
+        </Form>
+      </CardBody>
+    </Card>
+  );
+}
+
+function VerifyCodePage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
   const lang = loaderData.lang;
   const [searchParams] = useSearchParams();

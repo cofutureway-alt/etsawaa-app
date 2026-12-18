@@ -10,6 +10,7 @@ import { ReorderButton } from "~/features/account/ReorderButton";
 import { afterSaleKind, canCompletePayment, orderDate } from "~/features/orders/customer-actions";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AccountOrdersSkeleton } from "~/skeletons/account/orders";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /** Account orders (JOURNEYS §12): filters + details + reorder entry. */

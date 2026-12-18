@@ -11,6 +11,7 @@ import { Rating } from "~/components/ui/Rating";
 import { ReviewMediaPicker, ReviewMediaThumbs } from "~/components/catalog/ReviewMediaPicker";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AccountReviewsSkeleton } from "~/skeletons/account/reviews";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

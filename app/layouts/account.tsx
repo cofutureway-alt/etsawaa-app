@@ -21,6 +21,7 @@ import {
   UserIcon,
   WalletIcon,
 } from "~/components/ui/icons";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);

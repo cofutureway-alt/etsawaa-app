@@ -59,6 +59,12 @@ export function recordHit(key: string, windowMs: number): void {
   buckets.set(key, { count: 1, resetAt: now + windowMs });
 }
 
+/** Give back one hit for `key` (a reserved attempt that turned out fine). */
+export function refundHit(key: string): void {
+  const bucket = liveBucket(key, Date.now());
+  if (bucket && bucket.count > 0) bucket.count -= 1;
+}
+
 /**
  * Client IP for rate limiting, or null when it cannot be trusted.
  *
