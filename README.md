@@ -28,7 +28,7 @@ npm run start               # node --env-file=.env react-router-serve build/serv
 | `npm run typecheck` | `react-router typegen && tsc` (strict) |
 | `npm run lint` | oxlint over app/scripts/tests |
 | `npm test` | Unit suites: phone normalization, RBAC, tokens/AA contrast, i18n key parity, auth schemas, OTP cooldown, money |
-| `node --env-file=.env scripts/test-phase1-e2e.mjs` | Functional suite against the real Supabase project |
+| `node --env-file=.env scripts/test-phase1-e2e.mjs` | Functional suite against a disposable Supabase project (random per-run fixture passwords, deleted in a finally block) |
 | `node scripts/scan-design.mjs` | G3 gate: zero emoji / zero gradients / no raw hex outside tokens |
 
 ## Database (Supabase)

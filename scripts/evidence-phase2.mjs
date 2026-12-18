@@ -7,11 +7,13 @@
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 import { createClient } from "@supabase/supabase-js";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PASSWORD = "Phase2#12345";
+const PASSWORD = randomPassword();
 const OUT = "evidence/phase-02/screens";
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -242,4 +244,6 @@ try {
   console.error("PHASE2 EVIDENCE ERROR:", error.message);
   await b.close();
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

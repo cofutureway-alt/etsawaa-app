@@ -8,8 +8,10 @@
 import { createClient } from "@supabase/supabase-js";
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const b = await puppeteer.launch({ headless: "new", executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
 const page = await b.newPage();
 const stamp = Date.now();
@@ -35,24 +37,25 @@ const pngs = (async () => {
   return out.map((d) => Buffer.from(d.split(",")[1], "base64"));
 })();
 
+const PWD = randomPassword();
 let seq = 0;
 const mkUser = async (email, role) => {
   seq += 1;
-  const { data, error } = await svc.auth.admin.createUser({ email, password: "Close#12345", email_confirm: true, user_metadata: { full_name: email.split("@")[0], phone_e164: `+2017${seq}0${String(stamp).slice(-7)}` } });
+  const { data, error } = await svc.auth.admin.createUser({ email, password: PWD, email_confirm: true, user_metadata: { full_name: email.split("@")[0], phone_e164: `+2017${seq}0${String(stamp).slice(-7)}` } });
   if (error) throw new Error(error.message);
   if (role !== "customer") await svc.from("profiles").update({ role }).eq("id", data.user.id);
   return data.user.id;
 };
 const session = async (email) => {
   const c = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
-  const { error } = await c.auth.signInWithPassword({ email, password: "Close#12345" });
+  const { error } = await c.auth.signInWithPassword({ email, password: PWD });
   if (error) throw new Error(error.message);
   return c;
 };
 const login = async (email) => {
   await page.goto("http://localhost:3000/ar/auth/login", { waitUntil: "networkidle2" });
   await page.type("input[name=identifier]", email);
-  await page.type("input[name=password]", "Close#12345");
+  await page.type("input[name=password]", PWD);
   await page.click("button[type=submit]");
   await new Promise((r) => setTimeout(r, 3500));
 };
@@ -216,4 +219,6 @@ try {
   console.error("CLOSING ERROR:", error.message);
   await b.close();
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

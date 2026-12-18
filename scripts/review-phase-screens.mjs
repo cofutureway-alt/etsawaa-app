@@ -7,23 +7,23 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
-import crypto from "node:crypto";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 import fs from "node:fs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
+
 const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 const OUT = process.argv[2] ?? "evidence/review-phase";
 const STAMP = Date.now();
-const PWD = `Tmp#${crypto.randomBytes(6).toString("hex")}9a`;
+const PWD = randomPassword();
 fs.mkdirSync(OUT, { recursive: true });
-const made = [];
 
 async function makeUser(role, tag) {
   const email = `rv-${role}-${tag}-${STAMP}@etsawaa-e2e.com`;
   const { data: u, error } = await svc.auth.admin.createUser({ email, password: PWD, email_confirm: true });
   if (error) throw new Error(error.message);
   await svc.from("profiles").update({ role }).eq("id", u.user.id);
-  made.push(u.user.id);
   return { id: u.user.id, email };
 }
 const signIn = async (email) => {
@@ -94,12 +94,16 @@ async function main() {
 }
 
 main().catch((e) => { console.error("ERR", e.message); process.exitCode = 1; }).finally(async () => {
+  try {
   if (vendorId) {
     await svc.from("vendor_change_requests").delete().eq("vendor_id", vendorId);
     await svc.from("vendor_status_history").delete().eq("vendor_id", vendorId);
     const { error } = await svc.from("vendors").delete().eq("id", vendorId);
     if (error) console.log("cleanup vendor:", error.message);
   }
-  for (const id of made) await svc.auth.admin.deleteUser(id);
   console.log("cleaned");
+  } finally {
+    // delete every fixture user, also when a step above threw; warns by email
+    await fixtures.cleanup();
+  }
 });

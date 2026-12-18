@@ -12,8 +12,10 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
 const results = [];
 const check = (name, ok, severity, detail = "") => {
@@ -103,7 +105,7 @@ await (async () => {
   );
 
   /* 6) cross-tenant probes: two fresh vendors can never read each other's rows */
-  const PWD = "Cust#12345";
+  const PWD = randomPassword();
 let probeCatId = null;
   const makeVendor = async (tag) => {
     const email = `p8rls-${tag}-${STAMP}@etsawaa-e2e.com`;
@@ -176,14 +178,18 @@ let probeCatId = null;
 })().catch((e) => {
   console.error("RLS AUDIT ERROR:", e.message);
   process.exitCode = 1;
-}).finally(() => {
-  fs.mkdirSync("evidence/phase-08", { recursive: true });
-  fs.writeFileSync(
-    "evidence/phase-08/rls-audit.json",
-    JSON.stringify({ at: new Date().toISOString(), results }, null, 1) + "\n",
-  );
-  const critical = results.filter((r) => !r.ok && r.severity === "CRITICAL");
-  const warns = results.filter((r) => !r.ok && r.severity === "WARN");
-  console.log(`\n==== RLS audit: ${results.length - critical.length - warns.length}/${results.length} passed — CRITICAL: ${critical.length}, WARN: ${warns.length} ====`);
-  if (critical.length > 0) process.exitCode = 1;
+}).finally(async () => {
+  try {
+    fs.mkdirSync("evidence/phase-08", { recursive: true });
+    fs.writeFileSync(
+      "evidence/phase-08/rls-audit.json",
+      JSON.stringify({ at: new Date().toISOString(), results }, null, 1) + "\n",
+    );
+    const critical = results.filter((r) => !r.ok && r.severity === "CRITICAL");
+    const warns = results.filter((r) => !r.ok && r.severity === "WARN");
+    console.log(`\n==== RLS audit: ${results.length - critical.length - warns.length}/${results.length} passed — CRITICAL: ${critical.length}, WARN: ${warns.length} ====`);
+    if (critical.length > 0) process.exitCode = 1;
+  } finally {
+    await fixtures.cleanup();
+  }
 });

@@ -7,6 +7,7 @@
 // Usage: node --input-type=module scripts/hardening-session-test.mjs
 // (needs the app running on :3000). Writes evidence/phase-08.5/session-test.json
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const BASE = process.env.SMOKE_BASE ?? "http://localhost:3000";
 const OUT = "evidence/phase-08.5/session-test.json";
@@ -17,8 +18,10 @@ fs.mkdirSync("evidence/phase-08.5", { recursive: true });
 // the recorded evidence could never be reproduced from a clean checkout.
 const { createClient } = await import("@supabase/supabase-js");
 const adminDb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(adminDb);
 const PROBE_EMAIL = `sess-admin-${Date.now()}@example.invalid`;
-const PROBE_PASS = `Sess-${Math.random().toString(36).slice(2, 12)}-Aa1`;
+const PROBE_PASS = randomPassword();
+try {
 const { data: created, error: createErr } = await adminDb.auth.admin.createUser({
   email: PROBE_EMAIL, password: PROBE_PASS, email_confirm: true,
 });
@@ -116,6 +119,10 @@ const result={
     && (recovered || (!clearAttempt && loc2.includes("next="))),
 };
 fs.writeFileSync(OUT, JSON.stringify(result,null,1));
-await adminDb.auth.admin.deleteUser(created.user.id).catch(() => {});
 console.log(result.pass?"H-05 PASS":"H-05 FAIL");
-process.exit(result.pass?0:1);
+process.exitCode = result.pass?0:1;
+} finally {
+  // delete the throwaway admin, also after a failure
+  await fixtures.cleanup();
+}
+process.exit(process.exitCode ?? 0);

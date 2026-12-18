@@ -19,10 +19,12 @@ import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
 import zlib from "node:zlib";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const BASE = "http://localhost:3000";
 const OUT = "evidence/phase-04/screens";
 fs.mkdirSync(OUT, { recursive: true });
@@ -287,4 +289,6 @@ try {
   console.error("P4-0 ERROR:", error.message, (error.stack ?? "").split("\n").slice(0, 5).join(" | "));
   fs.writeFileSync("evidence/phase-04/p40-log.txt", log.join("\n") + "\nERROR: " + error.message + "\n");
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

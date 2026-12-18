@@ -13,14 +13,16 @@
 import { createClient } from "@supabase/supabase-js";
 import zlib from "node:zlib";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const URL = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
 const svc = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const anon = createClient(URL, ANON, { auth: { persistSession: false } });
 
 const STAMP = Date.now();
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 const out = [];
 let passCount = 0;
 let failCount = 0;
@@ -584,4 +586,6 @@ try {
   fs.writeFileSync("evidence/phase-04/rls-tests-raw.txt", out.join("\n") + "\n");
   fs.writeFileSync("evidence/phase-04/test-results.json", JSON.stringify({ stamp: STAMP, pass: passCount, fail: failCount + 1, error: error.message }, null, 1) + "\n");
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }
