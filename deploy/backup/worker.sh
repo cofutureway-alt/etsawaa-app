@@ -99,5 +99,8 @@ REMOTE=$(rclone size "r2:$R2_BUCKET/$KEY" --json 2>/dev/null | sed -n 's/.*"byte
 
 printf "select public.fn_backup_finish('%s', true, %d, :'key', :'sha', null);\n" "$ID" "$SIZE" \
   | sql -v key="$KEY" -v sha="$SHA" >/dev/null || fail "could not record the result"
+# The Hug staff portal shows when the last full backup finished (its settings page). Best effort only.
+printf "insert into public.system_settings(key,value,updated_at) values('last_full_backup', jsonb_build_object('finished_at', now(), 'size_bytes', %d), now()) on conflict (key) do update set value=excluded.value, updated_at=now();\n" "$SIZE" \
+  | docker exec -i ops-db psql -X -q -U supabase_admin -d postgres >/dev/null 2>&1 || true
 echo "$(date -Is) backup $ID ok: $KEY $SIZE bytes"
 cleanup
