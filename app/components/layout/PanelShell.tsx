@@ -232,7 +232,7 @@ export function PanelShell({
     // relative + overflow-x-clip: nothing inside (a hidden label left in a
     // wide table, a long word) can make the page wider than the phone; clip
     // (not hidden) keeps the sticky header working
-    <div data-panel={tone} className="relative min-h-dvh overflow-x-clip bg-surface-alt">
+    <div data-panel={tone} className="relative min-h-dvh overflow-x-clip bg-[var(--color-panel-bg,var(--color-surface-alt))]">
       <meta name="robots" content="noindex, nofollow" />
       <div className="flex min-h-dvh">
         {/* Desktop sidebar: sticky, deep brand shell */}

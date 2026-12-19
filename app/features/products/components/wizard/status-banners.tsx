@@ -75,7 +75,7 @@ export function WizardBanners({ product, editable, stale, reopenRequest = 0 }: W
           <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning font-black text-ink">!</span>
           <div>
             <p className="font-black text-warning-strong">{t("productWizard.needsChangesTitle")}</p>
-            <p className="mt-0.5 font-bold">{product.rejection_reason}</p>
+            <p className="mt-0.5 font-bold"><bdi>{product.rejection_reason}</bdi></p>
             <p className="mt-1 text-xs text-text-muted">{t("productWizard.needsChangesHint")}</p>
           </div>
         </div>

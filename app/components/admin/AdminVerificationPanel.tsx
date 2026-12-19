@@ -66,7 +66,7 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
           <Badge tone={vTone}>{t(`verify.value.${verification}`, verification)}</Badge>
         </div>
         {suspended && suspension ? <p className="text-sm text-text"><b>{t("adminVerify.suspensionReason")}:</b> {suspension}</p> : null}
-        {!suspended && note ? <p className="text-sm text-text"><b>{t("adminVerify.noteToSeller")}:</b> {note}</p> : null}
+        {!suspended && note ? <p className="text-sm text-text"><b>{t("adminVerify.noteToSeller")}:</b> <bdi>{note}</bdi></p> : null}
         <div className="flex flex-wrap gap-2">
           {status === "pending" || status === "active" ? <Link to={`/${lang}/admin/vendors/${vendorId}#id-review`}
             className="inline-flex min-h-9 items-center rounded-md border border-action px-3 text-sm font-bold text-action">{t("stores.reviewId")}</Link> : null}
@@ -147,7 +147,7 @@ export function AdminVerificationPanel({ vendorId, status, verification, note, s
                           <Badge className="shrink-0 whitespace-nowrap" tone={d.status === "verified" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{t(`vendorOnboarding.docs.status.${d.status}`)}</Badge>
                         </div>
                         {d.status === "rejected" ? (
-                          <p className="text-xs"><b className="text-danger">{t(`verify.reason.${d.reject_reason ?? "other"}`)}</b>{d.review_note ? ` — ${d.review_note}` : ""}</p>
+                          <p className="text-xs"><b className="text-danger">{t(`verify.reason.${d.reject_reason ?? "other"}`)}</b>{d.review_note ? <> — <bdi>{d.review_note}</bdi></> : null}</p>
                         ) : null}
                         {d.type !== "national_id" && status !== "declined" ? <div className="mt-auto flex flex-wrap gap-1.5">
                           <Button size="sm" variant={d.status === "verified" ? "ghost" : "outline"} disabled={busy || d.status === "verified"}

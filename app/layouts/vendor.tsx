@@ -254,7 +254,7 @@ function VerificationBanner({
         <AlertIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning-strong" />
         <div className="text-sm leading-relaxed text-text">
           <p className="font-extrabold">{t("verify.state.needs_changes")}</p>
-          {verification.verification_note ? <p className="mt-1 whitespace-pre-line">{verification.verification_note}</p> : null}
+          {verification.verification_note ? <p className="mt-1 whitespace-pre-line"><bdi>{verification.verification_note}</bdi></p> : null}
           <Link to={`/${lang}/vendor/verification`} className="mt-1 inline-block font-bold text-warning-strong underline underline-offset-2">
             {t("verify.openPage")}
           </Link>
@@ -281,7 +281,7 @@ function VerificationBanner({
         <div className="text-sm leading-relaxed text-text">
           <p className="font-extrabold">{t("vendorStates.rejectedTitle")}</p>
           {verification.rejection_reason ? (
-            <p className="mt-1 text-text-muted">{verification.rejection_reason}</p>
+            <p className="mt-1 text-text-muted"><bdi>{verification.rejection_reason}</bdi></p>
           ) : null}
           <Link to={`/${lang}/vendor/verification`} className="mt-1 inline-block font-bold text-danger underline underline-offset-2">
             {t("vendorStates.resubmit")}

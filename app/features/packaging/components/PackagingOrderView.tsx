@@ -98,7 +98,7 @@ export function PackagingOrderView({ order, lang, actions, returnActions, docume
                     {r.items.map((it) => <li key={it.order_item_id}><b className="num">{it.qty}×</b> {nameOf(it.order_item_id)}</li>)}
                   </ul>
                   {r.reason ? <p className="mt-1 text-xs text-text-muted">{r.reason}</p> : null}
-                  {r.admin_note ? <p className="mt-1 text-xs text-text-muted">{t("pkg.adminNote")}: {r.admin_note}</p> : null}
+                  {r.admin_note ? <p className="mt-1 text-xs text-text-muted">{t("pkg.adminNote")}: <bdi>{r.admin_note}</bdi></p> : null}
                   {r.status !== "requested" && r.status !== "rejected" ? (
                     <p className="mt-1 text-xs text-text">
                       {t("pkg.retRefund", { amount: money(r.refund_piastres) })}
@@ -120,7 +120,7 @@ export function PackagingOrderView({ order, lang, actions, returnActions, docume
               {order.events.map((e) => (
                 <li key={e.id} className="flex gap-3">
                   <span className="num w-28 shrink-0 text-xs text-text-muted">{when(e.created_at)}</span>
-                  <span className="text-text">{t(`pkg.ev_${e.event}`, { defaultValue: e.event })}{e.note ? <span className="text-text-muted"> — {e.note}</span> : null}</span>
+                  <span className="text-text">{t(`pkg.ev_${e.event}`, { defaultValue: e.event })}{e.note ? <span className="text-text-muted"> — <bdi>{e.note}</bdi></span> : null}</span>
                 </li>
               ))}
             </ol>

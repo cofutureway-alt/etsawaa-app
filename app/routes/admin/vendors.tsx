@@ -71,7 +71,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.from("governorates").select("id, name_ar, name_en").order("sort"),
     syncStaffAttributionQuickly(getSupabaseAdminClient()),
   ]);
-  const staff = await loadVendorStaff(client, report.rows.map((r) => r.id));
+  const ids = report.rows.map((r) => r.id);
+  const [staff, extrasRes] = await Promise.all([
+    loadVendorStaff(client, ids),
+    // specialty + our commission per store (Private 2, item 33); a failure only hides them
+    ids.length ? client.rpc("fn_admin_vendor_list_extras", { p_ids: ids }) : Promise.resolve({ data: [], error: null }),
+  ]);
+  const extras: Record<string, StoreExtras> = {};
+  for (const e of ((extrasRes.error ? [] : extrasRes.data) ?? []) as Array<StoreExtras & { vendor_id: string }>) extras[e.vendor_id] = e;
   const listing = redactDirectory(report, access.finance);
   if (error) throw new Error(error.message);
   if (page > 1 && !listing.rows.length) {
@@ -79,7 +86,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw redirect(url.pathname + url.search);
   }
   return {
-    lang, listing, access, staff, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
+    lang, listing, access, staff, extras, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
     filters: directoryFilters(search, listing.finance), page, now: Date.now(), supabaseUrl: process.env.SUPABASE_URL ?? "",
   };
 }
@@ -99,6 +106,28 @@ export async function action({ request, params }: Route.ActionArgs) {
   return handleStoreAction(client, viewer, request);
 }
 
+interface StoreExtras {
+  specialties: Array<{ name_ar: string; name_en: string }>;
+  commission_min: number | null;
+  commission_max: number | null;
+}
+
+/** Specialty chips + our commission (one rate, or the lowest-highest over its categories). */
+function StoreFacts({ extras, lang }: { extras?: StoreExtras; lang: StoreLang }) {
+  const { t } = useTranslation();
+  if (!extras) return null;
+  const pct = (n: number) => `${Number(n).toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", { maximumFractionDigits: 2 })}%`;
+  const lo = extras.commission_min, hi = extras.commission_max;
+  const rate = lo == null || hi == null ? null : Number(lo) === Number(hi) ? pct(lo) : `${pct(lo)} – ${pct(hi)}`;
+  const names = extras.specialties.map((c) => (lang === "ar" ? c.name_ar : c.name_en) || c.name_ar);
+  if (!names.length && !rate) return null;
+  return <div className="mt-1 flex flex-wrap items-center gap-1">
+    {names.slice(0, 3).map((n) => <span key={n} className="rounded-full bg-surface-tint px-2 py-0.5 text-2xs font-bold text-ink">{n}</span>)}
+    {names.length > 3 ? <span className="text-2xs text-text-muted" title={names.slice(3).join("، ")}>+{names.length - 3}</span> : null}
+    {rate ? <span className="num rounded-full bg-success-soft px-2 py-0.5 text-2xs font-bold text-success-strong" title={t("stores.commissionHint")}>{t("stores.commissionShort", { rate })}</span> : null}
+  </div>;
+}
+
 function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number; lang: StoreLang }) {
   const { t } = useTranslation();
   const verified = row.verification_status === "verified";
@@ -116,7 +145,7 @@ function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number;
 
 export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff } = loaderData;
+  const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff, extras } = loaderData;
   const navigate = useNavigate();
   // the whole card opens the store; clicks on its own controls (checkbox, buttons, links) keep their job
   const openRow = (e: MouseEvent<HTMLElement>, to: string) => {
@@ -144,25 +173,32 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   function select(id: string) {
     setPicked((old) => old.includes(id) ? old.filter((entry) => entry !== id) : [...old, id]);
   }
-  const kpis = [
-    { label: "all", value: totals.all, note: t("stores.recent", { count: totals.recent }), color: "bg-ink", link: base },
-    { label: "reviewQueue", value: totals.review, note: totals.legacy ? t("stores.reviewLegacyNote", { count: totals.legacy }) : undefined, color: "bg-warning", link: href({ stage: "review" }, true) },
-    { label: "stage.active", value: totals.active, color: "bg-success", link: href({ stage: "active" }, true) },
-    { label: "stage.draft", value: totals.draft, color: "bg-text-faint", link: href({ stage: "draft" }, true) },
-    { label: "published", value: totals.published, note: <ProductNote drafts={totals.drafts} pending={totals.pending_products} />,
-      color: "bg-action", link: href({ activity: "published", sort: "products" }, true) },
+  // light tinted cards like Hug: title and number centered, always one row (scrolls sideways on narrow screens)
+  const kpis: Array<{ label: string; value: string | number; note?: string; tone: string }> = [
+    { label: "all", value: totals.all, note: t("stores.recent", { count: totals.recent }), tone: "bg-surface-tint text-ink" },
+    { label: "reviewQueue", value: totals.review, note: totals.legacy ? t("stores.reviewLegacyShort", { count: totals.legacy }) : undefined, tone: "bg-warning-soft text-warning-strong" },
+    { label: "stage.active", value: totals.active, note: t("stores.activeNote"), tone: "bg-success-soft text-success-strong" },
+    { label: "stage.draft", value: totals.draft, tone: "bg-surface-alt text-text" },
+    { label: "published", value: totals.published, tone: "bg-info-soft text-info" },
     ...(finance ? [
-      { label: "sales", value: money(totals.sales), color: "bg-action", link: href({ activity: "sales", sort: "sales" }, true) },
-      { label: "commission", value: money(totals.commission), color: "bg-success", link: href({ sort: "commission" }, true) },
+      { label: "sales", value: money(totals.sales), tone: "bg-accent-soft/60 text-action" },
+      { label: "commission", value: money(totals.commission), tone: "bg-success-soft text-success-strong" },
     ] : []),
   ];
+  const kpiLinks: Record<string, string> = {
+    all: base, reviewQueue: href({ stage: "review" }, true), "stage.active": href({ stage: "active" }, true), "stage.draft": href({ stage: "draft" }, true),
+    published: href({ activity: "published", sort: "products" }, true), sales: href({ activity: "sales", sort: "sales" }, true), commission: href({ sort: "commission" }, true),
+  };
+  // Private 2 item 30: the cards overlap (old stores waiting for an ID review also sell),
+  // so spell out how the total is made
+  const otherStages = (["rejected", "suspended", "declined"] as const).filter((k) => totals[k] > 0);
   const columns = finance
     ? "min-[90rem]:grid-cols-[1.35fr_1.15fr_1.4fr_0.9fr_0.55fr_0.8fr_0.8fr_0.75fr_1fr]"
     : "min-[90rem]:grid-cols-[1.4fr_1.15fr_1.45fr_1fr_0.8fr_1fr]";
   const cells = finance
     ? ["store", "stageLabel", "phaseTwoShort", "products", "orders", "sales", "commission", "registered", "actions"]
     : ["store", "stageLabel", "phaseTwoShort", "products", "registered", "actions"];
-  const chip = "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-bold";
+  const chip = "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold sm:text-sm";
   const selection = new URLSearchParams({ export: "selected" });
   picked.forEach((id) => selection.append("id", id));
 
@@ -183,14 +219,20 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
       <Link className={storePrimary} to={href({ stage: "review" }, true)}>{t("stores.startReview")}</Link>
     </div> : null}
 
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(146px,1fr))] sm:gap-3">
-      {kpis.map((kpi) => <Link key={kpi.label} to={kpi.link} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface p-3 hover:border-action sm:p-4">
-        <span className="flex items-center justify-between gap-1 text-xs font-bold text-text-muted sm:text-sm">
-          {t(`stores.${kpi.label}`)} <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${kpi.color}`} />
-        </span>
-        <strong className="num break-words text-xl font-black leading-tight sm:text-2xl">{kpi.value}</strong>
-        {kpi.note ? <span className="text-xs text-text-muted">{kpi.note}</span> : null}
-      </Link>)}
+    <div className="flex flex-col gap-1.5">
+      <div className="-mx-1 grid auto-cols-[minmax(7.25rem,1fr)] grid-flow-col gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+        {kpis.map((kpi) => <Link key={kpi.label} to={kpiLinks[kpi.label]!}
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-black/5 px-2 py-2 text-center transition-shadow hover:shadow-2 ${kpi.tone}`}>
+          <span className="w-full truncate text-2xs font-bold opacity-80 sm:text-xs">{t(`stores.${kpi.label}`)}</span>
+          <strong className="num whitespace-nowrap text-lg font-black leading-tight sm:text-xl">{kpi.value}</strong>
+          {kpi.note ? <span className="w-full truncate text-2xs opacity-75" title={kpi.note}>{kpi.note}</span> : null}
+        </Link>)}
+      </div>
+      <p className="text-center text-xs text-text-muted">
+        {t("stores.totalsExplain", { all: totals.all, active: totals.active, waiting: totals.review - (totals.legacy ?? 0), draft: totals.draft })}
+        {otherStages.map((k) => ` + ${totals[k]} ${t(`stores.stage.${k}`)}`).join("")}
+        {totals.legacy ? ` ${t("stores.totalsLegacy", { count: totals.legacy })}` : ""}
+      </p>
     </div>
 
     <section className={`${storeCard} flex flex-col gap-3`} aria-label={t("stores.filters")}>
@@ -204,7 +246,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
       <button type="button" aria-expanded={filtersOpen} aria-controls="store-filter-fields" onClick={() => setFiltersOpen(!filtersOpen)}
         className="flex min-h-10 w-fit items-center gap-2 rounded-lg text-sm font-bold text-action lg:hidden"><FilterIcon />{t("stores.filters")}</button>
       <Form id="store-filter-fields" method="get" key={filterKey}
-        className={`${filtersOpen ? "grid" : "hidden"} grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid xl:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]`}>
+        className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-end gap-2 lg:flex [&>label]:min-w-[9rem] [&>label]:flex-[1_1_9rem] [&>label:first-of-type]:flex-[2_1_14rem]`}>
           <input type="hidden" name="stage" value={filters.stage} />
           <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("common.search")}
             <input type="search" name="q" defaultValue={filters.q} placeholder={t("stores.search")} className={storeInput} maxLength={160} />
@@ -279,8 +321,9 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                 aria-label={t("stores.selectStore", { name })} />
               <StoreAvatar name={name} path={row.logo_path} supabaseUrl={supabaseUrl} />
               <div className="flex min-w-0 flex-col">
-                <Link to={detail} className="break-words font-extrabold leading-snug text-text hover:text-action hover:underline">{name}</Link>
+                <Link to={detail} className="break-words text-[1.0625rem] font-extrabold leading-snug text-text hover:text-action hover:underline">{name}</Link>
                 {geo ? <span className="text-xs text-text-muted">{geo}</span> : null}
+                <StoreFacts extras={extras[row.id]} lang={lang} />
                 <div className="mt-1"><StaffTrail staff={staff[row.id]} lang={lang} /></div>
               </div>
             </div>

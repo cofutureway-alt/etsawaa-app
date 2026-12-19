@@ -87,7 +87,7 @@ function DocumentCard({ doc, label, lang, image }: { doc?: StoreDocument; label:
       {doc ? <Badge tone={doc.status === "verified" ? "success" : doc.status === "rejected" ? "danger" : "warning"}>
         {t(`vendorOnboarding.docs.status.${doc.status}`)}
       </Badge> : <span className="text-xs font-bold text-text-muted">{t("stores.noUpload")}</span>}
-      {doc?.review_note ? <p className="w-full break-words text-xs text-text-muted">{doc.review_note}</p> : null}
+      {doc?.review_note ? <p className="w-full break-words text-xs text-text-muted"><bdi>{doc.review_note}</bdi></p> : null}
       {!image && url ? <a href={url} target="_blank" rel="noreferrer" className={storeLink}>{t("stores.viewDocument")}</a> : null}
     </div>
   </div>;
@@ -211,7 +211,7 @@ export function VerificationPanel({ id, documents, start, end, verification, not
       {types.map((type) => <BusinessDocument key={type} type={type} docs={documents.filter((doc) => doc.type === type)}
         lang={lang} canVerify={canVerify} />)}
     </div>
-    {note ? <p className="break-words text-sm text-text-muted">{note}</p> : null}
+    {note ? <p className="break-words text-sm text-text-muted"><bdi>{note}</bdi></p> : null}
     {canVerify ? <div className="flex flex-wrap gap-2">
       <Button size="sm" disabled={!approved || verified || verificationFetcher.state !== "idle"}
         onClick={() => verificationFetcher.submit({ intent: "verify", decision: "approve" }, { method: "post" })}>{t("adminVerify.markVerified")}</Button>

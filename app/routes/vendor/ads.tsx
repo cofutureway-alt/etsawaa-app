@@ -354,7 +354,7 @@ function OrderCard({ order: o, lang, highlight, cardOnline }: { order: OrderRow;
       </p>
       {o.status === "rejected" ? (
         <div className="rounded-lg bg-danger-soft p-3 text-sm text-text">
-          <b>{t("va.rejectedBecause")}</b> {o.reject_reason}
+          <b>{t("va.rejectedBecause")}</b> <bdi>{o.reject_reason}</bdi>
           {o.payment_status === "refunded" ? <p className="mt-1 text-xs font-bold text-text-muted">{t(o.refund_method === "withdrawal" ? "va.refundedWithdrawal" : "va.refundedWallet")}</p> : null}
         </div>
       ) : null}

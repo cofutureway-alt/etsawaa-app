@@ -246,8 +246,8 @@ export default function AdminAds({ loaderData }: Route.ComponentProps) {
                     </li>
                   ))}
                 </ul>
-                {o.notes ? <p className="rounded-md bg-surface-tint px-3 py-2 text-sm text-text"><b>{t("va.notes")}:</b> {o.notes}</p> : null}
-                {o.status === "rejected" ? <p className="text-sm text-danger"><b>{t("va.rejectedBecause")}</b> {o.reject_reason} {o.refund_method ? `(${t(`aa.refund.${o.refund_method}`)})` : ""}</p> : null}
+                {o.notes ? <p className="rounded-md bg-surface-tint px-3 py-2 text-sm text-text"><b>{t("va.notes")}:</b> <bdi>{o.notes}</bdi></p> : null}
+                {o.status === "rejected" ? <p className="text-sm text-danger"><b>{t("va.rejectedBecause")}</b> <bdi>{o.reject_reason}</bdi> {o.refund_method ? `(${t(`aa.refund.${o.refund_method}`)})` : ""}</p> : null}
                 <div className="flex flex-wrap gap-2">
                   {o.status === "in_review" ? <Button size="sm" onClick={() => setDeciding(o)}>{t("aa.review")}</Button> : null}
                   {o.status === "approved" && o.ends_at && new Date(o.ends_at).getTime() > now ? (
@@ -376,7 +376,7 @@ function DecideDialog({ order, data: d, onClose }: { order: OrderRow; data: Rout
             </button>
           ))}
         </div>
-        {order.notes ? <p className="rounded-md bg-surface-tint px-3 py-2 text-sm text-text"><b>{t("va.notes")}:</b> {order.notes}</p> : null}
+        {order.notes ? <p className="rounded-md bg-surface-tint px-3 py-2 text-sm text-text"><b>{t("va.notes")}:</b> <bdi>{order.notes}</bdi></p> : null}
         {decision === "approve" ? (
           <>
             {picks.map((p, i) => p ? (

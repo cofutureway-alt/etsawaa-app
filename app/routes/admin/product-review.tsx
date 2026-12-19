@@ -411,8 +411,8 @@ export default function AdminProductReview({ loaderData }: Route.ComponentProps)
           <Stat label={t("productReview.submitted")} value={when(p.submitted_at)} small />
           <Stat label={t("productReview.stat.updated")} value={when(p.updated_at)} small />
         </dl>
-        {status === "rejected" && p.rejection_reason ? <p className="border-t border-border bg-danger-soft px-5 py-2.5 text-sm text-text"><b className="text-danger">{t("productReview.rejectedFor")}:</b> {String(p.rejection_reason)}</p> : null}
-        {status === "approved" && p.review_note ? <p className="border-t border-border bg-warning-soft px-5 py-2.5 text-sm text-text"><b>{t("productReview.notes")}:</b> {String(p.review_note)}</p> : null}
+        {status === "rejected" && p.rejection_reason ? <p className="border-t border-border bg-danger-soft px-5 py-2.5 text-sm text-text"><b className="text-danger">{t("productReview.rejectedFor")}:</b> <bdi>{String(p.rejection_reason)}</bdi></p> : null}
+        {status === "approved" && p.review_note ? <p className="border-t border-border bg-warning-soft px-5 py-2.5 text-sm text-text"><b>{t("productReview.notes")}:</b> <bdi>{String(p.review_note)}</bdi></p> : null}
       </header>
 
       {/* a brand the seller proposed: decide it before the product can go live */}
@@ -639,7 +639,7 @@ export default function AdminProductReview({ loaderData }: Route.ComponentProps)
                   return (
                     <li key={h.id} className="flex flex-col gap-0.5 px-4 py-2.5 text-sm">
                       <b className="text-text">{t(`productReview.event.${eventKey}`, eventKey)}</b>
-                      {h.after?.note || h.after?.reason ? <span className="text-xs text-text-muted">{String(h.after?.note ?? h.after?.reason)}</span> : null}
+                      {h.after?.note || h.after?.reason ? <span className="text-xs text-text-muted"><bdi>{String(h.after?.note ?? h.after?.reason)}</bdi></span> : null}
                       <span className="text-2xs text-text-faint">
                         <b className="text-text-muted">{h.actor_name ?? t("productReview.actor.system")}</b>
                         {h.actor_kind !== "other" ? ` (${t(`productReview.actor.${h.actor_kind}`)})` : ""} · <span className="num">{when(h.created_at)}</span>
@@ -656,7 +656,7 @@ export default function AdminProductReview({ loaderData }: Route.ComponentProps)
       <Dialog open={confirmFinal} onClose={() => setConfirmFinal(false)} title={t("productReview.finalTitle")}>
         <div className="flex flex-col gap-3 p-1">
           <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{t("productReview.finalWarning")}</p>
-          <p className="text-sm text-text"><b>{t("productReview.noteLabel")}:</b> {note}</p>
+          <p className="text-sm text-text"><b>{t("productReview.noteLabel")}:</b> <bdi>{note}</bdi></p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmFinal(false)}>{t("common.cancel")}</Button>
             <Button className="bg-danger hover:bg-danger" loading={busy} onClick={() => decide("reject_final")}>{t("productReview.rejectFinal")}</Button>

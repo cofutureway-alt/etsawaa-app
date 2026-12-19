@@ -23,6 +23,7 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
 import { AdminProductsSkeleton } from "~/skeletons/admin/products";
+import { addedRange } from "~/lib/cairo-day";
 
 /**
  * Admin › Products (was "Product approvals"): every product on the platform
@@ -38,6 +39,9 @@ const STATUSES: Status[] = ["pending", "approved", "rejected", "draft"];
 const SORTS = ["newest", "oldest", "updated", "name"] as const;
 type Sort = (typeof SORTS)[number];
 const PER_PAGE = 25;
+const ADDED = ["today", "yesterday", "7d", "date"] as const;
+const STOCKS = ["out", "1", "2", "3", "gt3"] as const;
+const UUID = /^[0-9a-f-]{36}$/i;
 
 interface ProductRow {
   id: string;
@@ -63,6 +67,8 @@ interface ProductRow {
   owner_name: string;
   /** who approved / rejected it last, and when */
   reviewer_name: string;
+  /** the employee responsible for the product's store (brought the merchant) */
+  staff_name: string;
   reviewed_at: string | null;
 }
 
@@ -86,6 +92,19 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const vendor = /^[0-9a-f-]{36}$/i.test(sp.get("vendor") ?? "") ? String(sp.get("vendor")) : "";
   const category = /^[0-9a-f-]{36}$/i.test(sp.get("category") ?? "") ? String(sp.get("category")) : "";
   const sort: Sort = (SORTS as readonly string[]).includes(sp.get("sort") ?? "") ? (sp.get("sort") as Sort) : "newest";
+  const added = (ADDED as readonly string[]).includes(sp.get("added") ?? "") ? String(sp.get("added")) : "";
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.get("day") ?? "") ? String(sp.get("day")) : "";
+  const range = added ? addedRange(added, day) : null;
+  const stock = (STOCKS as readonly string[]).includes(sp.get("stock") ?? "") ? String(sp.get("stock")) : "";
+  const staff = UUID.test(sp.get("staff") ?? "") ? String(sp.get("staff")) : "";
+
+  // the employee behind each store (vendor_staff_attribution, needs vendors.view)
+  const { data: attrRows } = await client.from("vendor_staff_attribution").select("vendor_id, added_by, added_by_name").limit(5000);
+  const attribution = (attrRows ?? []) as Array<{ vendor_id: string; added_by: string | null; added_by_name: string | null }>;
+  const staffOfVendor = new Map(attribution.map((a) => [a.vendor_id, (a.added_by_name ?? "").trim()]));
+  const staffOptions = [...new Map(attribution.filter((a) => a.added_by).map((a) => [a.added_by as string, (a.added_by_name ?? "").trim() || "—"])).entries()]
+    .map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  const staffVendors = staff ? attribution.filter((a) => a.added_by === staff).map((a) => a.vendor_id) : [];
   const page = Math.max(1, Math.min(1000, Number(sp.get("page") ?? 1) || 1));
 
   // same filters for the page and for the per-status counts (tabs)
@@ -94,14 +113,22 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const applyFilters = (query: any) => {
     let next = query.is("deleted_at", null);
     if (vendor) next = next.eq("vendor_id", vendor);
+    if (staff) next = next.in("vendor_id", staffVendors.length ? staffVendors : ["00000000-0000-0000-0000-000000000000"]);
+    if (range) next = next.gte("created_at", range.from).lt("created_at", range.to);
     if (category) next = next.like("categories.path", `${category}%`);
     // every word must appear (in the Arabic or the English name)
     for (const w of likeWords(q)) next = next.or(`name_ar.ilike.%${w}%,name_en.ilike.%${w}%`);
     return next;
   };
 
+  // stock buckets need the variants total, so they read through fn_admin_products_by_stock
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const source = (columns: string, opts: { count: "exact"; head?: boolean }): any => stock
+    ? client.rpc("fn_admin_products_by_stock", { p_bucket: stock }, { count: opts.count, head: opts.head, get: true }).select(columns)
+    : client.from("products").select(columns, opts);
+
   let pageQuery = applyFilters(
-    client.from("products").select(
+    source(
       `id, name_ar, name_en, status, created_at, updated_at, submitted_at, vendor_id, reviewed_by, reviewed_at,
        vendors(store_name_ar, store_name_en, logo_path, owner_id),
        ${catEmbed},
@@ -110,7 +137,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       { count: "exact" },
     ),
   );
-  if (status) pageQuery = pageQuery.eq("status", status);
+  // drafts stay out of the list unless the Drafts filter is chosen
+  pageQuery = status ? pageQuery.eq("status", status) : pageQuery.neq("status", "draft");
   pageQuery =
     sort === "oldest" ? pageQuery.order("created_at", { ascending: true })
     : sort === "updated" ? pageQuery.order("updated_at", { ascending: false })
@@ -119,9 +147,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   const countFor = (s: Status | "") => {
     let cq = applyFilters(
-      client.from("products").select(category ? "id, categories!inner(path)" : "id", { count: "exact", head: true }),
+      source(category ? "id, categories!inner(path)" : "id", { count: "exact", head: true }),
     );
-    if (s) cq = cq.eq("status", s);
+    cq = s ? cq.eq("status", s) : cq.neq("status", "draft");
     return cq;
   };
 
@@ -176,6 +204,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       variants: variants.length,
       owner_name: people.get(v.owner_id ?? "") ?? "",
       reviewer_name: people.get((row.reviewed_by as string | null) ?? "") ?? "",
+      staff_name: staffOfVendor.get(row.vendor_id as string) ?? "",
       reviewed_at: (row.reviewed_at as string | null) ?? null,
     };
   });
@@ -192,7 +221,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     total: pageRes.count ?? 0,
     page,
     perPage: PER_PAGE,
-    filters: { status, q, vendor, category, sort },
+    filters: { status, q, vendor, category, sort, added, day, stock, staff },
+    staffOptions,
     counts: {
       all: countOf(counts[0] as { count?: number | null }),
       ...Object.fromEntries(STATUSES.map((s, i) => [s, countOf(counts[i + 1] as { count?: number | null })])),
@@ -258,7 +288,8 @@ const TONE: Record<Status, "success" | "warning" | "danger" | "neutral"> = {
 export default function AdminProducts({ loaderData }: Route.ComponentProps) {
   const listLoading = useListLoading();
   const { t } = useTranslation();
-  const { lang, rows, total, page, perPage, filters, counts, vendors, categories } = loaderData;
+  const { lang, rows, total, page, perPage, filters, counts, vendors, categories, staffOptions } = loaderData;
+  const [addedPick, setAddedPick] = useState(filters.added);
   const en = lang === "en";
   const base = `/${lang}/admin/products`;
   const navigate = useNavigate();
@@ -321,7 +352,8 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
     const s = sp.toString();
     return s ? `${base}?${s}` : base;
   };
-  const hasFilters = Boolean(filters.q || filters.vendor || filters.category || filters.status || filters.sort !== "newest");
+  const hasFilters = Boolean(filters.q || filters.vendor || filters.category || filters.status || filters.added || filters.stock || filters.staff || filters.sort !== "newest");
+  const pick = () => submit(formRef.current, { preventScrollReset: true });
   const from = total === 0 ? 0 : (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
   const open = (r: ProductRow) => navigate(`${base}/${r.id}`);
@@ -331,9 +363,10 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
     open(r);
   };
 
-  const tabs: Array<{ key: Status | ""; label: string; count: number }> = [
-    { key: "", label: t("common.all"), count: counts.all },
-    ...STATUSES.map((s) => ({ key: s, label: t(`vendorStates.status.${s}`), count: counts[s] })),
+  const statusOptions = [
+    { value: "", label: `${t("adminProducts.f.allStatuses")} (${counts.all})` },
+    ...(["pending", "approved", "rejected"] as Status[]).map((s) => ({ value: s, label: `${t(`vendorStates.status.${s}`)} (${counts[s]})` })),
+    { value: "draft", label: `${t("adminProducts.f.drafts")} (${counts.draft})` },
   ];
 
   return (
@@ -351,64 +384,60 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
           </Link>
         )} />
 
-      {/* status tabs with live counts */}
-      <nav aria-label={t("adminProducts.filter")} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-        {tabs.map((tab) => {
-          const active = filters.status === tab.key;
-          return (
-            <Link
-              key={tab.key || "all"}
-              to={hrefWith({ status: tab.key })}
-              aria-current={active ? "page" : undefined}
-              preventScrollReset
-              className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-bold transition-colors duration-150 ${
-                active ? "border-action bg-action text-on-action shadow-1" : "border-border bg-surface text-text-muted hover:border-text-faint hover:text-text"
-              }`}
-            >
-              {tab.key === "pending" && tab.count > 0 && !active ? <span aria-hidden="true" className="size-2 rounded-full bg-warning" /> : null}
-              {tab.label}
-              <span className={`num rounded-full px-1.5 text-2xs ${active ? "bg-white/20" : "bg-surface-tint text-text"}`}>{tab.count}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
       {/* filters — a GET form, so every view is a shareable URL */}
       <Form
         ref={formRef}
         method="get"
         action={base}
         preventScrollReset
-        className="grid gap-2.5 rounded-lg border border-border bg-surface p-3 shadow-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]"
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2.5 shadow-1"
       >
-        {filters.status ? <input type="hidden" name="status" value={filters.status} /> : null}
-        <PanelProductSearch className="sm:col-span-2 lg:col-span-1" defaultValue={filters.q} placeholder={t("adminProducts.search")}
+        <PanelProductSearch className="min-w-[14rem] flex-[2_1_16rem]" defaultValue={filters.q} placeholder={t("adminProducts.search")}
           hrefFor={(id) => `${base}/${id}`} lang={lang} />
+        <FilterSelect label={t("adminProducts.f.status")} name="status" value={filters.status} onPick={pick} options={statusOptions} />
+        <FilterSelect
+          label={t("adminProducts.f.added")}
+          name="added"
+          value={filters.added}
+          onPick={(v) => { setAddedPick(v); if (v !== "date") pick(); }}
+          options={[{ value: "", label: t("adminProducts.f.anyDate") }, ...ADDED.map((a) => ({ value: a, label: t(`adminProducts.added.${a}`) }))]}
+        />
+        {addedPick === "date" ? (
+          <label className="block flex-[1_1_9rem]">
+            <span className="sr-only">{t("adminProducts.added.date")}</span>
+            <input type="date" name="day" defaultValue={filters.day} onChange={(e) => { if (e.target.value) pick(); }}
+              className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm text-text outline-none focus:border-primary focus:shadow-focus" />
+          </label>
+        ) : null}
+        <FilterSelect label={t("adminProducts.f.staff")} name="staff" value={filters.staff} onPick={pick}
+          options={[{ value: "", label: t("adminProducts.f.allStaff") }, ...staffOptions.map((o) => ({ value: o.id, label: o.name }))]} />
+        <FilterSelect label={t("adminProducts.f.stock")} name="stock" value={filters.stock} onPick={pick}
+          options={[{ value: "", label: t("adminProducts.f.anyStock") }, ...STOCKS.map((k) => ({ value: k, label: t(`adminProducts.stock.${k}`) }))]} />
         <FilterSelect
           label={t("adminProducts.f.store")}
           name="vendor"
           value={filters.vendor}
-          onPick={() => submit(formRef.current, { preventScrollReset: true })}
+          onPick={pick}
           options={[{ value: "", label: t("adminProducts.f.allStores") }, ...vendors.map((v) => ({ value: v.id, label: (en ? v.store_name_en || v.store_name_ar : v.store_name_ar || v.store_name_en) || "—" }))]}
         />
         <FilterSelect
           label={t("adminProducts.f.category")}
           name="category"
           value={filters.category}
-          onPick={() => submit(formRef.current, { preventScrollReset: true })}
+          onPick={pick}
           options={[{ value: "", label: t("adminProducts.f.allCategories") }, ...categories.map((c) => ({ value: c.id, label: en ? c.name_en || c.name_ar : c.name_ar || c.name_en }))]}
         />
         <FilterSelect
           label={t("adminProducts.f.sort")}
           name="sort"
           value={filters.sort}
-          onPick={() => submit(formRef.current, { preventScrollReset: true })}
+          onPick={pick}
           options={SORTS.map((s) => ({ value: s, label: t(`adminProducts.sort.${s}`) }))}
         />
-        <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
-          <Button type="submit" className="h-10 flex-1 lg:flex-none">{t("adminProducts.f.apply")}</Button>
+        <div className="flex gap-2">
+          <Button type="submit" className="h-9">{t("adminProducts.f.apply")}</Button>
           {hasFilters ? (
-            <Link to={base} className="flex h-10 items-center gap-1 rounded-md px-3 text-sm font-bold text-text-muted hover:bg-surface-tint hover:text-text">
+            <Link to={base} className="flex h-9 items-center gap-1 rounded-md px-3 text-sm font-bold text-text-muted hover:bg-surface-tint hover:text-text">
               <XIcon className="size-4" aria-hidden="true" />
               {t("adminProducts.f.clear")}
             </Link>
@@ -444,7 +473,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
 
           {/* desktop table */}
           <div className="relative hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[1040px] text-sm">
+            <table className="w-full min-w-[1140px] text-sm">
               <thead className="bg-surface-tint/60 text-xs text-text-muted">
                 <tr className="text-start">
                   <th scope="col" className="w-10 ps-4 pe-0 py-2.5">
@@ -452,6 +481,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-start font-bold">{t("adminProducts.col.product")}</th>
                   <th scope="col" className="px-3 py-2.5 text-start font-bold">{t("adminProducts.col.store")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-start font-bold">{t("adminProducts.col.staff")}</th>
                   <th scope="col" className="px-3 py-2.5 text-start font-bold">{t("adminProducts.col.category")}</th>
                   <th scope="col" className="px-3 py-2.5 text-end font-bold">{t("adminProducts.col.price")}</th>
                   <th scope="col" className="px-3 py-2.5 text-end font-bold">{t("adminProducts.col.stock")}</th>
@@ -480,14 +510,16 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
                       <StoreCell name={storeOf(r)} logo={r.store_logo} />
                       {r.owner_name ? <p className="mt-0.5 max-w-[180px] truncate ps-9 text-2xs text-text-muted" title={t("adminProducts.ownerAccount")}>{r.owner_name}</p> : null}
                     </td>
+                    <td className="px-3 py-3">
+                      {r.staff_name ? <span className="inline-flex max-w-[140px] truncate rounded-full bg-info-soft px-2 py-0.5 text-2xs font-bold text-info">{r.staff_name}</span> : <span className="text-2xs text-text-faint">—</span>}
+                    </td>
                     <td className="px-3 py-3 text-text-muted">{catOf(r) || "—"}</td>
                     <td className="px-3 py-3 text-end"><PriceCell price={r.price} sale={r.sale} max={r.price_max} money={money} /></td>
                     <td className="px-3 py-3 text-end"><StockCell stock={r.stock} variants={r.variants} /></td>
                     <td className="px-3 py-3">
-                      <Badge tone={TONE[r.status]}>{t(`vendorStates.status.${r.status}`)}</Badge>
-                      {r.reviewer_name && (r.status === "approved" || r.status === "rejected") ? (
-                        <p className="mt-1 max-w-[150px] truncate text-2xs text-text-muted">{t("adminProducts.reviewedBy", { name: r.reviewer_name })}</p>
-                      ) : null}
+                      <span title={r.reviewer_name && (r.status === "approved" || r.status === "rejected") ? t("adminProducts.reviewedBy", { name: r.reviewer_name }) : undefined}>
+                        <Badge tone={TONE[r.status]}>{t(`vendorStates.status.${r.status}`)}</Badge>
+                      </span>
                     </td>
                     <td className="num px-3 py-3 text-xs text-text-muted">{date(r.created_at)}</td>
                     <td className="px-4 py-3">
@@ -531,9 +563,10 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
                     <PriceCell price={r.price} sale={r.sale} max={r.price_max} money={money} inline />
                     <StockCell stock={r.stock} variants={r.variants} />
                   </div>
-                  {r.reviewer_name && (r.status === "approved" || r.status === "rejected") ? (
-                    <p className="mt-1 truncate text-2xs text-text-muted">{t("adminProducts.reviewedBy", { name: r.reviewer_name })}</p>
-                  ) : null}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-text-muted">
+                    {r.staff_name ? <span className="rounded-full bg-info-soft px-2 py-0.5 font-bold text-info">{t("adminProducts.staffOf", { name: r.staff_name })}</span> : null}
+                    <span className="num">{t("adminProducts.addedOn", { date: date(r.created_at) })}</span>
+                  </div>
                 </div>
               </li>
             ))}
@@ -613,17 +646,17 @@ function FilterSelect({ label, name, value, options, onPick }: {
   name: string;
   value: string;
   options: Array<{ value: string; label: string }>;
-  onPick: () => void;
+  onPick: (value: string) => void;
 }) {
   return (
-    <label className="block">
+    <label className="block min-w-[8.5rem] flex-[1_1_9rem]">
       <span className="sr-only">{label}</span>
       <select
         name={name}
         defaultValue={value}
-        onChange={onPick}
+        onChange={(e) => onPick(e.target.value)}
         title={label}
-        className="h-10 w-full cursor-pointer rounded-md border border-border bg-surface px-3 text-sm text-text outline-none transition-shadow focus:border-primary focus:shadow-focus"
+        className="h-9 w-full cursor-pointer rounded-md border border-border bg-surface px-3 text-sm text-text outline-none transition-shadow focus:border-primary focus:shadow-focus"
       >
         {options.map((o) => (
           <option key={o.value || "all"} value={o.value}>{o.label}</option>

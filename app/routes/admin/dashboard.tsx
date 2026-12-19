@@ -46,6 +46,8 @@ interface Dash {
   totals: { customers: number; users_all?: number; support?: number; admins?: number; vendors_all?: number; products_all?: number; products_live?: number; orders_all?: number; vendors_active: number; vendors_pending: number; gmv_all: number; commission_all: number; withdrawals_pending: number; withdrawals_pending_amount: number; repeat_buyers: number; all_buyers: number };
 }
 
+import { addedRange } from "~/lib/cairo-day";
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
@@ -57,7 +59,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const days: Period = (PERIODS as readonly number[]).includes(raw) ? (raw as Period) : 30;
 
   // the work queue: shared by admins and staff (no money in it)
-  const [products, vendors, storeChanges, verifications, refunds, ordersAction, messages, nextProducts, withdrawals, dash] = await Promise.all([
+  const today = addedRange("today", "")!;
+  const [products, vendors, storeChanges, verifications, refunds, ordersAction, messages, nextProducts, withdrawals, dash, addedToday] = await Promise.all([
     client.from("products").select("id", { count: "exact", head: true }).eq("status", "pending").is("deleted_at", null),
     client.from("vendors").select("id", { count: "exact", head: true }).eq("status", "pending"),
     client.from("vendor_change_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
@@ -71,6 +74,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       .order("submitted_at", { ascending: true, nullsFirst: false }).limit(4),
     isAdmin ? client.from("withdrawal_requests").select("id", { count: "exact", head: true }).eq("status", "pending") : Promise.resolve({ count: 0 }),
     isAdmin ? client.rpc("fn_admin_dashboard", { p_days: days }) : Promise.resolve({ data: null, error: null }),
+    // Private 2 item 29: products added today (same rule as the products list: drafts left out)
+    client.from("products").select("id", { count: "exact", head: true }).is("deleted_at", null).neq("status", "draft")
+      .gte("created_at", today.from).lt("created_at", today.to),
   ]);
   if (dash.error) throw new Error(dash.error.message);
 
@@ -92,6 +98,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       messages: messages.count ?? 0,
       withdrawals: withdrawals.count ?? 0,
     },
+    addedToday: addedToday.count ?? 0,
     nextProducts: ((nextProducts.data ?? []) as Array<Record<string, unknown>>).map((r) => {
       const v = (r.vendors ?? {}) as { store_name_ar?: string; store_name_en?: string };
       return {
@@ -126,7 +133,7 @@ const STATUS_DOT: Record<string, string> = {
 export default function AdminDashboard({ loaderData }: Route.ComponentProps) {
   const { t, i18n } = useTranslation();
   const en = i18n.language?.startsWith("en");
-  const { lang, isAdmin, days, queue, nextProducts, dash } = loaderData;
+  const { lang, isAdmin, days, queue, nextProducts, dash, addedToday } = loaderData;
   const root = `/${lang}/admin`;
   const busy = useNavigation().state === "loading";
   const money = (p: number) => formatPiastres(p, en ? "en" : "ar");
@@ -144,6 +151,8 @@ export default function AdminDashboard({ loaderData }: Route.ComponentProps) {
     ...(isAdmin ? [{ to: `${root}/withdrawals`, label: t("dash.q.withdrawals"), count: queue.withdrawals, icon: <CashIcon /> }] : []),
   ];
   const waiting = tiles.reduce((s, x) => s + x.count, 0);
+  // not work waiting: shown first, left out of the waiting total
+  tiles.unshift({ to: `${root}/products?added=today`, label: t("dash.q.addedToday"), count: addedToday, icon: <PackageIcon />, info: true });
 
   return (
     <div className={`flex flex-col gap-6 transition-opacity ${busy ? "opacity-70" : ""}`}>
@@ -387,23 +396,23 @@ export default function AdminDashboard({ loaderData }: Route.ComponentProps) {
 
 /* ------------------------------------------------------------------ pieces */
 
-interface QueueTile { to: string; label: string; count: number; icon: ReactNode }
+interface QueueTile { to: string; label: string; count: number; icon: ReactNode; info?: boolean }
 
-function QueueCard({ to, label, count, icon }: QueueTile) {
+function QueueCard({ to, label, count, icon, info = false }: QueueTile) {
   const { t } = useTranslation();
   const on = count > 0;
   return (
     <Link to={to}
       className={`group flex items-center gap-3 rounded-lg border bg-surface p-3.5 shadow-1 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-2 ${
-        on ? "border-warning/60" : "border-border"}`}>
-      <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-5 ${on ? "bg-warning-soft text-warning-strong" : "bg-surface-tint text-text-faint"}`}>
+        on ? (info ? "border-info/50" : "border-warning/60") : "border-border"}`}>
+      <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-5 ${on ? (info ? "bg-info-soft text-info" : "bg-warning-soft text-warning-strong") : "bg-surface-tint text-text-faint"}`}>
         {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className={`num block text-2xl font-black leading-none ${on ? "text-text" : "text-text-faint"}`}>{count}</span>
         <span className="mt-1 block truncate text-xs font-bold text-text-muted">{label}</span>
       </span>
-      {on ? <span className="sr-only">{t("common.pending")}</span> : null}
+      {on && !info ? <span className="sr-only">{t("common.pending")}</span> : null}
     </Link>
   );
 }

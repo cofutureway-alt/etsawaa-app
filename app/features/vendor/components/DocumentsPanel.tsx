@@ -102,7 +102,7 @@ function RejectNote({ doc }: { doc: VendorDocumentRow }) {
   return (
     <div className="text-xs">
       <p className="font-extrabold text-danger">{t(`verify.reason.${reason}`)}</p>
-      {doc.review_note ? <p className="mt-0.5 text-text">{doc.review_note}</p> : null}
+      {doc.review_note ? <p className="mt-0.5 text-text"><bdi>{doc.review_note}</bdi></p> : null}
     </div>
   );
 }

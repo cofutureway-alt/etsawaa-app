@@ -72,7 +72,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
         <Card><CardBody className="flex flex-col gap-3">
           <h1 className="text-lg font-black text-danger">{t("stores.declinedTitle")}</h1>
           <p>{t("stores.declinedBody")}</p>
-          {vendor.rejection_reason ? <p className="text-sm font-bold text-text">{vendor.rejection_reason}</p> : null}
+          {vendor.rejection_reason ? <p className="text-sm font-bold text-text"><bdi>{vendor.rejection_reason}</bdi></p> : null}
         </CardBody></Card>
       </WizardShell>
     );
@@ -98,7 +98,7 @@ export default function OnboardingPage({ loaderData }: Route.ComponentProps) {
           <section className="rounded-xl border border-warning bg-warning-soft p-4 text-sm text-warning-strong">
             <h2 className="font-extrabold">{t("stores.returnedTitle")}</h2>
             <p>{t("stores.returnedBody")}</p>
-            {vendor.rejection_reason ? <p className="mt-2 font-bold">{vendor.rejection_reason}</p> : null}
+            {vendor.rejection_reason ? <p className="mt-2 font-bold"><bdi>{vendor.rejection_reason}</bdi></p> : null}
           </section>
         ) : null}
         <Stepper steps={STEP_KEYS.map((key) => t(key))} current={wizard.step - 1} label={t("vendorOnboarding.progressLabel")} />

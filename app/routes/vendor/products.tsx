@@ -331,11 +331,11 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
                     {row.category ? <p className="truncate text-2xs text-text-muted">{row.category}</p> : null}
                     {row.status === "rejected" && row.rejection_reason ? (
                       <p className="line-clamp-2 text-2xs font-bold text-danger" title={row.rejection_reason}>
-                        {row.rejected_final ? `${t("productReview.finalBadge")} — ` : ""}{row.rejection_reason}
+                        {row.rejected_final ? `${t("productReview.finalBadge")} — ` : ""}<bdi>{row.rejection_reason}</bdi>
                       </p>
                     ) : null}
                     {row.status === "approved" && row.review_note ? (
-                      <p className="line-clamp-2 text-2xs font-bold text-warning-strong" title={row.review_note}>{t("productReview.notes")}: {row.review_note}</p>
+                      <p className="line-clamp-2 text-2xs font-bold text-warning-strong" title={row.review_note}>{t("productReview.notes")}: <bdi>{row.review_note}</bdi></p>
                     ) : null}
                   </div>
                 </div>

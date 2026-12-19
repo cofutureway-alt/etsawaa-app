@@ -53,6 +53,7 @@ export function Input({
         <input
           id={id}
           type={actualType}
+          dir={actualType === "text" || actualType === "search" ? "auto" : undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : hint ? hintId : undefined}
           className={`w-full rounded-md border bg-surface px-3.5 py-2.5 text-sm text-text transition-colors duration-150 outline-none placeholder:text-text-faint focus:shadow-focus ${
