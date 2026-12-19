@@ -88,7 +88,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const [{ data: products }, { data: slots }, { data: soldRows }, { data: reviewRows }] = await Promise.all([
     query,
     // home-featured allowance from the store's current level (0 = no reward)
-    client.rpc("fn_vendor_featured_slots", { p_vendor: vendor.id }),
+    client.rpc("fn_vendor_my_featured_slots", { p_vendor: vendor.id }),
     // units + revenue per product (own order lines; cancelled orders excluded)
     client.from("order_items").select("product_id, qty, line_total_piastres, orders!inner(status)")
       .eq("vendor_id", vendor.id).neq("orders.status", "cancelled").limit(5000),
