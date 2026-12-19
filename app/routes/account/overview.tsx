@@ -10,6 +10,7 @@ import { listOwnOrders, listRefundRequests } from "~/features/orders/api";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ChevronLeftIcon } from "~/components/ui/icons";
 import { AccountOverviewSkeleton } from "~/skeletons/account/overview";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

@@ -9,13 +9,16 @@
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright-core";
 import crypto from "node:crypto";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 import fs from "node:fs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
+
 const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 const OUT = process.argv[2] ?? "evidence/ops-phase";
 const STAMP = Date.now();
-const PWD = `Tmp#${crypto.randomBytes(6).toString("hex")}9a`;
+const PWD = randomPassword();
 fs.mkdirSync(OUT, { recursive: true });
 const made = [];
 const cleanup = { vendorId: null, orderId: null, pkgOrders: [], stock: [] };
@@ -156,6 +159,7 @@ async function main() {
 }
 
 main().catch((e) => { console.error("ERR", e.message); process.exitCode = 1; }).finally(async () => {
+  try {
   if (cleanup.orderId) {
     const { data: reqs } = await svc.from("refund_requests").select("id").eq("order_id", cleanup.orderId);
     await svc.from("pickup_charges").delete().eq("order_id", cleanup.orderId);
@@ -181,4 +185,8 @@ main().catch((e) => { console.error("ERR", e.message); process.exitCode = 1; }).
     if (error) console.log("cleanup user:", error.message);
   }
   console.log("cleaned");
+  } finally {
+    // safety net: delete every fixture user even if a step above threw
+    await fixtures.cleanup();
+  }
 });

@@ -19,6 +19,7 @@ import { GovernateAreaSelects } from "~/components/location/GovernateAreaSelects
 import { LocationPicker } from "~/components/location/LocationPicker";
 import type { PinValue } from "~/components/checkout/MapPin";
 import { AccountAddressesSkeleton } from "~/skeletons/account/addresses";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

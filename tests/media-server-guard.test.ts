@@ -203,3 +203,24 @@ test("video uploads are accepted once allow_video is on, whatever the mime list 
   // the switch still gates video
   assert.equal(validateUpload({ type: "video/mp4", size: 1024, name: "clip.mp4" }, DEFAULT_MEDIA_SETTINGS), "media.errors.videoOff");
 });
+
+import { heifDeclaredPixels, toWebp, UploadRejected } from "../app/lib/media-pipeline.server.ts";
+
+function heifWithIspe(w: number, h: number): Uint8Array {
+  const b = new Uint8Array(40);
+  const v = new DataView(b.buffer);
+  b.set([0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63], 4); // ftyp heic
+  v.setUint32(20, 20); b.set([0x69, 0x73, 0x70, 0x65], 24); // ispe box at 20
+  v.setUint32(32, w); v.setUint32(36, h);
+  return b;
+}
+
+test("heifDeclaredPixels reads ispe without decoding", () => {
+  assert.equal(heifDeclaredPixels(heifWithIspe(4000, 3000)), 12_000_000);
+  assert.equal(heifDeclaredPixels(new Uint8Array(64)), null);
+});
+
+test("toWebp rejects oversized or unreadable HEIC before decoding", async () => {
+  await assert.rejects(toWebp(heifWithIspe(20000, 20000), "image/heic", "heic"), (e: unknown) => e instanceof UploadRejected && e.reason === "bad_image");
+  await assert.rejects(toWebp(new Uint8Array(64), "image/heif", "heif"), (e: unknown) => e instanceof UploadRejected && e.reason === "bad_image");
+});

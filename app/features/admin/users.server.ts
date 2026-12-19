@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** fn_admin_set_role raises; map its messages to users.err.* keys */
 function roleError(message: string): string {
   if (/last admin/i.test(message)) return "last_admin";
+  if (/store_active/i.test(message)) return "store_active";
   if (/not allowed/i.test(message)) return "forbidden";
   if (/invalid role/i.test(message)) return "bad_role";
   if (/not found/i.test(message)) return "not_found";

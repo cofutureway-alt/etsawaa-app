@@ -13,6 +13,7 @@ import { Badge } from "~/components/ui/Badge";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { Dialog } from "~/components/ui/Overlay";
 import { Input } from "~/components/ui/Input";
+import { safeAdLink } from "~/features/ads/AdView";
 import { PlusIcon, CheckIcon, TrashIcon, PencilIcon } from "~/components/ui/icons";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { MediaImage, MediaPickerDialog } from "~/features/media/components/media-ui";
@@ -70,13 +71,15 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "save") {
     const str = (k: string) => String(form.get(k) ?? "").trim();
+    const linkUrl = str("link_url");
+    if (linkUrl && !safeAdLink(linkUrl)) return data({ ok: false, reason: "bad_link" }, { status: 400 });
     // date inputs are Cairo calendar days: a banner runs from the first
     // second of its start day to the last second of its end day
     const day = (k: string, end: boolean) => (str(k) ? cairoBoundary(str(k), end) : null);
     const payload = {
       title_ar: str("title_ar"), title_en: str("title_en"),
       image_path: str("image_path"),
-      link_url: str("link_url"),
+      link_url: linkUrl,
       position: Math.max(0, Math.trunc(Number(form.get("position") ?? 0))),
       placement: (PLACEMENTS as readonly string[]).includes(str("placement")) ? str("placement") : "hero",
       is_active: form.get("is_active") === "on",

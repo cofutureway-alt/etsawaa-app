@@ -13,6 +13,7 @@ import { AddToCartButton } from "~/features/account/AddToCartButton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
 import { AccountWishlistSkeleton } from "~/skeletons/account/wishlist";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**

@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { formatPiastres } from "~/lib/money";
+import { vendorCsv } from "~/features/admin/vendor-stores";
 import { Button } from "~/components/ui/Button";
 import { Dialog } from "~/components/ui/Overlay";
 import { EmptyState } from "~/components/ui/EmptyState";
@@ -123,11 +124,10 @@ export default function AdminWithdrawals({ loaderData }: Route.ComponentProps) {
         </div>
         {/* CSV export of the currently listed rows */}
         <a
-          href={`data:text/csv;charset=utf-8,${encodeURIComponent(
-            "id,vendor,amount_piastres,method,status,date\n" +
-            loaderData.wd.map((w) =>
-              [w.id, en ? w.vendor_en : w.vendor_ar, w.amount_piastres, w.method, w.status, w.created_at].join(","),
-            ).join("\n"))}`}
+          href={`data:text/csv;charset=utf-8,${encodeURIComponent(vendorCsv(
+            ["id", "vendor", "amount_piastres", "method", "status", "date"],
+            loaderData.wd.map((w) => [w.id, en ? w.vendor_en : w.vendor_ar, w.amount_piastres, w.method, w.status, w.created_at]),
+          ))}`}
           download="withdrawals.csv"
           className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-bold text-text hover:bg-surface-tint shadow-1"
         >

@@ -24,6 +24,7 @@ import { ChartIcon, CheckIcon, ChevronDownIcon, CreditCardIcon, EyeIcon, Megapho
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useActionToast } from "~/components/layout/ActionFeedback";
+import { safeAdLink } from "~/features/ads/AdView";
 import { VendorAdsSkeleton } from "~/skeletons/vendor/ads";
 
 /**
@@ -151,6 +152,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (intent === "place") {
     let payload: Record<string, unknown> = {};
     try { payload = JSON.parse(String(form.get("payload") ?? "{}")); } catch { return data({ ok: false, reason: "bad_input" }, { status: 400 }); }
+    const assignments = Array.isArray(payload.assignments) ? payload.assignments as Array<Record<string, unknown>> : [];
+    if (assignments.some((a) => typeof a?.link_url === "string" && a.link_url.trim() && !safeAdLink(a.link_url))) {
+      return data({ ok: false, reason: "bad_link" }, { status: 400 });
+    }
     const { data: res, error } = await client.rpc("fn_vendor_place_ad_order", { p_payload: payload });
     if (error) return data({ ok: false, reason: "server_error" }, { status: 500 });
     const r = res as { ok: boolean; reason?: string; number?: string; status?: string; amount_piastres?: number; method?: string };
@@ -581,4 +586,3 @@ export function ErrorBoundary() {
 export function HydrateFallback() {
   return <VendorAdsSkeleton />;
 }
-

@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { LegalDoc, LegalKind, LegalStatus } from "./legal.shared";
 export * from "./legal.shared";
+import { clientKey } from "../../lib/rate-limit.server";
 
 const COLS = "id, kind, version, title_ar, title_en, body, content_hash, effective_at, is_current, notes";
 
@@ -25,7 +26,8 @@ export async function getLegalStatus(client: SupabaseClient): Promise<LegalStatu
 
 /** Client IP + user agent recorded with an acceptance (evidence, never trusted for auth). */
 export function acceptanceEvidence(request: Request) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || null;
+  // L5: X-Forwarded-For is client-writable; reuse the trusted-proxy hop logic
+  // used by clientKey and record null when no trusted proxy is configured.
+  const ip = clientKey(request);
   return { ip: ip ? ip.slice(0, 64) : null, userAgent: request.headers.get("user-agent")?.slice(0, 300) ?? null };
 }
-

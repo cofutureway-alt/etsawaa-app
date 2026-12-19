@@ -13,8 +13,8 @@ import { getSupabaseEnv } from "~/lib/env.server";
  * 2. One token refresh per refresh token — the parallel loaders of a single
  *    navigation (root + layout + page) each used to POST /token with the same
  *    refresh token (0.2–1.2 s each). Identical refreshes now share one call;
- *    a successful answer is replayed for 30 s, which also covers the requests
- *    a browser sends before it receives the new session cookie.
+ *    the answer is shared only while the call is in flight and dropped as
+ *    soon as it settles (never replayed afterwards).
  * Auth user lookups go to GoTrue. Viewer lookups are shared within a single
  * request by getViewerContext.
  */
@@ -65,7 +65,9 @@ export const supabaseFetch: typeof fetch = (input, init) => {
   const method = (init?.method ?? "GET").toUpperCase();
 
   if (method === "POST" && url.includes("/auth/v1/token?grant_type=refresh_token") && typeof init?.body === "string") {
-    return sharedCall(`refresh:${init.body}`, 30_000, () => fetch(url, init));
+    // Share only while in flight: a finished refresh must never be replayed to
+    // a later holder of the already-rotated token.
+    return sharedCall(`refresh:${init.body}`, 0, () => fetch(url, init));
   }
   return fetch(url, init);
 };

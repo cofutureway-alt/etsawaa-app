@@ -78,7 +78,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "send");
-  const siteUrl = process.env.SITE_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;
+  // Reset links are built only from the canonical SITE_URL in production; the
+  // request Host is never trusted there (it could point the link elsewhere).
+  const siteUrl = process.env.SITE_URL?.replace(/\/$/, "")
+    || (process.env.NODE_ENV === "production" ? null : new URL(request.url).origin);
 
   if (intent === "reset_code" || intent === "reset_new") {
     const parsedBody = resetPasswordSchema.safeParse({
@@ -104,15 +107,28 @@ export async function action({ request, params }: Route.ActionArgs) {
       const identifier = String(form.get("identifier") ?? "").trim();
       const phone = normalizeEgyptianPhone(identifier);
       const token = String(form.get("token") ?? "");
-      const identity = phone.ok ? phone.e164 : identifier.toLowerCase();
+      const viaPhone = form.get("via") === "phone";
       const badCode = data<ForgotActionData>({ ok: false, formError: "bad_code" }, { status: 400, headers });
       if ((!phone.ok && !looksLikeEmail(identifier)) || identifier.length > 254 || !/^\d{6}$/.test(token)) return badCode;
       const ip = clientKey(request);
-      if ((ip && !rateLimit(`reset-code-ip:${ip}`, 30, RECOVERY_WINDOW_MS)) ||
-          !rateLimit(`reset-code:${ip ?? "anon"}:${identity}`, 10, RECOVERY_WINDOW_MS)) {
+      // Per-IP cap only with a trusted proxy IP; never a shared "anon" bucket.
+      if (ip && !rateLimit(`reset-code-ip:${ip}`, 30, RECOVERY_WINDOW_MS)) {
         return data<ForgotActionData>({ ok: false, formError: "code_tries" }, { status: 429, headers });
       }
-      if (form.get("via") === "phone") {
+      // Bound the phone → email lookup itself before calling the service-role RPC.
+      if (phone.ok && !rateLimit(`reset-code-phone:${phone.e164}`, 10, RECOVERY_WINDOW_MS)) {
+        return data<ForgotActionData>({ ok: false, formError: "code_tries" }, { status: 429, headers });
+      }
+      // L23/L25: resolve phone → account email first and key the attempt cap on
+      // the account, not the submitted alias or client IP, so rotating IPs or
+      // switching between email and phone cannot reset the guess budget.
+      const accountEmail = phone.ok ? await resolveEmailFromPhone(phone.e164) : identifier;
+      if (!accountEmail && !viaPhone) return badCode;
+      const accountKey = (accountEmail ?? (phone.ok ? phone.e164 : "")).trim().toLowerCase();
+      if (!accountKey || !rateLimit(`reset-code:${accountKey}`, 10, RECOVERY_WINDOW_MS)) {
+        return data<ForgotActionData>({ ok: false, formError: "code_tries" }, { status: 429, headers });
+      }
+      if (viaPhone) {
         const admin = getSupabaseAdminClient();
         if (!admin || !phone.ok || !(await codesAvailable(admin, "reset"))) return badCode;
         const userId = await phoneRecoveryUser(admin, phone.e164);
@@ -123,13 +139,15 @@ export async function action({ request, params }: Route.ActionArgs) {
         const { data: updated, error } = await admin.auth.admin.updateUserById(userId, { password: parsedBody.data.password });
         if (error) return data<ForgotActionData>({ ok: false, formError: "generic" }, { status: 400, headers });
         if (updated.user?.email) {
-          await client.auth.signInWithPassword({ email: updated.user.email, password: parsedBody.data.password });
+          const { error: signInError } = await client.auth.signInWithPassword({ email: updated.user.email, password: parsedBody.data.password });
+          // F-3eb5831279: end every other session of this account; keep this new one.
+          if (!signInError) await client.auth.signOut({ scope: "others" });
         }
         if (isDocumentPost) throw redirect(`/${lang}/account`, { headers });
         return data<ForgotActionData>({ ok: true, done: true }, { headers });
       }
       // A phone entered while SMS recovery is disabled only routes delivery to the registered email.
-      const email = phone.ok ? await resolveEmailFromPhone(phone.e164) : identifier;
+      const email = phone.ok ? accountEmail : identifier;
       if (!email) return badCode;
       const { data: verified, error } = await client.auth.verifyOtp({ email, token, type: "recovery" });
       if (error || !verified.session) return badCode;
@@ -139,6 +157,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       await client.auth.signOut({ scope: "local" });
       return data<ForgotActionData>({ ok: false, formError: "recovery_failed" }, { status: 400, headers });
     }
+    // F-3eb5831279: a reset must end every other session (stolen refresh tokens).
+    await client.auth.signOut({ scope: "others" });
     if (isDocumentPost) throw redirect(`/${lang}/account`, { headers });
     return data<ForgotActionData>({ ok: true, done: true }, { headers });
   }
@@ -154,21 +174,40 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data<ForgotActionData>({ ok: false, formError: "identifier_invalid" }, { status: 400, headers });
   }
   const ip = clientKey(request);
-  const identity = phone.ok ? phone.e164 : identifier.toLowerCase();
-  if ((ip && !rateLimit(`reset-ip:${ip}`, 10, RECOVERY_WINDOW_MS)) ||
-      !rateLimit(`reset-send:${identity}`, 3, RECOVERY_WINDOW_MS)) {
+  // Hard send cap keyed on the trusted client IP only (skipped when no proxy).
+  if (ip && !rateLimit(`reset-ip:${ip}`, 10, RECOVERY_WINDOW_MS)) {
     return data<ForgotActionData>({ ok: false, formError: "too_many" }, { status: 429, headers });
   }
+  const identity = phone.ok ? phone.e164 : identifier.trim().toLowerCase();
+  // L24: per-alias and per-account send caps are soft — once exhausted the
+  // normal success reply is returned without sending, so a third party cannot
+  // lock the owner out with "too_many"; the code already sent in the window
+  // stays usable. The per-alias check also runs before the account lookup.
+  const aliasOk = rateLimit(`reset-send-id:${identity}`, 3, RECOVERY_WINDOW_MS);
   const admin = getSupabaseAdminClient();
   if (phone.ok && admin && (await codesAvailable(admin, "reset"))) {
-    const userId = await phoneRecoveryUser(admin, phone.e164);
-    if (userId) await sendPhoneCode(admin, { phone: phone.e164, purpose: "reset", userId, locale: lang, ip });
+    if (aliasOk) {
+      // L25: resolve the account so the phone alias shares one send quota with
+      // the account email.
+      const accountKey = ((await resolveEmailFromPhone(phone.e164)) ?? phone.e164).trim().toLowerCase();
+      if (rateLimit(`reset-send:${accountKey}`, 3, RECOVERY_WINDOW_MS)) {
+        const userId = await phoneRecoveryUser(admin, phone.e164);
+        if (userId) await sendPhoneCode(admin, { phone: phone.e164, purpose: "reset", userId, locale: lang, ip });
+      }
+    }
     return data<ForgotActionData>({ ok: true, identifier: phone.e164, via: "phone" }, { headers });
   }
 
-  const email = phone.ok ? await resolveEmailFromPhone(phone.e164) : identifier;
+  let email: string | null = null;
+  let canSend = false;
+  if (aliasOk) {
+    email = phone.ok ? await resolveEmailFromPhone(phone.e164) : identifier;
+    const accountKey = (email ?? (phone.ok ? phone.e164 : identity)).trim().toLowerCase();
+    canSend = rateLimit(`reset-send:${accountKey}`, 3, RECOVERY_WINDOW_MS);
+  }
   const env = getSupabaseEnv();
-  if (email && env) {
+  if (email && env && !siteUrl) console.error("[auth] SITE_URL is not set: password reset mail not sent");
+  if (email && env && siteUrl && canSend) {
     // Recovery verifies a token hash or emailed code on POST. Use a stateless
     // sender so the existence of an account cannot change the response cookies.
     const sender = createClient(env.url, env.anonKey, {

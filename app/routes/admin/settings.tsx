@@ -8,6 +8,7 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import {
   DEFAULT_SITE_GENERAL,
+  loadPortalSettings,
   loadPublicSettings,
   saveSettings,
   SETTINGS_KEYS,
@@ -36,7 +37,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (!client) return { lang, site: DEFAULT_SITE_GENERAL, design: DEFAULT_DESIGN_TOKENS, connected: false as const };
   await requirePanelAccess(client, lang, "admin", request);
   const settings = await loadPublicSettings(client);
-  return { lang, site: settings.site, design: settings.design, connected: true as const };
+  const portal = await loadPortalSettings(client);
+  return {
+    lang,
+    site: { ...settings.site, ...(portal ?? {}) },
+    design: settings.design,
+    connected: settings.connected && portal !== null,
+  };
 }
 
 type SettingsActionData =

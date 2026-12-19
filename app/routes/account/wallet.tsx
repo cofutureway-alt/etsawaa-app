@@ -12,6 +12,7 @@ import { SYSTEM_REASONS, nearestExpiry, walletAvailable } from "~/features/walle
 import { Tabs } from "~/components/ui/Tabs";
 import { CartIcon, ClockIcon, GiftIcon, HistoryIcon, InfoIcon, WalletIcon } from "~/components/ui/icons";
 import { AccountWalletSkeleton } from "~/skeletons/account/wallet";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 /**
  * Customer wallet (Phase A): refund balance (own money, never expires) and

@@ -104,16 +104,14 @@ export function cardPricing(card: Pick<ProductCard, "min_price_piastres" | "min_
 }
 
 /** The single price a card displays: variant sale (in window) else regular,
- * minus the active event discount, capped — identical arithmetic to the SQL
+ * minus the active event discount (the cap limits the discount) — identical arithmetic to the SQL
  * (integer division truncates toward zero; positives → floor). */
 export function effectivePrice(card: Pick<ProductCard, "min_price_piastres" | "event_percent" | "event_max_piastres">): number {
   const base = card.min_price_piastres ?? 0;
   if (!card.event_percent || card.event_percent <= 0) return base;
-  const discounted = base - Math.trunc((base * card.event_percent) / 100);
-  if (card.event_max_piastres != null && discounted > card.event_max_piastres) {
-    return card.event_max_piastres;
-  }
-  return discounted;
+  // the cap limits the DISCOUNT, never raises the price (same as fn_create_order)
+  const off = Math.trunc((base * card.event_percent) / 100);
+  return base - Math.min(off, card.event_max_piastres ?? base);
 }
 
 export interface CategoryNode {
@@ -695,8 +693,9 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   // variants to list their group ids; the live event joins this round too)
   const [mediaRes, variantsRes, pavRes, reviewsRes, brandRes, groupRes, event] = await Promise.all([
     client.from("product_media").select("id, kind, path").eq("product_id", base.id).order("position"),
+    // L91 F-f351a70b15: capped read — fn_save_children keeps products at 200 variants
     client.from("variants").select("id, sku, option_key, option_ids, price_piastres, sale_price_piastres, stock, image_path, is_active, group_id, sale_starts_at, sale_ends_at")
-      .eq("product_id", base.id).is("deleted_at", null).eq("is_active", true).order("created_at"),
+      .eq("product_id", base.id).is("deleted_at", null).eq("is_active", true).order("created_at").limit(200),
     // !inner + is(deleted_at, null): a soft-deleted attribute must disappear
     // from the public spec table, not linger because the product still has rows.
     client.from("product_attribute_values").select(

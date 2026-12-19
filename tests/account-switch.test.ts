@@ -103,3 +103,37 @@ test("the merchant token is only ever sent to the database and storage", async (
     await assert.rejects(f(`http://db.test${path}`, { headers: { authorization: `Bearer ${staffToken()}` } }), /switch_blocked/);
   }
 });
+
+test("switched storage requests to the documents bucket are refused", async () => {
+  const { isDocumentsStorageRequest } = await import("../app/lib/account-switch.server");
+  for (const p of ["/storage/v1/object/documents/u/1.pdf", "/storage/v1/object/sign/documents/u/1.pdf", "/storage/v1/object/sign/documents",
+    "/storage/v1/object/authenticated/Documents/x", "/storage/v1/object/list/documents", "/storage/v1/object/upload/sign/documents/x",
+    "/storage/v1/object/list-v2/documents", "/storage/v1/render/image/authenticated/documents/x", "/storage/v1/render/image/public/documents/x",
+    "/storage/v1/cdn/documents/x", "/storage/v1/bucket/documents", "/storage/v1/object/%64ocuments/x"]) assert.equal(isDocumentsStorageRequest(p), true, p);
+  assert.equal(isDocumentsStorageRequest("/storage/v1/object/move", JSON.stringify({ bucketId: "documents" })), true);
+  assert.equal(isDocumentsStorageRequest("/storage/v1/object/copy", new URLSearchParams({ destinationBucket: "documents" })), true);
+  for (const p of ["/storage/v1/object/vendor-media/documents/x", "/storage/v1/object/sign/product-images/a.png",
+    "/storage/v1/render/image/authenticated/vendor-media/documents/x", "/storage/v1/bucket/vendor-media"]) assert.equal(isDocumentsStorageRequest(p), false, p);
+  assert.equal(isDocumentsStorageRequest("/storage/v1/object/move", JSON.stringify({ bucketId: "vendor-media" })), false);
+});
+
+test("switchedFetch blocks documents storage and keeps the merchant token on other storage", async () => {
+  let calls = 0;
+  const f = switchedFetch(value, async (_input, init) => {
+    calls++;
+    const auth = new Headers(init?.headers).get("authorization") ?? "";
+    assert.equal(claimsOf(auth.slice(7)).sub, "merchant-1");
+    return new Response("{}");
+  });
+  const headers = { authorization: `Bearer ${staffToken()}` };
+  for (const path of ["/storage/v1/object/documents/u/1.pdf", "/storage/v1/object/sign/documents/u/1.pdf",
+    "/storage/v1/object/list-v2/documents", "/storage/v1/render/image/authenticated/documents/u/1.pdf",
+    "/storage/v1/object/move", "/storage/v1/object/copy"]) {
+    const body = path.endsWith("/move") || path.endsWith("/copy")
+      ? JSON.stringify({ bucketId: "vendor-media", destinationBucket: "documents" }) : undefined;
+    await assert.rejects(f(`http://db.test${path}`, { method: "POST", headers, body }), /switch_blocked/, path);
+  }
+  assert.equal(calls, 0);
+  await f("http://db.test/storage/v1/object/vendor-media/a.png", { headers });
+  assert.equal(calls, 1);
+});

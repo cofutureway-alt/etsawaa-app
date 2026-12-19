@@ -3,6 +3,7 @@ import { sendEmail } from "~/lib/email/server";
 import { formatPiastres } from "~/lib/money";
 import type { Locale } from "~/lib/i18n/config";
 import { loadRouting, routeFor, sendEventTexts } from "~/lib/messaging/dispatch.server";
+import { isPhoneVerified } from "~/lib/messaging/otp.server";
 
 /**
  * Order lifecycle emails (O-13) — templates come from the `email_templates`
@@ -53,6 +54,42 @@ async function loadContext(admin: SupabaseClient, orderNumber: string, locale?: 
   };
 }
 
+/** The order phone, only when this order's user has proven it (checkout code or profile). Otherwise null: no text, the email still goes. */
+export async function verifiedTextPhone(admin: SupabaseClient, ctx: { phone: string | null; user_id: string | null }): Promise<string | null> {
+  if (!ctx.phone || !ctx.user_id) return null;
+  try { return (await isPhoneVerified(admin, ctx.user_id, ctx.phone)) ? ctx.phone : null; } catch { return null; }
+}
+
+/** #39: canonical quota before any order text: no duplicate per order+event, and a 10 minute cap per user, recipient and event kind. */
+const ORDER_TEXT_WINDOW_MS = 10 * 60_000;
+export async function canSendOrderText(
+  admin: SupabaseClient,
+  ctx: { phone: string | null; user_id: string | null; number: string },
+  kind: OrderEmailKind,
+): Promise<boolean> {
+  const phone = ctx.phone, userId = ctx.user_id;
+  if (!phone || !userId) return false;
+  try {
+    const since = new Date(Date.now() - ORDER_TEXT_WINDOW_MS).toISOString();
+    const recent = () => admin.from("message_deliveries").select("user_id, to_address, event_key, reference")
+      .in("channel", ["sms", "whatsapp"]).gte("created_at", since);
+    const [byUser, byPhone] = await Promise.all([
+      recent().eq("user_id", userId),
+      recent().eq("to_address", phone),
+    ]);
+    if (byUser.error || byPhone.error) return false;
+    const rows = [...(byUser.data ?? []), ...(byPhone.data ?? [])] as Array<{ user_id: string | null; to_address: string; event_key: string; reference: string | null }>;
+    const eventKey = (r: { event_key: string; reference: string | null }) => `${r.event_key}:${r.reference ?? ""}`;
+    const userEvents = new Set(rows.filter((r) => r.user_id === userId).map(eventKey));
+    const recipientEvents = new Set(rows.filter((r) => r.to_address === phone).map(eventKey));
+    const eventRefs = new Set(rows.filter((r) => r.to_address === phone && r.event_key === kind).map((r) => r.reference ?? ""));
+    if (eventRefs.has(ctx.number)) return false;
+    return userEvents.size < 10 && recipientEvents.size < 5 && eventRefs.size < 3;
+  } catch {
+    return false;
+  }
+}
+
 function varsFor(ctx: OrderEmailContext): Record<string, string> {
   const base = {
     customer_name: ctx.full_name,
@@ -84,7 +121,10 @@ export async function sendOrderEmail(
   if (kind === "order_confirmation") {
     const routing = await loadRouting(admin);
     emailOn = routeFor(routing, kind, "customer").email;
-    void sendEventTexts(admin, { eventKey: kind, audience: "customer", phone: ctx.phone, locale: ctx.locale, variables: varsFor(ctx), userId: ctx.user_id, reference: ctx.number, routing }).catch(() => undefined);
+    const textPhone = await verifiedTextPhone(admin, ctx);
+    if (textPhone && (await canSendOrderText(admin, { ...ctx, phone: textPhone }, kind))) {
+      void sendEventTexts(admin, { eventKey: kind, audience: "customer", phone: textPhone, locale: ctx.locale, variables: varsFor(ctx), userId: ctx.user_id, reference: ctx.number, routing }).catch(() => undefined);
+    }
   }
   if (!emailOn) return { status: "skipped", error: "email_off" };
   if (!ctx.email) return { status: "failed", error: "no_email" };
@@ -101,7 +141,9 @@ export async function sendOrderEmail(
 export async function sendOrderConfirmationTexts(admin: SupabaseClient, orderNumber: string): Promise<void> {
   const ctx = await loadContext(admin, orderNumber);
   if (!ctx) return;
-  await sendEventTexts(admin, { eventKey: "order_confirmation", audience: "customer", phone: ctx.phone, locale: ctx.locale, variables: varsFor(ctx), userId: ctx.user_id, reference: ctx.number });
+  const textPhone = await verifiedTextPhone(admin, ctx);
+  if (!textPhone || !(await canSendOrderText(admin, { ...ctx, phone: textPhone }, "order_confirmation"))) return;
+  await sendEventTexts(admin, { eventKey: "order_confirmation", audience: "customer", phone: textPhone, locale: ctx.locale, variables: varsFor(ctx), userId: ctx.user_id, reference: ctx.number });
 }
 
 /* Webhook-friendly aliases (fire-and-forget call sites in the webhook route). */

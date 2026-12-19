@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BodyTooLargeError, readBodyLimited } from "../../lib/body-limit.server";
 import { clientKey, rateLimit } from "../../lib/rate-limit.server";
 
 /** Same-site check that also works behind the proxy, where request.url is http://… but the browser origin is SITE_URL. */
@@ -14,6 +15,7 @@ export function adVisitorHash(salt: string, identity: string): string {
   return createHash("sha256").update(JSON.stringify([salt, identity])).digest("hex");
 }
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|facebookexternalhit|^whatsapp\/|telegrambot|preview|curl|wget|python|fetch|monitor|scanner|selenium|puppeteer|playwright/i;
+export const AD_EVENT_BODY_LIMIT = 4 * 1024;
 export interface AdEventDependencies {
   admin: SupabaseClient | null; client: SupabaseClient | null; salt: string | null;
   limit?: typeof rateLimit; ip?: typeof clientKey;
@@ -28,7 +30,12 @@ export async function recordAdRequest(request: Request, deps: AdEventDependencie
   const ipHash = adVisitorHash(deps.salt, `ip:${ip}`);
   if (!(deps.limit ?? rateLimit)(`ad-event:${ipHash}`, 60, 60_000)) return;
   let body: { id?: unknown; kind?: unknown; placement?: unknown };
-  try { body = await request.json(); } catch { return; }
+  try {
+    body = JSON.parse(await readBodyLimited(request, AD_EVENT_BODY_LIMIT)) as typeof body;
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) throw error;
+    return;
+  }
   if (typeof body.id !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(body.id)
     || !["view", "click"].includes(String(body.kind)) || typeof body.placement !== "string") return;
   const { data: campaign, error } = await deps.admin.from("ad_campaigns")
@@ -52,9 +59,9 @@ export async function recordAdRequest(request: Request, deps: AdEventDependencie
     if (!profile.data || !vendor.data || ["admin", "staff"].includes(profile.data.role)
       || vendor.data.owner_id === uid || member.data?.length) return;
   }
-  const visitor = adVisitorHash(deps.salt, uid ? `user:${uid}` : `guest:${ip}:${ua}`);
+  const visitor = adVisitorHash(deps.salt, uid ? `user:${uid}` : `guest:${ip}`);  // no User-Agent: a caller-chosen value must not mint new identities
   const result = await deps.admin.rpc("fn_record_ad_event", {
-    p_campaign: body.id, p_kind: body.kind, p_visitor_hash: visitor, p_placement: body.placement,
+    p_campaign: body.id, p_kind: body.kind, p_visitor_hash: visitor, p_placement: body.placement, p_guest: !uid,
   });
   if (result.error) throw result.error;
 }

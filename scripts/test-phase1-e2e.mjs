@@ -10,6 +10,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { writeFileSync } from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const URL = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
@@ -21,6 +22,7 @@ if (!URL || !ANON || !SERVICE) {
 
 const anon = createClient(URL, ANON, { auth: { persistSession: false } });
 const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const fixtures = trackFixtureUsers(admin);
 
 const results = [];
 const flows = {};
@@ -44,7 +46,7 @@ const EMAIL_A = `e2e-a-${STAMP}@${TEST_DOMAIN}`;
 const EMAIL_B = `e2e-b-${STAMP}@${TEST_DOMAIN}`;
 const EMAIL_ADMIN = `e2e-admin-${STAMP}@${TEST_DOMAIN}`;
 const EMAIL_STAFF = `e2e-staff-${STAMP}@${TEST_DOMAIN}`;
-const PASSWORD = "Passw0rd123";
+const PASSWORD = randomPassword();
 const PHONE_A_E164 = `+2010${String(STAMP).slice(-8)}`;
 
 /* ------------------------- cleanup any previous run ------------------------ */
@@ -61,6 +63,23 @@ async function cleanup() {
   }
 }
 await cleanup();
+
+/* Everything below runs inside try/finally: the finally deletes every fixture
+   user of this run (also after a failure). Passwords are random per run. */
+/** Deletes any users created by THIS run (exact STAMP match); throws on failures. */
+async function cleanupRunUsers() {
+  const { data, error } = await admin.auth.admin.listUsers({ perPage: 500 });
+  if (error) throw new Error(`could not list users to clean up run ${STAMP}: ${error.message}`);
+  const failed = [];
+  for (const user of data?.users ?? []) {
+    if (user.email?.startsWith("e2e-") && user.email.includes(`-${STAMP}@`)) {
+      const { error: delErr } = await admin.auth.admin.deleteUser(user.id);
+      if (delErr) failed.push(`${user.email} (${user.id}): ${delErr.message}`);
+    }
+  }
+  if (failed.length) throw new Error(`could not delete fixture user(s): ${failed.join("; ")}`);
+}
+try {
 
 /* --------------------- F-09: register → OTP → verify → profile -------------------- */
 let userAId;
@@ -80,13 +99,14 @@ let userAId;
       user_metadata: { full_name: "E2E User A", phone_e164: PHONE_A_E164, locale: "ar" },
     });
     check("F09-1b", "unconfirmed user created via admin API (trigger fires)", !createErr && !!created?.user, createErr?.message);
-    if (createErr || !created?.user) { console.error("cannot continue"); process.exit(1); }
+    if (createErr || !created?.user) { throw new Error("cannot continue: admin createUser failed"); }
     userAId = created.user.id;
     flows.register = { userId: userAId, email: EMAIL_A, phone: PHONE_A_E164, viaAdmin: true };
   } else {
     check("F09-1", "signUp creates unconfirmed auth user", !error && !!data?.user, error?.message);
-    if (error || !data?.user) { console.error("signUp failed — aborting suite"); process.exit(1); }
+    if (error || !data?.user) { throw new Error("signUp failed — aborting suite"); }
     userAId = data.user.id;
+    fixtures.track(userAId, EMAIL_A);
     flows.register = { userId: userAId, email: EMAIL_A, phone: PHONE_A_E164, viaAdmin: false };
   }
 
@@ -177,7 +197,7 @@ let userAId;
   const { error: verifyErr } = await resetClient.auth.verifyOtp({ email: EMAIL_A, token: otp, type: "recovery" });
   check("F11-3", "verifyOtp(recovery) grants recovery session", !verifyErr, verifyErr?.message);
 
-  const NEW = "Passw0rd456";
+  const NEW = randomPassword();
   const { error: updateErr } = await resetClient.auth.updateUser({ password: NEW });
   check("F11-4", "password updated after recovery", !updateErr, updateErr?.message);
 
@@ -391,4 +411,13 @@ writeFileSync("evidence/phase-01/functional-flows.json", JSON.stringify({
   flows,
   results,
 }, null, 2));
-if (passed !== results.length) process.exit(1);
+if (passed !== results.length) process.exitCode = 1;
+} finally {
+  try {
+    await cleanupRunUsers();
+  } catch (e) {
+    console.error(`WARNING: run cleanup failed: ${e?.message ?? e}`);
+    process.exitCode = 1;
+  }
+  await fixtures.cleanup();
+}

@@ -26,6 +26,7 @@ export interface SizeChart {
   note_ar?: string;
   note_en?: string;
 }
+export const MAX_CHART_ROWS = 30;
 
 const ADULT = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "4XL", "5XL"];
 const STD: Record<Exclude<Garment, "shoes" | "kids">, Record<string, number[]>> = {
@@ -132,8 +133,9 @@ export function parseChart(raw: unknown): SizeChart | null {
   if (!c.garment || !(GARMENTS as readonly string[]).includes(c.garment) || !Array.isArray(c.rows)) return null;
   const keys = MEASURES[c.garment];
   const rows = c.rows
+    // L8: cap before iterating so an oversized stored chart is never scanned.
+    .slice(0, MAX_CHART_ROWS)
     .filter((r): r is SizeChartRow => Boolean(r) && typeof r.size === "string" && r.size.trim() !== "")
-    .slice(0, 30)
     .map((r) => ({ size: r.size.slice(0, 20), values: Object.fromEntries(keys.map((k) => [k, String(r.values?.[k] ?? "").slice(0, 20)])) }));
   if (rows.length === 0) return null;
   return { garment: c.garment, rows, note_ar: String(c.note_ar ?? "").slice(0, 300), note_en: String(c.note_en ?? "").slice(0, 300) };

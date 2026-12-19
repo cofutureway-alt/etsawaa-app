@@ -7,7 +7,8 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
 import { clientSwitch } from "~/lib/supabase/request-scope";
 import { DOCUMENTS_BUCKET_MAX_MB, normalizeMime, publicMediaUrl, VIDEO_MIMES } from "~/lib/media.shared";
-import { processUpload, processedObjectPath, UploadRejected } from "~/lib/media-pipeline.server";
+import { boundedFormData, processUpload, processedObjectPath, UploadRejected } from "~/lib/media-pipeline.server";
+import { isRateLimited, rateLimit, recordHit } from "~/lib/rate-limit.server";
 import { loadMediaSettings } from "~/features/media/server-api";
 import { DOCUMENT_TYPES, type DocumentType } from "~/features/vendor/config";
 import { fetchVendorConfig, fetchVendorRow } from "~/features/vendor/api";
@@ -39,6 +40,26 @@ import { documentMime, PHONE_DOCUMENT_MAX_BYTES } from "~/features/vendor/docume
 // every raster type the pipeline turns into WebP (avatars, refund evidence)
 const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** Aggregate body cap: one allowed video (settings max 50 MB) plus multipart overhead. */
+const MAX_UPLOAD_BODY_BYTES = 51 * 1024 * 1024;
+const UPLOAD_RATE_LIMIT = 60;
+const REVIEW_MEDIA_RATE_LIMIT = 30;
+const UPLOAD_RATE_WINDOW_MS = 10 * 60_000;
+const DAILY_QUOTA_MB = 300;
+const DAILY_QUOTA_WINDOW_MS = 24 * 60 * 60_000;
+const uploadQuotaKey = (uid: string) => `upload-bytes:${uid}`;
+
+/** In-memory per-user stored-bytes budget (L18/L20); the DB quota is an owner decision. */
+function quotaAllows(uid: string, bytes: number): boolean {
+  const mb = Math.max(1, Math.ceil(bytes / (1024 * 1024)));
+  if (mb > DAILY_QUOTA_MB) return false;
+  return !isRateLimited(uploadQuotaKey(uid), DAILY_QUOTA_MB - mb + 1);
+}
+
+function chargeQuota(uid: string, bytes: number): void {
+  const mb = Math.max(1, Math.ceil(bytes / (1024 * 1024)));
+  for (let i = 0; i < mb && i < DAILY_QUOTA_MB; i++) recordHit(uploadQuotaKey(uid), DAILY_QUOTA_WINDOW_MS);
+}
 
 export async function action({ request }: ActionFunctionArgs) {
   const { client, headers } = createSupabaseServerClient(request);
@@ -46,8 +67,15 @@ export async function action({ request }: ActionFunctionArgs) {
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   if (!viewer) return data({ ok: false, reason: "unauthorized" }, { status: 401, headers });
   const uid = viewer.user.id;
+  // L20: per-user request budget before the body is read/parsed.
+  if (!rateLimit(`upload:user:${uid}`, UPLOAD_RATE_LIMIT, UPLOAD_RATE_WINDOW_MS)) {
+    return data({ ok: false, reason: "rate_limited" }, { status: 429, headers });
+  }
 
-  const form = await request.formData().catch(() => null);
+  // L19: bound the aggregate multipart body while reading, before parsing.
+  const parsedForm = await boundedFormData(request, MAX_UPLOAD_BODY_BYTES);
+  if (parsedForm.tooLarge) return data({ ok: false, reason: "too_large" }, { status: 413, headers });
+  const form = parsedForm.form;
   // switched into a merchant account: identity documents and private files stay closed
   if (clientSwitch(client) && (String(form?.get("op") ?? "").startsWith("vendorDocument") || form?.get("bucket") === "documents")) {
     return data({ ok: false, reason: "switch_blocked" }, { status: 403, headers });
@@ -66,6 +94,9 @@ export async function action({ request }: ActionFunctionArgs) {
   const op = String(form.get("op") ?? "");
 
   if (op === "reviewMedia") {
+    if (!rateLimit(`review-media:${uid}`, REVIEW_MEDIA_RATE_LIMIT, UPLOAD_RATE_WINDOW_MS)) {
+      return data({ ok: false, reason: "rate_limited" }, { status: 429, headers });
+    }
     // buyer review attachments: everything is virus-scanned by store();
     // images become WebP, videos are kept as is and only when the media policy allows them
     const settings = await loadMediaSettings(client);
@@ -82,7 +113,8 @@ export async function action({ request }: ActionFunctionArgs) {
         return data({ ok: false, reason: "too_large", max: settings.max_video_mb }, { status: 400, headers });
       }
     }
-    const stored = await store("media", uid, file);
+    if (!quotaAllows(uid, file.size)) return data({ ok: false, reason: "quota_exceeded" }, { status: 429, headers });
+    const stored = await store("media", uid, file, settings.max_dimensions_px);
     if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
     return data({ ok: true, path: stored, kind: image ? "image" : "video" }, { headers });
   }
@@ -95,7 +127,9 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!IMAGE_MIMES.includes(normalizeMime(file.type, file.name)) || file.size > IMAGE_MAX_BYTES) {
       return data({ ok: false, reason: "invalid_file" }, { status: 400, headers });
     }
-    const stored = await store(bucket, uid, file);
+    if (!quotaAllows(uid, file.size)) return data({ ok: false, reason: "quota_exceeded" }, { status: 429, headers });
+    const settings = await loadMediaSettings(client);
+    const stored = await store(bucket, uid, file, settings.max_dimensions_px);
     if (typeof stored !== "string") return data({ ok: false, reason: stored.reason }, { status: stored.status, headers });
     const path = stored;
     const switched = clientSwitch(client);
@@ -116,7 +150,11 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!(DOCUMENT_TYPES as readonly string[]).includes(docType)) {
       return data({ ok: false, reason: "bad_type" }, { status: 400, headers });
     }
-    const [vendor, config] = await Promise.all([fetchVendorRow(client, uid), fetchVendorConfig(client)]);
+    const [vendor, config, settings] = await Promise.all([
+      fetchVendorRow(client, uid),
+      fetchVendorConfig(client),
+      loadMediaSettings(client),
+    ]);
     if (!vendor) return data({ ok: false, reason: "no_vendor" }, { status: 403, headers });
     if (vendor.status === "suspended") return data({ ok: false, reason: "store_suspended" }, { status: 403, headers });
     const maxMb = Math.min(config.max_document_mb, DOCUMENTS_BUCKET_MAX_MB);
@@ -127,19 +165,27 @@ export async function action({ request }: ActionFunctionArgs) {
     if (file.size > (mime === "application/pdf" ? maxMb * 1024 * 1024 : PHONE_DOCUMENT_MAX_BYTES)) {
       return data({ ok: false, reason: "too_large", max: maxMb }, { status: 400, headers });
     }
+    if (!quotaAllows(uid, file.size)) return data({ ok: false, reason: "quota_exceeded" }, { status: 429, headers });
     let out;
     try {
-      out = await processUpload(new Uint8Array(await file.arrayBuffer()), mime, mime === "application/pdf" ? "document.pdf" : file.name);
+      out = await processUpload(
+        new Uint8Array(await file.arrayBuffer()),
+        mime,
+        mime === "application/pdf" ? "document.pdf" : file.name,
+        settings.max_dimensions_px,
+      );
     } catch (error) {
       const reason = error instanceof UploadRejected ? error.reason : "upload_failed";
       return data({ ok: false, reason }, { status: reason === "scan_unavailable" ? 503 : 422, headers });
     }
     if (out.bytes.length > maxMb * 1024 * 1024) return data({ ok: false, reason: "too_large", max: maxMb }, { status: 400, headers });
+    if (!quotaAllows(uid, out.bytes.length)) return data({ ok: false, reason: "quota_exceeded" }, { status: 429, headers });
     const path = processedObjectPath(uid, out.ext);
     const storage = getSupabaseAdminClient();
     if (!storage) return data({ ok: false, reason: "db_unavailable" }, { status: 503, headers });
     const stored = await storage.storage.from("documents").upload(path, out.bytes, { contentType: out.mime, upsert: false });
     if (stored.error) return data({ ok: false, reason: "upload_failed" }, { status: 502, headers });
+    chargeQuota(uid, out.bytes.length);
     // every image is its own row (a document type may have several pages);
     // `replaceId` swaps out one rejected/pending image of this store
     // the national ID is two images, front and back (position 1 / 2)
@@ -185,14 +231,25 @@ async function removeDocument(client: SupabaseClient, vendorId: string, id: stri
  * Virus-scan, convert images to WebP, then upload under the caller's own
  * u/{uid}/ prefix, derived from the authenticated viewer. Returns the path, or why not.
  */
-async function store(bucket: string, uid: string, file: File): Promise<string | { reason: string; status: number }> {
+async function store(
+  bucket: string,
+  uid: string,
+  file: File,
+  maxDimensionsPx?: number,
+): Promise<string | { reason: string; status: number }> {
   let out;
   try {
-    out = await processUpload(new Uint8Array(await file.arrayBuffer()), normalizeMime(file.type, file.name), file.name);
+    out = await processUpload(
+      new Uint8Array(await file.arrayBuffer()),
+      normalizeMime(file.type, file.name),
+      file.name,
+      maxDimensionsPx,
+    );
   } catch (e) {
     if (e instanceof UploadRejected) return { reason: e.reason, status: e.reason === "scan_unavailable" ? 503 : 422 };
     throw e;
   }
+  if (!quotaAllows(uid, out.bytes.length)) return { reason: "quota_exceeded", status: 429 };
   const path = processedObjectPath(uid, out.ext);
   const storage = getSupabaseAdminClient();
   if (!storage) return { reason: "db_unavailable", status: 503 };
@@ -200,5 +257,7 @@ async function store(bucket: string, uid: string, file: File): Promise<string | 
     contentType: out.mime,
     upsert: false,
   });
-  return error ? { reason: "upload_failed", status: 502 } : path;
+  if (error) return { reason: "upload_failed", status: 502 };
+  chargeQuota(uid, out.bytes.length);
+  return path;
 }

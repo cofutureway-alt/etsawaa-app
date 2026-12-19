@@ -17,10 +17,12 @@
  */
 import fs from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
+const fixtures = trackFixtureUsers(svc);
 const anon = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
   auth: { persistSession: false },
 });
@@ -28,7 +30,7 @@ const anon = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KE
 const STAMP = Date.now();
 const STAFF_EMAIL = `staff-iso-${STAMP}@etsawaa-e2e.com`;
 const CUST_EMAIL = `cust-iso-${STAMP}@etsawaa-e2e.com`;
-const PASSWORD = 'Staff#12345';
+const PASSWORD = randomPassword();
 const PRIVATE_KEY = 'payments.private_probe';
 
 const lines = [];
@@ -187,4 +189,6 @@ try {
   fs.writeFileSync('evidence/phase-01/staff-isolation.txt', `${lines.join('\n')}\n`);
   console.error('M2 STAFF-ISOLATION ERROR:', error.message);
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

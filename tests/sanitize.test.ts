@@ -88,3 +88,11 @@ test("pasted no-break spaces become normal spaces so long descriptions wrap", as
   assert.ok(out.includes("دع دفقة جسم المرأة"));
   assert.equal((out.match(/<p/g) ?? []).length, 1);
 });
+
+test("sanitizers keep working across window renewals (hooks re-registered)", async () => {
+  const { sanitizeProductHtml } = await import("../app/lib/sanitize.ts");
+  for (let i = 0; i < 450; i++) {
+    const out = sanitizeProductHtml('<p style="color:red" onclick="x()">hi <a href="https://e.com" target="_blank">l</a><script>1</script></p>');
+    if (!out.includes('rel="noopener nofollow ugc"') || out.includes("script") || out.includes("onclick")) assert.fail(`bad output at ${i}: ${out}`);
+  }
+});

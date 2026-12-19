@@ -10,7 +10,9 @@ import type { z } from "zod";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { loginSchema } from "~/features/auth/schemas";
 import { resolveEmailFromPhone } from "~/features/auth/phone-email.server";
-import { clientKey, isRateLimited, recordHit } from "~/lib/rate-limit.server";
+import { clientKey, rateLimit } from "~/lib/rate-limit.server";
+import { reserveLoginAttempt } from "~/lib/auth/login-throttle.server";
+import { sameOriginRequest } from "~/lib/locale-preference.server";
 import { Button, Card, CardBody, Input, AlertIcon } from "~/components/ui";
 import { requireLang } from "~/lib/lang.server";
 import { rememberLocale } from "~/lib/locale-preference.server";
@@ -34,14 +36,12 @@ type LoginActionData =
  * server-side (service-role RPC, after the rate limit), then a real Supabase password
  * sign-in runs. Unverified emails get a fresh OTP and are routed to /verify.
  */
-const LOGIN_MAX_FAILURES = 10;
-const LOGIN_MAX_FAILURES_PER_IP = 50;
-const LOGIN_FAILURE_WINDOW_MS = 15 * 60_000;
-
 export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   // Document POST (no-JS) follows a redirect; fetcher POST navigates client-side.
   const isDocumentPost = request.headers.get("sec-fetch-mode") === "navigate";
+  // Login CSRF: a cross-site form must not sign the victim into another account.
+  if (!sameOriginRequest(request)) return data<LoginActionData>({ ok: false, formError: "invalid" }, { status: 403 });
   const { client, headers } = createSupabaseServerClient(request);
   if (!client) {
     return data<LoginActionData>({ ok: false, formError: "db_not_connected" }, { status: 503 });
@@ -62,42 +62,51 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const { identifier, password } = parsed.data;
 
-  // App-level brute-force cap (app/lib/rate-limit.server.ts). Only FAILED
-  // attempts count, so successful sign-ins never use up the budget. The
-  // account key is what stops password guessing; the per-IP key (only when a
-  // trusted proxy supplies the address) is looser because many customers
-  // share one carrier-grade NAT address. Supabase Auth still throttles too.
+  // App-level brute-force cap (app/lib/auth/login-throttle.server.ts). The
+  // attempt is reserved before the password check (so concurrent requests
+  // cannot skip it) and refunded on success. The hard cap is per account AND
+  // client IP, so a third party cannot lock the owner out; the account-only
+  // and per-IP caps are loose. Supabase Auth still throttles too.
   const ip = clientKey(request);
-  const failureKeys = [`login:acct:${identifier.value.toLowerCase()}`];
-  if (ip) failureKeys.push(`login:ip:${ip}`);
-  if (isRateLimited(failureKeys[0]!, LOGIN_MAX_FAILURES) || (ip && isRateLimited(failureKeys[1]!, LOGIN_MAX_FAILURES_PER_IP))) {
-    return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
-  }
-  const recordFailure = () => {
-    for (const key of failureKeys) recordHit(key, LOGIN_FAILURE_WINDOW_MS);
-  };
   let email: string;
   if (identifier.kind === "email") {
     email = identifier.value;
   } else {
     const resolved = await resolveEmailFromPhone(identifier.value);
     if (!resolved) {
-      recordFailure();
+      // No account to key on: still consume the client-IP attempt bucket as a
+      // failed login, then reject as before.
+      const unknown = reserveLoginAttempt(identifier.value, ip);
+      if (!unknown.allowed) return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
       return data<LoginActionData>({ ok: false, formError: "invalid" });
     }
     email = resolved;
+  }
+  // L29: key the throttle on the resolved account email so email and phone
+  // aliases share one failure budget.
+  const reservation = reserveLoginAttempt(email, ip);
+  if (!reservation.allowed) {
+    return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
   }
 
   const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) {
     if (error.message === "Email not confirmed") {
+      reservation.refund(); // the password was right
+      // L96: apply the same resend caps as the verify screen before resending.
+      if (
+        !rateLimit(`otp-resend:email:${email.trim().toLowerCase()}`, 3, 5 * 60_000) ||
+        (ip && !rateLimit(`otp-resend:ip:${ip}`, 20, 5 * 60_000))
+      ) {
+        return data<LoginActionData>({ ok: false, formError: "resend_limited" }, { status: 429 });
+      }
       // Send a fresh OTP and route to the verify screen (US-04 edge).
       await client.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${getSiteUrl(request.url)}/${lang}/auth/verify` } });
       throw redirect(`/${lang}/auth/verify?email=${encodeURIComponent(email)}&fresh=1&sent=${Date.now()}`);
     }
-    recordFailure();
     return data<LoginActionData>({ ok: false, formError: "invalid" });
   }
+  reservation.refund();
 
   await rememberLocale(client, lang);
   const url = new URL(request.url);
@@ -112,6 +121,7 @@ const ERROR_MESSAGE_KEYS: Record<string, string> = {
   db_not_connected: "auth.errors.generic",
   blocked: "auth.login.blocked",
   rate_limited: "auth.login.rateLimited",
+  resend_limited: "auth.errors.rateLimited",
 };
 
 export default function LoginPage({ loaderData }: Route.ComponentProps) {

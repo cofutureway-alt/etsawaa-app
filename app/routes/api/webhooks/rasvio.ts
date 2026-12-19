@@ -3,6 +3,7 @@ import { data } from "react-router";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { rasvioSecrets } from "~/lib/messaging/rasvio.server";
 import { forgetRouting } from "~/lib/messaging/dispatch.server";
+import { BodyTooLargeError, readBodyLimited, tooLarge } from "~/lib/body-limit.server";
 import { verifyRasvioSignature } from "~/lib/messaging/webhook";
 
 /**
@@ -28,7 +29,8 @@ export async function action({ request }: ActionFunctionArgs) {
   const admin = getSupabaseAdminClient();
   const { webhookSecret } = await rasvioSecrets();
   if (!admin || !webhookSecret) return data({ received: false, reason: "not_configured" }, { status: 503 });
-  const raw = await request.text();
+  let raw: string;
+  try { raw = await readBodyLimited(request); } catch (e) { if (e instanceof BodyTooLargeError) return tooLarge(); throw e; }
   if (raw.length > 64_000 || !verifyRasvioSignature(raw, request.headers.get("rasvio-timestamp"), request.headers.get("rasvio-signature"), webhookSecret)) {
     return data({ received: false, reason: "bad_signature" }, { status: 401 });
   }

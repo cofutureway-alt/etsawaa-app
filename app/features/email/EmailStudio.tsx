@@ -50,7 +50,7 @@ export function EmailStudio({ lang, templates, providerConfigured, initialKey }:
   const current = draft[locale];
   const name = (r: TemplateRow) => lang === "ar" ? r.name_ar : r.name_en;
   const visible = templates.filter((t) => (audience === "all" || (audience === "security" ? t.key.startsWith("auth:") : t.audience === audience && !t.key.startsWith("auth:"))) && `${t.name_ar} ${t.name_en} ${t.key}`.toLowerCase().includes(search.toLowerCase()));
-  const verdict = validateContent(draft, row.variables);
+  const verdict = validateContent(draft, row.variables, row.key);
   let preview = "", previewSubject = "";
   try { const rendered = renderEmailContent(current, locale, emailSampleVariables(locale, row.key)); preview = rendered.html; previewSubject = rendered.subject; } catch { /* Field validation remains visible. */ }
   function patch(field: string, value: string) {

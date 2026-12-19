@@ -135,8 +135,9 @@ export function BuyBox({ page, lang, requestedKey = null, onColorImages, onAdded
   const priceOf = (v: VariantRow) => (onSale(v, now) ? v.sale_price_piastres! : v.price_piastres ?? 0);
   const withEvent = (piastres: number) => {
     if (card.event_percent <= 0) return piastres;
-    const discounted = piastres - Math.trunc((piastres * card.event_percent) / 100);
-    return card.event_max_piastres != null && discounted > card.event_max_piastres ? card.event_max_piastres : discounted;
+    // the cap limits the DISCOUNT, never raises the price (same as fn_create_order)
+    const off = Math.trunc((piastres * card.event_percent) / 100);
+    return piastres - Math.min(off, card.event_max_piastres ?? piastres);
   };
   const priced = candidates.filter((v) => v.price_piastres != null)
     .map((v) => ({ v, now: withEvent(priceOf(v)), regular: v.price_piastres ?? 0 }))

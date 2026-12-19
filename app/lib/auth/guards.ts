@@ -1,4 +1,5 @@
 import { redirect } from "react-router";
+import { sameOriginRequest } from "~/lib/locale-preference.server";
 import { isAuthSessionMissingError, AuthApiError } from "@supabase/auth-js";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { canAccessPanel, canAny, isRole, type Role } from "~/lib/permissions";
@@ -144,6 +145,11 @@ export async function requirePanelAccess(
   panel: keyof typeof PANEL_PATHS,
   request: Request,
 ): Promise<Viewer> {
+  // One central CSRF check for every panel mutation: SameSite=Lax cookies still
+  // ride same-site (sibling origin) POSTs, so the request origin must match.
+  if (request.method !== "GET" && request.method !== "HEAD" && !sameOriginRequest(request)) {
+    throw new Response("Forbidden", { status: 403 });
+  }
   const { ctx, sessionStale } = await getViewerContext(client);
   const viewer: Viewer | null = ctx ? { user: ctx.user, profile: ctx.profile } : null;
   const result = { sessionStale };

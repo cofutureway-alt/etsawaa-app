@@ -15,6 +15,7 @@ import {
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { afterSaleKind, canCompletePayment } from "~/features/orders/customer-actions";
 import { AccountOrderDetailSkeleton } from "~/skeletons/account/order-detail";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /** Account order detail: summary + per-item return/review actions (US-11/§10). */

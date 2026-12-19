@@ -20,7 +20,7 @@ import { WizardBanners } from "./wizard/status-banners";
 import { validateStep } from "./wizard/validate-step";
 import { WizardHeader } from "./wizard/wizard-header";
 import { SizeChartEditor } from "./wizard/size-chart-step";
-import { defaultChart, garmentFor } from "~/features/products/size-chart";
+import { MAX_CHART_ROWS, defaultChart, garmentFor } from "~/features/products/size-chart";
 import { Dialog } from "~/components/ui/Overlay";
 import { LiveCommissionBox } from "~/components/admin/CommissionBox";
 import { egpToPiastres as toPiastres } from "./wizard/helpers";
@@ -81,19 +81,23 @@ const CHART_SIZE_TYPE_IDS = [
  * this snapshot when it belongs to the same product and is newer than the
  * saved copy. Kept per tab (sessionStorage), dropped after submitting.
  */
-interface WizardSnapshot { productId: string | null; ts: number; step: number; form: WizardForm; children: ChildDraft[] }
-// v2: the step order changed — an older snapshot would land on the wrong step
-const SNAP_KEY = "etsawaa:product-wizard:v2";
-function readSnapshot(productId: string | null, productUpdatedAt: string | null): WizardSnapshot | null {
+interface WizardSnapshot { uid: string; productId: string | null; ts: number; step: number; form: WizardForm; children: ChildDraft[] }
+// v3: keyed by the signed-in user so a draft never restores into another
+// account sharing the browser tab. v2 (the step-order bump) is legacy.
+const SNAP_KEY_V2 = "etsawaa:product-wizard:v2";
+const snapKey = (uid: string) => `etsawaa:product-wizard:v3:${uid}`;
+function readSnapshot(uid: string, productId: string | null, productUpdatedAt: string | null): WizardSnapshot | null {
   if (typeof window === "undefined") return null;
   // never on the first (hydrating) render of a full page load — the server had
   // no snapshot, so restoring then would not match its HTML; a language switch
   // is a client navigation, after hydration
   if (!(window as unknown as { __etsawaaHydrated?: boolean }).__etsawaaHydrated) return null;
   try {
-    const raw = window.sessionStorage.getItem(SNAP_KEY);
+    window.sessionStorage.removeItem(SNAP_KEY_V2);
+    const raw = window.sessionStorage.getItem(snapKey(uid));
     if (!raw) return null;
     const snap = JSON.parse(raw) as WizardSnapshot;
+    if (snap.uid !== uid) return null;
     if ((snap.productId ?? null) !== productId) return null;
     if (Date.now() - snap.ts > 30 * 60_000) return null;
     // the database copy is newer (edited elsewhere) — never overwrite it
@@ -103,11 +107,11 @@ function readSnapshot(productId: string | null, productUpdatedAt: string | null)
     return null;
   }
 }
-function writeSnapshot(snap: WizardSnapshot) {
-  try { window.sessionStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch { /* storage full / blocked */ }
+function writeSnapshot(uid: string, snap: WizardSnapshot) {
+  try { window.sessionStorage.setItem(snapKey(uid), JSON.stringify(snap)); } catch { /* storage full / blocked */ }
 }
-export function clearWizardSnapshot() {
-  try { window.sessionStorage.removeItem(SNAP_KEY); } catch { /* blocked */ }
+export function clearWizardSnapshot(uid: string) {
+  try { window.sessionStorage.removeItem(snapKey(uid)); } catch { /* blocked */ }
 }
 
 function axisOf(tpl: TemplateAttr[], code: string): TemplateAttr | undefined {
@@ -159,7 +163,7 @@ export function ProductWizard({
   const hasColor = Boolean(colorAttr);
   const hasSize = Boolean(axisOf(template, "size"));
   // a snapshot left by a language switch (same product, newer than the DB copy)
-  const [restored] = useState<WizardSnapshot | null>(() => (mode === "admin" ? null : readSnapshot(product?.id ?? null, product?.updated_at ?? null)));
+  const [restored] = useState<WizardSnapshot | null>(() => (mode === "admin" ? null : readSnapshot(uid, product?.id ?? null, product?.updated_at ?? null)));
   const [childList, setChildListRaw] = useState<ChildDraft[]>(() => {
     if (restored?.children?.length) return restored.children;
     const sized = Boolean(axisOf(loadedTemplate, "size"));
@@ -223,9 +227,9 @@ export function ProductWizard({
   // keep the session snapshot current (restored after a language switch)
   useEffect(() => {
     if (admin) return;
-    const id = window.setTimeout(() => writeSnapshot({ productId, ts: Date.now(), step, form, children: childList }), 250);
+    const id = window.setTimeout(() => writeSnapshot(uid, { uid, productId, ts: Date.now(), step, form, children: childList }), 250);
     return () => window.clearTimeout(id);
-  }, [admin, productId, step, form, childList]);
+  }, [admin, uid, productId, step, form, childList]);
   // a brand-new product restored before its first save: load its category template
   useEffect(() => {
     if (restored && !product && restored.form.leaf_category_id && template.length === 0) {
@@ -358,7 +362,7 @@ export function ProductWizard({
   useEffect(() => {
     if (submitter.state !== "idle" || !submitter.data || submitter.data.intent !== "submit") return;
     if (submitter.data.ok && submitter.data.redirectTo) {
-      clearWizardSnapshot();
+      clearWizardSnapshot(uid);
       setDirty(false);
       setChildrenDirty(false);
       navigate(submitter.data.redirectTo, { replace: true });
@@ -516,7 +520,9 @@ export function ProductWizard({
       weight_g: current.weight_g === "" ? null : Number(current.weight_g),
       shipping_class: current.shipping_class,
       shipping_mode: shippingBlocked ? "platform" : current.shipping_mode,
-      size_chart: hasSizeChart ? current.size_chart : null,
+      size_chart: hasSizeChart && current.size_chart
+        ? { ...current.size_chart, rows: current.size_chart.rows.slice(0, MAX_CHART_ROWS) }
+        : null,
     };
   }
 

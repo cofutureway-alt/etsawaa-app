@@ -8,10 +8,12 @@
 import { createClient } from "@supabase/supabase-js";
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const STAMP = Date.now();
-const PASSWORD = "Phase2b#12345";
+const PASSWORD = randomPassword();
 const lines = [];
 const results = [];
 const emit = (o) => { const s = typeof o === "string" ? o : JSON.stringify(o); lines.push(s); console.log(s); };
@@ -162,4 +164,6 @@ try {
   console.error("SUPPLEMENT ERROR:", error.message);
   await b.close();
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }

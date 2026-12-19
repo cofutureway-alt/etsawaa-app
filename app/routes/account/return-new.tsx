@@ -12,6 +12,7 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { ExchangePicker, type PickedReplacement } from "~/features/account/ExchangePicker";
 import { CashIcon, PackageIcon, RotateIcon } from "~/components/ui/icons";
 import { AccountReturnNewSkeleton } from "~/skeletons/account/return-new";
+export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
 /**
@@ -49,7 +50,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lang = requireLang(params);
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
-  await requirePanelAccess(client, lang, "account", request);
+  const viewer = await requirePanelAccess(client, lang, "account", request);
   const order = await getOwnOrder(client, params.number ?? "");
   if (!order) return data({ ok: false, reason: "not_found" }, { status: 404 });
   const form = await request.formData();
@@ -58,9 +59,24 @@ export async function action({ request, params }: Route.ActionArgs) {
   const itemIds = form.getAll("item_ids").map(String);
   const evidenceRaw = String(form.get("evidence") ?? "[]");
   let evidence: string[] = [];
+  // L13 F-873ccba30a / L78 X-13e2c1f9b0: bound the raw field and require at
+  // most 5 strings under the caller's own u/<uid>/ documents folder
+  if (evidenceRaw.length > 4000) return data({ ok: false, reason: "bad_evidence" }, { status: 400 });
+  const evidencePrefix = `u/${viewer.user.id}/`;
   try {
     const parsed = JSON.parse(evidenceRaw) as unknown;
-    if (Array.isArray(parsed)) evidence = parsed.filter((x): x is string => typeof x === "string");
+    if (Array.isArray(parsed)) {
+      if (parsed.length > 5) return data({ ok: false, reason: "bad_evidence" }, { status: 400 });
+      for (const item of parsed) {
+        if (
+          typeof item !== "string" || item.length > 300 || !item.startsWith(evidencePrefix)
+          || !/^[A-Za-z0-9._-]+$/.test(item.slice(evidencePrefix.length))
+        ) {
+          return data({ ok: false, reason: "bad_evidence" }, { status: 400 });
+        }
+        evidence.push(item);
+      }
+    }
   } catch { /* stays empty */ }
 
   const lines = itemIds.map((id) => ({
@@ -145,6 +161,7 @@ export default function ReturnWizard({ loaderData }: Route.ComponentProps) {
           {fetcher.data.reason === "window_expired" ? t("returns.windowExpired")
             : fetcher.data.reason === "qty_exceeded" ? t("returns.qtyExceeded")
             : fetcher.data.reason === "no_items" ? t("returns.noItems")
+            : fetcher.data.reason === "bad_evidence" ? t("returns.badEvidence")
             : fetcher.data.reason === "no_replacements" ? t("exchange.err_no_replacements")
             : fetcher.data.reason === "not_same_product" ? t("exchange.err_not_same_product")
             : fetcher.data.reason === "replacement_unavailable" ? t("exchange.err_replacement_unavailable")

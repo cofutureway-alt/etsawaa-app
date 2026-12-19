@@ -14,11 +14,11 @@ import { clientKey, rateLimit } from "~/lib/rate-limit.server";
  * Hardened: the body only IDENTIFIES variants and quantities — every price,
  * vendor, category and on-sale flag is recomputed server-side by
  * `priceCouponLines()` (the same rules `fn_create_order` applies), and the
- * RPC runs through the service client because `anon` execute on
- * `fn_apply_coupon` is revoked (20261103000012_security_hardening.sql). A
- * direct PostgREST caller can therefore no longer use this engine as a
- * discount oracle against invented prices. A fixed-window rate limit caps
- * coupon-code enumeration.
+ * RPC runs through the service client because client execute on
+ * `fn_apply_coupon` is revoked for public, anon and authenticated. A direct
+ * PostgREST caller can therefore no longer use this engine as a discount
+ * oracle against invented prices. A fixed-window rate limit caps coupon-code
+ * enumeration.
  */
 
 // Postgres accepts any 8-4-4-4-12 hex string as a uuid; zod's `.uuid()` is
@@ -72,12 +72,10 @@ export async function action({ request }: ActionFunctionArgs) {
     const lines = await priceCouponLines(admin, parsed.data.lines);
     if (lines.length === 0) return data({ ok: false, reason: "not_eligible" }, { headers });
 
-    // fn_apply_coupon enforces max_uses_per_user only when auth.uid() is set,
-    // so a signed-in caller must run it under their own session (authenticated
-    // keeps execute); guests have no per-user limit and use the service client
-    // because anon execute is revoked.
-    const engine = userId ? client : admin;
-    const { data: res, error } = await engine.rpc("fn_apply_coupon", {
+    // L46 X-28a3064434: client execute on fn_apply_coupon is revoked; this
+    // server route applies the rate limit and server-recomputed lines, and
+    // fn_create_order enforces the per-user use limit authoritatively at order time.
+    const { data: res, error } = await admin.rpc("fn_apply_coupon", {
       p_code: parsed.data.code,
       p_lines: lines,
     });

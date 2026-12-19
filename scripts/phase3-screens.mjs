@@ -8,8 +8,10 @@
 import { createClient } from "@supabase/supabase-js";
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
+import { randomPassword, trackFixtureUsers } from "./lib/test-fixtures.mjs";
 
 const svc = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const fixtures = trackFixtureUsers(svc);
 const b = await puppeteer.launch({ headless: "new", protocolTimeout: 300000, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
 const page = await b.newPage();
 page.on("dialog", (dialog) => { void dialog.accept(); });
@@ -17,7 +19,7 @@ const stamp = Date.now();
 const OUT = "evidence/phase-03/screens";
 fs.mkdirSync(OUT, { recursive: true });
 const WIDTHS = [390, 768, 1280, 1440];
-const PWD = "Vendor#12345";
+const PWD = randomPassword();
 let seq = 0;
 
 const pngBuffers = await (async () => {
@@ -397,4 +399,6 @@ try {
   } catch { /* best-effort */ }
   await b.close();
   process.exitCode = 1;
+} finally {
+  await fixtures.cleanup();
 }
