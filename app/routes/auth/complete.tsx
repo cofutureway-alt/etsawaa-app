@@ -15,6 +15,7 @@ import { safeNext } from "~/lib/auth/next";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { profileIsComplete } from "~/lib/profile-complete";
 import { acceptanceEvidence, getLegalStatus } from "~/features/legal/legal.server";
+import { clientKey, rateLimit } from "~/lib/rate-limit.server";
 import { CompleteSkeleton } from "~/skeletons/auth/complete";
 
 /**
@@ -72,6 +73,15 @@ export async function action({ request, params }: Route.ActionArgs) {
     }
     return data<CompleteActionData>({ ok: false, fieldErrors });
   }
+  // L22: limit repeated profile submissions per account (and trusted IP) so
+  // the phone unique constraint cannot be probed without bound.
+  const ip = clientKey(request);
+  if (
+    !rateLimit(`complete-profile:${viewer.user.id}`, 10, 15 * 60_000) ||
+    (ip && !rateLimit(`complete-profile-ip:${ip}`, 20, 15 * 60_000))
+  ) {
+    return data<CompleteActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
+  }
 
   if (needsTerms && legal?.terms.version) {
     const { ip, userAgent } = acceptanceEvidence(request);
@@ -85,9 +95,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     .update({ full_name: parsed.data.fullName, phone: parsed.data.phone, phone_alternate: parsed.data.phoneAlternate ?? null })
     .eq("id", viewer.user.id);
   if (error) {
-    if (/duplicate|unique/i.test(error.message)) {
-      return data<CompleteActionData>({ ok: false, fieldErrors: { phone: "phone:taken" } });
-    }
+    // L22: a duplicate phone must not be distinguishable from any other failure.
     return data<CompleteActionData>({ ok: false, formError: "generic" });
   }
   const next = safeNext(new URL(request.url).searchParams.get("next"), "");
@@ -156,7 +164,7 @@ export default function CompletePage({ loaderData }: Route.ComponentProps) {
         </div>
         {failed?.formError ? (
           <div role="alert" className="rounded-md border border-danger/40 bg-danger-soft p-3 text-sm font-bold text-danger">
-            {t("auth.errors.generic")}
+            {t(failed.formError === "rate_limited" ? "auth.errors.rateLimited" : "auth.errors.generic")}
           </div>
         ) : null}
         <fetcher.Form

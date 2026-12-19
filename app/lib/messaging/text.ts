@@ -2,10 +2,14 @@
  * SMS / WhatsApp text helpers. Pure — covered by tests/messaging.test.ts.
  */
 
-/** Fill {{variables}}; unknown ones become empty, line breaks are kept. */
+/**
+ * Fill {{variables}}; unknown ones become empty. Template line breaks are kept,
+ * but substituted values collapse newlines to spaces so user/vendor-controlled
+ * strings cannot inject extra lines into an SMS/WhatsApp message.
+ */
 export function renderText(template: string, variables: Record<string, string>): string {
   return template
-    .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => (variables[name] ?? "").replace(/\r/g, ""))
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => (variables[name] ?? "").replace(/[\r\n]+/g, " "))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

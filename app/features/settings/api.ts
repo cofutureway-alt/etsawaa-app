@@ -9,6 +9,7 @@ import { DEFAULT_DESIGN_TOKENS, parseDesignTokens, type DesignTokens } from "~/l
 
 export const SETTINGS_KEYS = {
   siteGeneral: "site.general",
+  portal: "site.portal",
   design: "settings.design",
   social: "site.social",
   contact: "site.contact",
@@ -98,9 +99,27 @@ function parseSiteGeneral(raw: unknown): SiteGeneral {
     default_locale:
       source.default_locale === "en" ? "en" : DEFAULT_SITE_GENERAL.default_locale,
     timezone: typeof source.timezone === "string" ? source.timezone : DEFAULT_SITE_GENERAL.timezone,
+    // L39: portal fields live in the non-public site.portal key, never in site.general
+    portal_url: DEFAULT_SITE_GENERAL.portal_url,
+    portal_label_ar: DEFAULT_SITE_GENERAL.portal_label_ar,
+    portal_label_en: DEFAULT_SITE_GENERAL.portal_label_en,
+  };
+}
+
+export type PortalSettings = Pick<SiteGeneral, "portal_url" | "portal_label_ar" | "portal_label_en">;
+
+export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
+  portal_url: DEFAULT_SITE_GENERAL.portal_url,
+  portal_label_ar: DEFAULT_SITE_GENERAL.portal_label_ar,
+  portal_label_en: DEFAULT_SITE_GENERAL.portal_label_en,
+};
+
+function parsePortal(raw: unknown): PortalSettings {
+  const source = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
     portal_url: typeof source.portal_url === "string" && /^https:\/\/[^\s]+$/.test(source.portal_url.trim()) ? source.portal_url.trim() : "",
-    portal_label_ar: typeof source.portal_label_ar === "string" && source.portal_label_ar.trim() ? source.portal_label_ar.trim().slice(0, 40) : DEFAULT_SITE_GENERAL.portal_label_ar,
-    portal_label_en: typeof source.portal_label_en === "string" && source.portal_label_en.trim() ? source.portal_label_en.trim().slice(0, 40) : DEFAULT_SITE_GENERAL.portal_label_en,
+    portal_label_ar: typeof source.portal_label_ar === "string" && source.portal_label_ar.trim() ? source.portal_label_ar.trim().slice(0, 40) : DEFAULT_PORTAL_SETTINGS.portal_label_ar,
+    portal_label_en: typeof source.portal_label_en === "string" && source.portal_label_en.trim() ? source.portal_label_en.trim().slice(0, 40) : DEFAULT_PORTAL_SETTINGS.portal_label_en,
   };
 }
 
@@ -182,6 +201,28 @@ export function clearPublicSettingsCache(): void {
   cachedSettings = null;
 }
 
+/**
+ * L39: team-only portal link settings. Returns null when the read fails so an
+ * admin form never saves blank values over real data.
+ */
+export async function loadPortalSettings(client: SupabaseClient | null): Promise<PortalSettings | null> {
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from("settings")
+      .select("key, value")
+      .eq("key", SETTINGS_KEYS.portal)
+      .maybeSingle();
+    if (error) throw error;
+    return parsePortal(data?.value);
+  } catch (error) {
+    console.warn(
+      `[settings] portal settings read failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
 export interface SaveSettingsInput {
   site?: SiteGeneral;
   design?: DesignTokens;
@@ -196,7 +237,12 @@ export async function saveSettings(
   input: SaveSettingsInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const rows = [] as Array<{ key: string; value: unknown }>;
-  if (input.site) rows.push({ key: SETTINGS_KEYS.siteGeneral, value: input.site });
+  if (input.site) {
+    // L39: portal fields are stored in the non-public site.portal key.
+    const { portal_url, portal_label_ar, portal_label_en, ...general } = input.site;
+    rows.push({ key: SETTINGS_KEYS.siteGeneral, value: general });
+    rows.push({ key: SETTINGS_KEYS.portal, value: { portal_url, portal_label_ar, portal_label_en } });
+  }
   if (input.design) rows.push({ key: SETTINGS_KEYS.design, value: input.design });
   if (rows.length === 0) return { ok: true };
   const { error } = await client

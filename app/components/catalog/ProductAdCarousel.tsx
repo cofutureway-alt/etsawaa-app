@@ -10,7 +10,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { BANNER_SIZES } from "~/components/catalog/FitBanner";
 import { sendAdEvent } from "~/features/ads/ad-tracking";
-import { AdView } from "~/features/ads/AdView";
+import { AdView, safeAdLink } from "~/features/ads/AdView";
 import { ChevronLeftIcon, ChevronRightIcon } from "~/components/ui/icons";
 
 export interface ProductPageBanner {
@@ -74,7 +74,7 @@ export function ProductAdCarousel({ banners, lang }: { banners: ProductPageBanne
                 loading="lazy"
                 className={`block size-full object-cover select-none ${reduced ? "" : "transition-transform duration-[6000ms] ease-out"} ${i === index && !reduced ? "scale-[1.04]" : "scale-100"}`} />
             );
-            const link = b.link_url?.trim() ?? "";
+            const link = safeAdLink(b.link_url) ?? "";
             const onClick = () => { if (b.campaign) sendAdEvent(b.campaign, "click", "product_page"); };
             return (
               <AdView key={b.id} ad={b.campaign ? { id: b.campaign, placement: "product_page" } : null} enabled={i === index} className="relative h-full w-full shrink-0" role="group" aria-roledescription="slide"

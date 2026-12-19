@@ -92,10 +92,11 @@ export async function action({ request, params }: Route.ActionArgs) {
       return data<ResendActionData>({ ok: false, reason: "rate_limited" });
     }
     const { error } = await client.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${getSiteUrl(request.url)}/${lang}/auth/verify` } });
-    if (error && /rate|too many|wait/i.test(error.message)) {
-      return data<ResendActionData>({ ok: false, reason: "rate_limited" });
-    }
-    return data<ResendActionData>(error ? { ok: false, reason: "failed" } : { ok: true });
+    // L97: the app-level caps above are the only visible limits; GoTrue's
+    // answer (unknown/already-confirmed/rate-limited) must not reveal whether
+    // an account exists, so log it server-side and return the same success.
+    if (error) console.error("[verify] resend failed", { status: error.status, message: error.message });
+    return data<ResendActionData>({ ok: true });
   }
 
   const email = String(form.get("email") ?? "");

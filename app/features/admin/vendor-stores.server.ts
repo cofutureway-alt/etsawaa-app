@@ -9,6 +9,7 @@ import { loadRouting, routeFor, sendText } from "~/lib/messaging/dispatch.server
 import { egpToPiastres } from "~/lib/money";
 import { can } from "~/lib/permissions";
 import { normalizeEgyptianPhone } from "~/lib/phone";
+import { isRateLimited, rateLimit, recordHit } from "~/lib/rate-limit.server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import {
   REMINDER_CHANNELS, graceDateTimestamp, reminderKind, storeDate, uuid, vendorSelection,
@@ -55,6 +56,20 @@ function interpolate(template: string, values: Record<string, string>) {
   return template.replace(/{{(\w+)}}/g, (_, key: string) => values[key] ?? "");
 }
 
+export const REMINDER_ACTOR_LIMIT = 200;
+export const REMINDER_ACTOR_WINDOW_MS = 15 * 60_000;
+export const REMINDER_RECIPIENT_WINDOW_MS = 12 * 60 * 60_000;
+
+/** Cumulative reminder quota: one reminder per recipient+template per 12h, capped per actor. */
+export function claimReminderSend(actorId: string, recipientId: string, templateKey: string): boolean {
+  const recipientKey = `vendor-reminder:recipient:${recipientId}:${templateKey}`;
+  const actorKey = `vendor-reminder:actor:${actorId}`;
+  if (isRateLimited(recipientKey, 1) || isRateLimited(actorKey, REMINDER_ACTOR_LIMIT)) return false;
+  if (!rateLimit(recipientKey, 1, REMINDER_RECIPIENT_WINDOW_MS)) return false;
+  recordHit(actorKey, REMINDER_ACTOR_WINDOW_MS);
+  return true;
+}
+
 async function sendReminders(client: SupabaseClient, viewer: Viewer, request: Request, ids: string[], channel: ReminderChannel) {
   requirePermission(viewer, ["vendors.review", "vendors.verify"]);
   const admin = getSupabaseAdminClient();
@@ -63,6 +78,7 @@ async function sendReminders(client: SupabaseClient, viewer: Viewer, request: Re
   const { rows } = await vendorDirectory(client, { p_export: true, p_ids: ids });
   const routing = channel === "whatsapp" ? await loadRouting(admin) : undefined;
   const site = (process.env.SITE_URL ?? new URL(request.url).origin).replace(/\/$/, "");
+  let limited = 0;
   const send = async (row: StoreDirectoryRow) => {
     const kind = reminderKind(row);
     if (!kind || !(kind === "completion" ? scope.review : scope.verify)) return false;
@@ -74,11 +90,16 @@ async function sendReminders(client: SupabaseClient, viewer: Viewer, request: Re
     const subject = ar[`stores.reminder.${kind}.subject`];
     const body = interpolate(ar[`stores.reminder.${kind}.body`], vars);
     const phone = normalizeEgyptianPhone(row.owner_phone ?? "");
+    const eligible = channel === "email" ? Boolean(row.owner_email) : phone.ok;
+    if (eligible && !claimReminderSend(viewer.user.id, row.owner_id ?? row.id, key)) {
+      limited += 1;
+      return false;
+    }
     let status = "missing_contact";
     try {
-      if (channel === "email" && row.owner_email) {
+      if (channel === "email" && eligible) {
         status = (await sendEmail(admin, {
-          to: row.owner_email, templateKey: `event:${key}`, locale: "ar", force: true,
+          to: row.owner_email!, templateKey: `event:${key}`, locale: "ar",
           variables: { title: subject, body, link: vars.link },
         })).status;
       } else if (channel !== "email" && phone.ok) {
@@ -102,6 +123,7 @@ async function sendReminders(client: SupabaseClient, viewer: Viewer, request: Re
     const results = await Promise.all(rows.slice(start, start + 5).map(send));
     changed += results.filter(Boolean).length;
   }
+  if (changed === 0 && limited > 0) return data<StoreActionResult>({ ok: false, error: "rate_limited" }, { status: 429 });
   return data<StoreActionResult>({ ok: changed > 0, changed, failed: ids.length - changed });
 }
 

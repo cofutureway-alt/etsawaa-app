@@ -81,7 +81,9 @@ export async function loadCheckoutPage(request: Request, params: { lang?: string
 
   const url = new URL(request.url);
   const govId = url.searchParams.get("governorate_id");
-  const quote = await loadCheckoutQuote(client, viewer.user.id, {
+  // L46 X-28a3064434: coupon validation runs through the service client
+  // (direct client execute on fn_apply_coupon is revoked).
+  const quote = await loadCheckoutQuote(getSupabaseAdminClient() ?? client, viewer.user.id, {
     governorateId: govId ? Number(govId) : null,
     areaId: null,
     couponCode: url.searchParams.get("coupon"),
@@ -127,7 +129,7 @@ export async function checkoutAction(request: Request, params: { lang?: string }
   if (intent === "quote") {
     const govId = Number(form.get("governorate_id") ?? 0) || null;
     const coupon = (form.get("coupon_code") as string) || null;
-    const quote = await loadCheckoutQuote(client, viewer.user.id, {
+    const quote = await loadCheckoutQuote(getSupabaseAdminClient() ?? client, viewer.user.id, {
       governorateId: govId, areaId: null, couponCode: coupon,
     });
     return { ok: true, quote: JSON.parse(JSON.stringify(quote)) as CheckoutQuote };
@@ -135,8 +137,9 @@ export async function checkoutAction(request: Request, params: { lang?: string }
 
   /* ---- place the order: fn_create_order is the only authority ---- */
   if (intent === "place") {
-    const { data: legal } = await client.rpc("fn_legal_status");
-    if ((legal as { terms?: { accepted?: boolean } } | null)?.terms?.accepted === false) {
+    const { data: legal, error: legalError } = await client.rpc("fn_legal_status");
+    // L4 F-701ad3135b: fail closed when Terms acceptance cannot be confirmed
+    if (legalError || (legal as { terms?: { accepted?: boolean } } | null)?.terms?.accepted !== true) {
       return data({ ok: false, reason: "terms_required" }, { status: 403 });
     }
     const method = String(form.get("payment_method") ?? "");

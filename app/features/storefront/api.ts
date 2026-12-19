@@ -693,8 +693,9 @@ export async function getProductPage(client: SupabaseClient, rawSlug: string): P
   // variants to list their group ids; the live event joins this round too)
   const [mediaRes, variantsRes, pavRes, reviewsRes, brandRes, groupRes, event] = await Promise.all([
     client.from("product_media").select("id, kind, path").eq("product_id", base.id).order("position"),
+    // L91 F-f351a70b15: capped read — fn_save_children keeps products at 200 variants
     client.from("variants").select("id, sku, option_key, option_ids, price_piastres, sale_price_piastres, stock, image_path, is_active, group_id, sale_starts_at, sale_ends_at")
-      .eq("product_id", base.id).is("deleted_at", null).eq("is_active", true).order("created_at"),
+      .eq("product_id", base.id).is("deleted_at", null).eq("is_active", true).order("created_at").limit(200),
     // !inner + is(deleted_at, null): a soft-deleted attribute must disappear
     // from the public spec table, not linger because the product still has rows.
     client.from("product_attribute_values").select(

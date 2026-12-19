@@ -78,7 +78,7 @@ async function runTick(): Promise<void> {
       if (!route.email || !emailOn) status = "email_off";
       else if (!hasTemplate.has(key)) status = "no_template";
       else if (!person?.email) status = "no_email";
-      else status = (await sendEmail(admin, { to: person.email, templateKey: key, locale, variables, force: true })).status;
+      else status = (await sendEmail(admin, { to: person.email, templateKey: key, locale, variables })).status;
       // Preserve the existing one-attempt text channel; email retries must not resend SMS.
       if ((route.sms || route.whatsapp) && row.email_attempts === 1) {
         const phone = (await orderPhone(admin, row.payload, audience)) ?? person?.phone ?? null;

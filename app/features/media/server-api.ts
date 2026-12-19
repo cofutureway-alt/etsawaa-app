@@ -181,7 +181,12 @@ export async function uploadMedia(
   const rejectCode = validateUpload({ type: file.type, size: file.size, name: file.name }, mediaSettings);
   if (rejectCode) throw new Error(rejectCode);
   // virus scan (fail-closed) + images re-encoded to WebP before anything is stored
-  const out = await processUpload(new Uint8Array(await file.arrayBuffer()), normalizeMime(file.type, file.name), file.name);
+  const out = await processUpload(
+    new Uint8Array(await file.arrayBuffer()),
+    normalizeMime(file.type, file.name),
+    file.name,
+    mediaSettings.max_dimensions_px,
+  );
   const path = processedObjectPath(uid, out.ext);
   const storage = getSupabaseAdminClient();
   if (!storage) throw new Error("upload_failed");

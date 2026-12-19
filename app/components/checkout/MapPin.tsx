@@ -46,6 +46,35 @@ interface LeafMarkerLike {
 let L: LeafLike | null = null;
 let cssLoaded = false;
 
+export const PHOTON_RESPONSE_LIMIT = 64 * 1024;
+
+/** Read a response stream with a hard byte cap before parsing JSON (L87). */
+export async function readJsonLimited(res: Response, limit = PHOTON_RESPONSE_LIMIT): Promise<unknown> {
+  const declared = res.headers.get("content-length");
+  if (declared !== null && Number(declared) > limit) throw new Error("response_too_large");
+  if (!res.body) throw new Error("empty_response");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("response_too_large");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  text += decoder.decode();
+  return JSON.parse(text);
+}
+
 /** Leaflet's stylesheet is REQUIRED for panes/tiles to position correctly — without
  *  it every tile piles up and the map looks like overlapping fragments. Loaded
  *  together with the library (client-only, idempotent). */
@@ -93,7 +122,7 @@ export function MapPin({
     try {
       const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=${lang}&limit=1`);
       if (!res.ok) return;
-      const body = (await res.json()) as {
+      const body = (await readJsonLimited(res)) as {
         features?: Array<{ properties?: { name?: string; street?: string; district?: string; city?: string } }>;
       };
       const p = body.features?.[0]?.properties;

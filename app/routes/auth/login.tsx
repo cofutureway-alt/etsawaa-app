@@ -10,7 +10,7 @@ import type { z } from "zod";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { loginSchema } from "~/features/auth/schemas";
 import { resolveEmailFromPhone } from "~/features/auth/phone-email.server";
-import { clientKey } from "~/lib/rate-limit.server";
+import { clientKey, rateLimit } from "~/lib/rate-limit.server";
 import { reserveLoginAttempt } from "~/lib/auth/login-throttle.server";
 import { sameOriginRequest } from "~/lib/locale-preference.server";
 import { Button, Card, CardBody, Input, AlertIcon } from "~/components/ui";
@@ -67,25 +67,39 @@ export async function action({ request, params }: Route.ActionArgs) {
   // cannot skip it) and refunded on success. The hard cap is per account AND
   // client IP, so a third party cannot lock the owner out; the account-only
   // and per-IP caps are loose. Supabase Auth still throttles too.
-  const reservation = reserveLoginAttempt(identifier.value, clientKey(request));
-  if (!reservation.allowed) {
-    return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
-  }
+  const ip = clientKey(request);
   let email: string;
   if (identifier.kind === "email") {
     email = identifier.value;
   } else {
     const resolved = await resolveEmailFromPhone(identifier.value);
     if (!resolved) {
+      // No account to key on: still consume the client-IP attempt bucket as a
+      // failed login, then reject as before.
+      const unknown = reserveLoginAttempt(identifier.value, ip);
+      if (!unknown.allowed) return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
       return data<LoginActionData>({ ok: false, formError: "invalid" });
     }
     email = resolved;
+  }
+  // L29: key the throttle on the resolved account email so email and phone
+  // aliases share one failure budget.
+  const reservation = reserveLoginAttempt(email, ip);
+  if (!reservation.allowed) {
+    return data<LoginActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
   }
 
   const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) {
     if (error.message === "Email not confirmed") {
       reservation.refund(); // the password was right
+      // L96: apply the same resend caps as the verify screen before resending.
+      if (
+        !rateLimit(`otp-resend:email:${email.trim().toLowerCase()}`, 3, 5 * 60_000) ||
+        (ip && !rateLimit(`otp-resend:ip:${ip}`, 20, 5 * 60_000))
+      ) {
+        return data<LoginActionData>({ ok: false, formError: "resend_limited" }, { status: 429 });
+      }
       // Send a fresh OTP and route to the verify screen (US-04 edge).
       await client.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${getSiteUrl(request.url)}/${lang}/auth/verify` } });
       throw redirect(`/${lang}/auth/verify?email=${encodeURIComponent(email)}&fresh=1&sent=${Date.now()}`);
@@ -107,6 +121,7 @@ const ERROR_MESSAGE_KEYS: Record<string, string> = {
   db_not_connected: "auth.errors.generic",
   blocked: "auth.login.blocked",
   rate_limited: "auth.login.rateLimited",
+  resend_limited: "auth.errors.rateLimited",
 };
 
 export default function LoginPage({ loaderData }: Route.ComponentProps) {

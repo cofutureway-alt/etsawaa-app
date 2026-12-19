@@ -54,6 +54,11 @@ export const meta = ({ data }: Route.MetaArgs) => {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^(\+?2)?01[0125][0-9]{8}$/;
 const MESSAGE_MAX = 3000;
+/** L33: the form carries text fields only (attachments live in storage) — 64 KiB is plenty. */
+const MAX_CONTACT_BODY_BYTES = 64 * 1024;
+const MAX_ATTACHMENTS_JSON_BYTES = 8 * 1024;
+const ACK_RECIPIENT_QUOTA = 5;
+const ACK_RECIPIENT_WINDOW_MS = 24 * 60 * 60_000;
 
 type ActionData = { ok: boolean; reason?: string };
 
@@ -63,11 +68,20 @@ export async function action({ request, params }: ActionFunctionArgs) {
   if (!client) return { ok: false, reason: "db" } satisfies ActionData;
   const { getSupabaseAdminClient } = await import("~/lib/supabase/admin");
   const { clientKey, rateLimit } = await import("~/lib/rate-limit.server");
+  const { boundedFormData } = await import("~/lib/media-pipeline.server");
   const admin = getSupabaseAdminClient();
   if (!admin) return { ok: false, reason: "db" } satisfies ActionData;
-  if (!rateLimit(`contact:${clientKey(request) ?? "anon"}`, 6, 10 * 60_000)) return { ok: false, reason: "rate" } satisfies ActionData;
+  // L32/L34: no trusted IP → skip the per-IP bucket instead of sharing "contact:anon";
+  // a shared ceiling still bounds a flood across clients.
+  const ip = clientKey(request);
+  if (ip && !rateLimit(`contact:ip:${ip}`, 6, 10 * 60_000)) return { ok: false, reason: "rate" } satisfies ActionData;
+  if (!rateLimit("contact:global", 300, 10 * 60_000)) return { ok: false, reason: "rate" } satisfies ActionData;
 
-  const form = await request.formData();
+  // L33: bound the request body before form parsing.
+  const parsedForm = await boundedFormData(request, MAX_CONTACT_BODY_BYTES);
+  if (parsedForm.tooLarge) return { ok: false, reason: "files" } satisfies ActionData;
+  const form = parsedForm.form;
+  if (!form) return { ok: false, reason: "db" } satisfies ActionData;
   const kind = form.get("kind") === "vendor" ? "vendor" : "customer";
   const name = String(form.get("name") ?? "").trim();
   const email = String(form.get("email") ?? "").trim();
@@ -81,7 +95,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
   if (name.length < 3 || name.length > 80) return { ok: false, reason: "name" } satisfies ActionData;
   if (email.length > 254 || /[,;<>"]/.test(email) || !EMAIL_RE.test(email)) return { ok: false, reason: "email" } satisfies ActionData;
-  if (phone && !PHONE_RE.test(phone.replace(/[\s-]/g, ""))) return { ok: false, reason: "phone" } satisfies ActionData;
+  if (phone && (phone.length > 20 || !PHONE_RE.test(phone.replace(/[\s-]/g, "")))) return { ok: false, reason: "phone" } satisfies ActionData;
   if (!topics.includes(topic)) return { ok: false, reason: "topic" } satisfies ActionData;
   if (subject.length < 3 || subject.length > 120) return { ok: false, reason: "subject" } satisfies ActionData;
   if (message.length < 10 || message.length > MESSAGE_MAX) return { ok: false, reason: "message" } satisfies ActionData;
@@ -89,7 +103,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
   // attachments: only objects this flow created, with their REAL stored size
   let declared: ContactAttachment[] = [];
-  try { declared = JSON.parse(String(form.get("attachments") ?? "[]")) as ContactAttachment[]; } catch { declared = []; }
+  const rawAttachments = String(form.get("attachments") ?? "[]");
+  if (rawAttachments.length > MAX_ATTACHMENTS_JSON_BYTES) return { ok: false, reason: "files" } satisfies ActionData;
+  try { declared = JSON.parse(rawAttachments) as ContactAttachment[]; } catch { declared = []; }
   if (!Array.isArray(declared) || declared.length > CONTACT_LIMITS.maxFiles) return { ok: false, reason: "files" } satisfies ActionData;
   const attachments: ContactAttachment[] = [];
   let images = 0, videos = 0;
@@ -159,6 +175,13 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const locale = lang === "en" ? "en" : "ar";
   const siteName = locale === "ar" ? "إتسوء" : "Etsawaa";
   const teamLocale = await recipientLocale(admin, teamTo, byKey.get("site.general")?.default_locale === "en" ? "en" : "ar");
+  // L93: per normalized recipient + template acknowledgement quota (in-memory, per instance);
+  // a durable DB quota is an owner decision. The team email is unaffected.
+  const ackAllowed = rateLimit(
+    `email-quota:contact_ack:${email.toLowerCase()}`,
+    ACK_RECIPIENT_QUOTA,
+    ACK_RECIPIENT_WINDOW_MS,
+  );
   const results = await Promise.all([
     EMAIL_RE.test(teamTo) ? sendEmail(admin, {
       to: teamTo, templateKey: "contact_received", locale: teamLocale,
@@ -168,7 +191,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
         link: `${site}/${teamLocale}/admin/contact/${row.id}`,
       },
     }) : Promise.resolve({ status: "skipped" as const }),
-    sendEmail(admin, { to: email, templateKey: "contact_ack", locale, variables: { name, subject, site_name: siteName } }),
+    ackAllowed
+      ? sendEmail(admin, { to: email, templateKey: "contact_ack", locale, variables: { name, subject, site_name: siteName } })
+      : Promise.resolve({ status: "skipped" as const }),
   ]);
   await admin.from("contact_messages").update({ email_status: results.map((r) => r.status).join(",") }).eq("id", row.id);
   return { ok: true } satisfies ActionData;

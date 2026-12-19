@@ -86,13 +86,22 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const input = parsed.data;
   // a number on a CONFIRMED account can't be reused (unconfirmed holders are released by the sign-up trigger)
-  const phoneCheck = await checkSignupPhone(request, input.phone, getSupabaseAdminClient());
+  const admin = getSupabaseAdminClient();
+  const phoneCheck = await checkSignupPhone(request, input.phone, admin);
   if (phoneCheck === "rate_limited") return data<RegisterActionData>({ ok: false, formError: "rate_limited" }, { status: 429 });
   if (phoneCheck === "unavailable") return data<RegisterActionData>({ ok: false, formError: "db_not_connected" }, { status: 503 });
   if (phoneCheck === "taken") {
     return data<RegisterActionData>({ ok: false, fieldErrors: { phone: "phone:taken" } });
   }
   const siteUrl = process.env.SITE_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;
+  // L30/L31: existing and unused addresses share this one public response.
+  const verifyRedirect = (): RegisterActionData => {
+    const redirectTo = `/${lang}/auth/verify?email=${encodeURIComponent(input.email)}&sent=${Date.now()}${
+      vendorIntent ? `&next=${encodeURIComponent(`/${lang}/vendor/onboarding`)}` : ""
+    }`;
+    if (isDocumentPost) throw redirect(redirectTo);
+    return { ok: true as const, redirectTo };
+  };
   const { data: signed, error } = await client.auth.signUp({
     email: input.email,
     password: input.password,
@@ -101,9 +110,6 @@ export async function action({ request, params }: Route.ActionArgs) {
         full_name: `${input.firstName} ${input.lastName}`.trim(),
         phone_e164: input.phone,
         locale: lang,
-        terms_accepted_at: new Date().toISOString(),
-        // recorded in legal_acceptances by the sign-up trigger (version + evidence)
-        ...(currentTerms ? { terms_version: currentTerms.version, terms_ip: acceptanceEvidence(request).ip, terms_ua: acceptanceEvidence(request).userAgent } : {}),
         ...(vendorIntent ? { signup_intent: "vendor" } : {}),
       },
       emailRedirectTo: `${siteUrl}/${lang}/auth/verify?email=${encodeURIComponent(input.email)}`,
@@ -111,18 +117,13 @@ export async function action({ request, params }: Route.ActionArgs) {
   });
   if (error) {
     if (/already registered|already exists/i.test(error.message)) {
-      return data<RegisterActionData>({ ok: false, formError: vendorIntent ? "email_exists_vendor" : "email_exists" });
+      // L30/L31: same public response as an unused address.
+      return verifyRedirect();
     }
     // Signing up again with an address that is still waiting for its code: the
     // auth server re-sends the code, but at most once a minute — inside that
     // minute a code was JUST sent, so go to the code screen instead of failing.
-    if (/security purposes|only request this after/i.test(error.message)) {
-      const again = `/${lang}/auth/verify?email=${encodeURIComponent(input.email)}&sent=${Date.now()}${
-        vendorIntent ? `&next=${encodeURIComponent(`/${lang}/vendor/onboarding`)}` : ""
-      }`;
-      if (isDocumentPost) throw redirect(again);
-      return { ok: true as const, redirectTo: again };
-    }
+    if (/security purposes|only request this after/i.test(error.message)) return verifyRedirect();
     // too many codes asked for from this server in a short time
     if (error.status === 429 || /rate limit/i.test(error.message)) {
       return data<RegisterActionData>({ ok: false, formError: "rate_limited" });
@@ -130,21 +131,34 @@ export async function action({ request, params }: Route.ActionArgs) {
     console.error("[register] signUp failed", { status: error.status, code: (error as { code?: string }).code, message: error.message });
     return data<RegisterActionData>({ ok: false, formError: "generic" });
   }
-  // With email confirmation on, signing up again with an address that is ALREADY
-  // confirmed is not an error: the auth server answers with a stand-in user that
-  // has no identities and sends no email. Say so instead of waiting for a code.
+  // With email confirmation on, signing up again with an address that is
+  // ALREADY confirmed is not an error: the auth server answers with a
+  // stand-in user that has no identities and sends no email. It gets the same
+  // response as a fresh signup (L30/L31).
   if (signed.user && Array.isArray(signed.user.identities) && signed.user.identities.length === 0) {
-    return data<RegisterActionData>({ ok: false, formError: vendorIntent ? "email_exists_vendor" : "email_exists" });
+    return verifyRedirect();
+  }
+
+  // L62/L105/L106: record Terms acceptance with server-observed evidence after
+  // signUp. handle_new_user no longer trusts raw_user_meta_data for legal proof.
+  if (currentTerms && admin && signed.user && (signed.user.identities?.length ?? 0) > 0) {
+    const { ip, userAgent } = acceptanceEvidence(request);
+    const { error: legalError } = await admin.from("legal_acceptances").upsert({
+      user_id: signed.user.id,
+      document_id: currentTerms.id,
+      kind: "terms",
+      version: currentTerms.version,
+      context: "signup",
+      ip,
+      user_agent: userAgent,
+    }, { onConflict: "user_id,document_id", ignoreDuplicates: true });
+    if (legalError) console.error("[register] legal acceptance insert failed", legalError.message);
   }
 
   // The auth server now emails the 6-digit code (Supabase SMTP → Resend).
   // The welcome email waits until the code is verified (verify action).
   // `sent` lets the verify page keep its resend countdown across refreshes.
-  const redirectTo = `/${lang}/auth/verify?email=${encodeURIComponent(input.email)}&sent=${Date.now()}${
-    vendorIntent ? `&next=${encodeURIComponent(`/${lang}/vendor/onboarding`)}` : ""
-  }`;
-  if (isDocumentPost) throw redirect(redirectTo);
-  return { ok: true as const, redirectTo };
+  return verifyRedirect();
 }
 
 const FORM_ERRORS: Record<string, string> = {

@@ -25,10 +25,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       const reason = /already|exists|linked/i.test(oauthError) ? "taken" : "cancelled";
       return redirect(`${back}?google=${reason}`, { headers });
     }
-    if (code) {
-      const { error } = await client.auth.exchangeCodeForSession(code);
-      if (error) return redirect(`${back}?google=failed`, { headers });
-    }
+    // L28: only a real code exchange in this request can reach the unlink
+    // check; a bare cross-site GET with the session cookie must not unlink.
+    if (!code) return redirect(`${back}?google=cancelled`, { headers });
+    const { error } = await client.auth.exchangeCodeForSession(code);
+    if (error) return redirect(`${back}?google=failed`, { headers });
     const { data: linked } = await client.auth.getUser();
     const me = linked?.user;
     if (!me) return redirect(`/${lang}/auth/login`, { headers });

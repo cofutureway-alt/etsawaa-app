@@ -5,7 +5,11 @@ import { getViewer } from "~/lib/auth/guards";
 import { validateUpload } from "~/lib/media.shared";
 import { isSafeFilterValue } from "~/lib/postgrest";
 import * as api from "~/features/media/server-api";
-import { UploadRejected } from "~/lib/media-pipeline.server";
+import { boundedFormData, UploadRejected } from "~/lib/media-pipeline.server";
+import { clientSwitch } from "~/lib/supabase/request-scope";
+
+/** One file per request (max 50 MB in media settings) plus multipart overhead. */
+const MAX_LIBRARY_BODY_BYTES = 51 * 1024 * 1024;
 
 /**
  * /api/media-library — the authorized half of the media picker.
@@ -29,6 +33,10 @@ async function guard(request: Request) {
   if (!client) return { error: data({ ok: false, reason: "db_unavailable" }, { status: 503 }) };
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   if (!viewer) return { error: data({ ok: false, reason: "unauthorized" }, { status: 401 }) };
+  // L17: the media library is a vendor/admin tool; customers only use /api/upload.
+  if (viewer.profile.role === "customer") {
+    return { error: data({ ok: false, reason: "forbidden" }, { status: 403 }) };
+  }
   return { client, uid: viewer.user.id };
 }
 
@@ -69,7 +77,11 @@ export async function action({ request }: ActionFunctionArgs) {
   if ("error" in g) return g.error;
 
   try {
-    const form = await request.formData();
+    // L15: cap the aggregate body while reading, before multipart parsing.
+    const parsedForm = await boundedFormData(request, MAX_LIBRARY_BODY_BYTES);
+    if (parsedForm.tooLarge) return data({ ok: false, reason: "too_large" }, { status: 413 });
+    const form = parsedForm.form;
+    if (!form) return data({ ok: false, reason: "bad_request" }, { status: 400 });
     const op = String(form.get("op") ?? "");
 
     switch (op) {
@@ -123,6 +135,10 @@ export async function action({ request }: ActionFunctionArgs) {
         const bucket = String(form.get("bucket") ?? "media");
         if (!api.isMediaBucket(bucket)) {
           return data({ ok: false, reason: "bad_bucket" }, { status: 400 });
+        }
+        // L16: a switched session must not write private documents (mirrors /api/upload).
+        if (bucket === "documents" && clientSwitch(g.client)) {
+          return data({ ok: false, reason: "switch_blocked" }, { status: 403 });
         }
         // The browser pre-check (media-ui) is advisory; re-validate here so
         // the mime allowlist and per-kind size cap hold even for a crafted

@@ -22,7 +22,7 @@ import { accountSwitchMiddleware } from "~/lib/account-switch-middleware.server"
 import { readSwitchCookie } from "~/lib/account-switch.server";
 import { AccountSwitchWidget } from "~/components/layout/AccountSwitchWidget";
 import { getI18n, dirFor, ensureLocale, isLocale, DEFAULT_LOCALE, type Locale } from "~/lib/i18n/config";
-import { loadPublicSettings } from "~/features/settings/api";
+import { loadPortalSettings, loadPublicSettings } from "~/features/settings/api";
 import { tokensToCss } from "~/lib/tokens";
 import { ToastProvider } from "~/components/ui";
 import { NavigationProgress } from "~/components/layout/NavigationProgress";
@@ -76,7 +76,9 @@ export async function loader({ request }: Route.LoaderArgs) {
     ? { id: open.id, name_ar: open.name_ar, name_en: open.name_en }
     : null;
   const team = role === "admin" || role === "staff";
-  const site = team ? settings.site : { ...settings.site, portal_url: "", portal_label_ar: "", portal_label_en: "" };
+  // L39: portal_url and labels live in the non-public site.portal key
+  const portal = team ? await loadPortalSettings(client) : null;
+  const site = team ? { ...settings.site, ...(portal ?? {}) } : { ...settings.site, portal_url: "", portal_label_ar: "", portal_label_en: "" };
   const teamMailUrl = team ? "https://mail.etsawaa.com" : "";
   return data({
     locale,

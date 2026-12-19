@@ -8,6 +8,7 @@ import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
 import { normalizeEgyptianPhone } from "~/lib/phone";
 import { passwordSchema } from "~/features/auth/schemas";
+import { rateLimit } from "~/lib/rate-limit.server";
 import { Input } from "~/components/ui/Input";
 import { Button } from "~/components/ui/Button";
 import { MediaImg } from "~/components/catalog/MediaImg";
@@ -113,6 +114,10 @@ export async function action({ request, params }: Route.ActionArgs) {
     // previously accepted any 8 characters, bypassing passwordSchema.
     if (!passwordSchema.safeParse(next).success) {
       return data({ ok: false, reason: "weak" }, { status: 400 });
+    }
+    // L12: cap current-password tries per account, like admin backups.
+    if (!rateLimit(`profile-pw:${viewer.user.id}`, 5, 15 * 60_000)) {
+      return data({ ok: false, reason: "rate_limited" }, { status: 429 });
     }
     // verify the current password by signing in with it
     const { error: signInError } = await client.auth.signInWithPassword({
@@ -257,6 +262,7 @@ export default function ProfilePage({ loaderData }: Route.ComponentProps) {
           <p role="alert" className="mt-2 text-sm text-danger">
             {fetcher.data.reason === "wrong_current" ? t("profile.wrongCurrent")
               : fetcher.data.reason === "weak" ? t("profile.weakPassword")
+              : fetcher.data.reason === "rate_limited" ? t("bk.error.too_many")
               : t("profile.failed")}
           </p>
         ) : null}

@@ -7,7 +7,8 @@ import { useFetcher } from "react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
-import { requirePanelAccess } from "~/lib/auth/guards";
+import { requirePanelAccess, requirePermission } from "~/lib/auth/guards";
+import { rateLimit } from "~/lib/rate-limit.server";
 import { requireLang } from "~/lib/lang.server";
 import { Button } from "~/components/ui/Button";
 import { Card, CardBody, CardHeader } from "~/components/ui";
@@ -111,11 +112,15 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db" }, { status: 503 });
   const viewer = await requirePanelAccess(client, lang, "admin", request);
+  requirePermission(viewer, "settings.sections");
   const form = await request.formData();
 
   if (form.get("intent") === "test_email") {
     const to = viewer.user.email;
     if (!to) return data({ ok: false, reason: "no_email" }, { status: 400 });
+    if (!rateLimit(`sections-test-email:${viewer.user.id}`, 5, 60_000)) {
+      return data({ ok: false, reason: "rate_limited" }, { status: 429 });
+    }
     const res = await sendEmail(getSupabaseAdminClient(), {
       to, templateKey: "welcome", locale: lang === "en" ? "en" : "ar",
       variables: { name: viewer.profile.full_name || to, first_name: (viewer.profile.full_name || "").split(" ")[0] || to, site_name: lang === "en" ? "Etsawaa" : "إتسوء", site_url: getSiteUrl(request.url) },

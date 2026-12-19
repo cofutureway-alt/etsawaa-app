@@ -226,7 +226,8 @@ test("phone recovery email fallback uses the same reply and applies its limit be
   found = false;
   assert.deepEqual(await request(), issued);
   assert.deepEqual(await request(), issued);
-  assert.deepEqual((await request()).data, { ok: false, formError: "too_many" });
+  // L24: per-account/per-alias send caps are soft — the reply stays the same and no extra mail goes out.
+  assert.deepEqual(await request(), issued);
   assert.equal(lookups, 3);
   assert.equal(emails, 1);
 });
