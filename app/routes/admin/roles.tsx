@@ -161,7 +161,7 @@ export default function AdminRoles({ loaderData }: Route.ComponentProps) {
               <Button size="sm" variant="outline" className="ms-auto" onClick={() => setNewRoleOpen(true)}><PlusIcon /> {t("ro.newRole")}</Button>
             ) : null}
           </div>
-          {current ? <StaffRoleEditor key={current.slug} role={current} canEdit={current.slug === "staff" ? isAdmin : canManage} lang={lang} /> : null}
+          {current ? <StaffRoleEditor key={current.slug} role={current} canEdit={current.slug === "staff" ? isAdmin : canManage} canDelete={isAdmin} lang={lang} /> : null}
         </div>
       ) : (
         <StaffList lang={lang} staff={staff} roles={editable} canAssign={canManage} onAdd={creatable.includes("staff") ? () => setCreateOpen(true) : undefined} />
@@ -227,7 +227,7 @@ function NewRoleDialog({ open, onClose, base, onCreated }: { open: boolean; onCl
   );
 }
 
-function StaffRoleEditor({ role, canEdit, lang }: { role: RoleRow; canEdit: boolean; lang: string }) {
+function StaffRoleEditor({ role, canEdit, canDelete, lang }: { role: RoleRow; canEdit: boolean; canDelete: boolean; lang: string }) {
   const { t } = useTranslation();
   const fetcher = useFetcher<typeof action>();
   const saved = useMemo(() => new Set(role.permissions.filter((p) => ALL_PERMISSIONS.includes(p))), [role.permissions]);
@@ -247,7 +247,7 @@ function StaffRoleEditor({ role, canEdit, lang }: { role: RoleRow; canEdit: bool
           <h2 className="text-base font-extrabold text-text">{role.slug === "staff" ? t("ro.staffTitle") : (lang === "ar" ? role.name_ar : role.name_en)}</h2>
           <p className="text-xs text-text-muted">{role.slug === "staff" ? t("ro.staffNote") : t("ro.customNote")}</p>
         </div>
-        {role.slug !== "staff" && canEdit ? <RoleAdmin role={role} /> : null}
+        {role.slug !== "staff" && canEdit ? <RoleAdmin role={role} canDelete={canDelete} /> : null}
         <Badge tone="info"><span className="num">{t("ro.countOn", { on: value.size, total: ALL_PERMISSIONS.length })}</span></Badge>
       </div>
 
@@ -290,9 +290,9 @@ function StaffRoleEditor({ role, canEdit, lang }: { role: RoleRow; canEdit: bool
   );
 }
 
-function RoleAdmin({ role }: { role: RoleRow }) {
+function RoleAdmin({ role, canDelete }: { role: RoleRow; canDelete: boolean }) {
   const { t } = useTranslation();
-  const fetcher = useFetcher();
+  const fetcher = useFetcher<{ ok: boolean; reason?: string }>();
   const [renaming, setRenaming] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -307,11 +307,16 @@ function RoleAdmin({ role }: { role: RoleRow }) {
       ) : (
         <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(true)}>{t("ro.rename")}</Button>
       )}
-      <fetcher.Form method="post" onSubmit={(e) => { if (!window.confirm(t("ro.deleteConfirm"))) e.preventDefault(); }}>
-        <input type="hidden" name="intent" value="delete" />
-        <input type="hidden" name="slug" value={role.slug} />
-        <Button type="submit" size="sm" variant="ghost" className="text-danger">{t("ro.deleteRole")}</Button>
-      </fetcher.Form>
+      {canDelete ? (
+        <fetcher.Form method="post" onSubmit={(e) => { if (!window.confirm(t("ro.deleteConfirm"))) e.preventDefault(); }}>
+          <input type="hidden" name="intent" value="delete" />
+          <input type="hidden" name="slug" value={role.slug} />
+          <Button type="submit" size="sm" variant="ghost" className="text-danger">{t("ro.deleteRole")}</Button>
+        </fetcher.Form>
+      ) : null}
+      {fetcher.state === "idle" && fetcher.data && !fetcher.data.ok ? (
+        <p role="alert" className="text-xs font-bold text-danger">{errorText(fetcher.data.reason, t)}</p>
+      ) : null}
     </div>
   );
 }
