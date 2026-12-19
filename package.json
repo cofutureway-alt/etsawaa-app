@@ -35,7 +35,7 @@
     "isbot": "^5.1.31",
     "isomorphic-dompurify": "^4.6.0",
     "leaflet": "^1.9.4",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^10.6.7",
     "playwright-core": "^1.64.1",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
