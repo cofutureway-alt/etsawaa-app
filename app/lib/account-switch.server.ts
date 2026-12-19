@@ -87,6 +87,38 @@ export function mintMerchantToken(value: AccountSwitch, nowSeconds = Math.floor(
   return `${body}.${hmac(s, body)}`;
 }
 
+function bodyText(body: unknown): string {
+  if (typeof body === "string") return body;
+  if (body instanceof URLSearchParams) return body.toString();
+  if (body instanceof Uint8Array) return new TextDecoder().decode(body);
+  return "";
+}
+
+/** True for a Storage request that touches the documents bucket (identity documents stay hidden while switched). */
+export function isDocumentsStorageRequest(path: string, body?: unknown): boolean {
+  let p = path;
+  for (let i = 0; i < 2; i++) {
+    try { const decoded = decodeURIComponent(p); if (decoded === p) break; p = decoded; } catch { break; }
+  }
+  const marker = "/storage/v1/";
+  const lower = p.toLowerCase();
+  const at = lower.indexOf(marker);
+  if (at < 0) return false;
+  const segments = lower.slice(at + marker.length).split("/").filter(Boolean);
+  const first = segments[0];
+  if (first === "render" && segments[1] === "image") return segments[3] === "documents"; // render/image/<public|authenticated|sign>/<bucket>/...
+  if (first === "object") {
+    const third = ["sign", "authenticated", "public", "info", "list", "list-v2"].includes(segments[1] ?? "");
+    if (segments[1] === "upload" && segments[2] === "sign") return segments[3] === "documents";
+    if (third) return segments[2] === "documents";
+    if (segments[1] === "move" || segments[1] === "copy") return /documents/i.test(bodyText(body));
+    return segments[1] === "documents";
+  }
+  if (first === "bucket" || first === "cdn") return segments[1] === "documents";
+  // unknown Storage route: fail closed when it names the documents bucket or mentions it in the body
+  return segments.includes("documents") || /documents/i.test(bodyText(body));
+}
+
 /** fetch for a switched client. Fails closed: never falls back to the staff identity. */
 export function switchedFetch(value: AccountSwitch, base: typeof fetch): typeof fetch {
   return async (input, init) => {
@@ -98,6 +130,7 @@ export function switchedFetch(value: AccountSwitch, base: typeof fetch): typeof 
       return base(input, init);
     }
     if (!/\/(rest|storage)\/v1\//.test(path)) throw new Error("switch_blocked");
+    if (path.toLowerCase().includes("/storage/v1/") && isDocumentsStorageRequest(path, init?.body)) throw new Error("switch_blocked");
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     const claims = await verifyUserToken(headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
     if (!claims || claims.sub !== value.staff || claims.session_id !== value.session) {

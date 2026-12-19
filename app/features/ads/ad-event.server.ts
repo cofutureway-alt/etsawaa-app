@@ -52,9 +52,9 @@ export async function recordAdRequest(request: Request, deps: AdEventDependencie
     if (!profile.data || !vendor.data || ["admin", "staff"].includes(profile.data.role)
       || vendor.data.owner_id === uid || member.data?.length) return;
   }
-  const visitor = adVisitorHash(deps.salt, uid ? `user:${uid}` : `guest:${ip}:${ua}`);
+  const visitor = adVisitorHash(deps.salt, uid ? `user:${uid}` : `guest:${ip}`);  // no User-Agent: a caller-chosen value must not mint new identities
   const result = await deps.admin.rpc("fn_record_ad_event", {
-    p_campaign: body.id, p_kind: body.kind, p_visitor_hash: visitor, p_placement: body.placement,
+    p_campaign: body.id, p_kind: body.kind, p_visitor_hash: visitor, p_placement: body.placement, p_guest: !uid,
   });
   if (result.error) throw result.error;
 }
