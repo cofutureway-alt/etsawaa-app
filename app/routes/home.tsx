@@ -1,4 +1,4 @@
-import { AdView } from "~/features/ads/AdView";
+import { AdView, safeAdLink } from "~/features/ads/AdView";
 import { sendAdEvent, type AdTracking } from "~/features/ads/ad-tracking";
 import { FitBanner } from "~/components/catalog/FitBanner";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -592,7 +592,7 @@ function SectionHead({ title, action }: { title: string; action: ReactNode }) {
 
 /** A banner's link: internal paths route client-side, absolute URLs open as plain links. */
 function HeroLink({ href, label, lang, children, ad, enabled = true }: { href: string; label: string; lang?: string; children: ReactNode; ad?: AdTracking; enabled?: boolean }) {
-  let target = href.trim();
+  let target = safeAdLink(href) ?? "";
   // an internal link saved with a language prefix follows the page language
   if (lang && /^\/(ar|en)(\/|$|\?|#)/.test(target)) target = `/${lang}${target.slice(3)}`;
   return <AdView ad={ad} enabled={enabled} className="block h-full" onClickCapture={(event) => { if (ad && (event.target as Element).closest("a")) sendAdEvent(ad.id, "click", ad.placement); }}>

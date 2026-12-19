@@ -10,6 +10,7 @@ export const en = {
   "admin.err_invalid_value": "One value is invalid. Check the details and try again.",
   "admin.err_failed": "The action could not be completed. Try again.",
   "admin.err_rate_limited": "Too many attempts. Try again later.",
+  "admin.err_bad_link": "The link is not allowed. Use an https:// address or a page path starting with /.",
   "adStats.details": "Daily details",
   "adStats.explanation": "Views count only when the ad is actually seen, once per visitor per day.",
   "adStats.chart": "Daily views and clicks for the last 30 campaign days",

@@ -49,7 +49,7 @@ test("orders/catalog/search migration text: transactional, LF only, all finding 
   // L4/L83: terms gate + idempotent card-order coupon release
   const createOrder = fnSql("fn_create_order");
   assert.match(createOrder, /d\.kind = 'terms' and d\.is_current/);
-  assert.match(createOrder, /not exists \(select 1 from public\.legal_acceptances where user_id = v_uid and kind = 'terms'\)/);
+  assert.match(createOrder, /join public\.legal_documents d on d\.id = la\.document_id[\s\S]*?la\.kind = 'terms' and d\.kind = 'terms' and d\.is_current/);
   assert.match(createOrder, /'reason', 'terms_required'/);
   // L55: cart cap checked before locking the cart lines
   assert.ok(createOrder.indexOf("select count(*) into v_count from public.cart_items") < createOrder.indexOf("perform 1 from public.cart_items where user_id = v_uid order by variant_id for update"));

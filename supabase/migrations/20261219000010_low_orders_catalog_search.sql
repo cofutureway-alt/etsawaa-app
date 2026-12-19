@@ -808,7 +808,11 @@ begin
   -- L4 F-701ad3135b / L83 X-c51df77e30: the buyer must have accepted the current
   -- Terms (same predicate as fn_legal_status; enforced for direct RPC callers too)
   if exists (select 1 from public.legal_documents d where d.kind = 'terms' and d.is_current)
-     and not exists (select 1 from public.legal_acceptances where user_id = v_uid and kind = 'terms') then
+     and not exists (
+       select 1 from public.legal_acceptances la
+       join public.legal_documents d on d.id = la.document_id
+       where la.user_id = v_uid and la.kind = 'terms' and d.kind = 'terms' and d.is_current
+     ) then
     return jsonb_build_object('ok', false, 'reason', 'terms_required');
   end if;
   -- L84 X-24a4e5b15b: abandoned unpaid card orders stop holding coupon uses
@@ -816,8 +820,12 @@ begin
   delete from public.coupon_redemptions cr
    using public.orders o
    where cr.order_id = o.id
-     and o.status = 'pending_payment'
-     and o.created_at < now() - interval '24 hours';
+     and (
+       (o.status = 'pending_payment' and o.created_at < now() - interval '24 hours')
+       -- abandoned COD orders stay 'processing' from creation; release them after 7 days
+       or (o.payment_method = 'cod' and o.payment_status = 'cod_pending'
+           and o.status = 'processing' and o.created_at < now() - interval '7 days')
+     );
 
   -- idempotency: the same attempt key resolves to the same order (no dupes)
   if v_attempt is not null then
@@ -1494,14 +1502,19 @@ begin
       where id = v_order.id;
     -- L84 X-24a4e5b15b: a failed payment released its coupon rows; a paid retry re-records them
     if v_order.coupon_id is not null then
+      select nullif(trim(c.pairs_with), '') into v_pairs_with
+        from public.coupons c
+       where c.id = v_order.coupon_id and c.type = 'commission_percent';
+      -- serialize with new checkouts that lock the same coupon rows before counting
+      perform 1 from public.coupons c
+       where c.id = v_order.coupon_id
+          or (v_pairs_with is not null and upper(c.code) = upper(v_pairs_with))
+       order by c.id for update;
       if not exists (select 1 from public.coupon_redemptions r
                      where r.order_id = v_order.id and r.coupon_id = v_order.coupon_id) then
         insert into public.coupon_redemptions (coupon_id, user_id, order_id)
         values (v_order.coupon_id, v_order.user_id, v_order.id);
       end if;
-      select nullif(trim(c.pairs_with), '') into v_pairs_with
-        from public.coupons c
-       where c.id = v_order.coupon_id and c.type = 'commission_percent';
       if v_pairs_with is not null then
         select c.id into v_pair_id from public.coupons c
          where upper(c.code) = upper(v_pairs_with) limit 1;

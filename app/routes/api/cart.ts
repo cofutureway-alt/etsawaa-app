@@ -159,6 +159,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (error) {
       const reason = error.message.includes("out_of_stock") ? "out_of_stock"
         : error.message.includes("variant_unavailable") ? "unavailable"
+        : error.message.includes("cart_too_many_lines") ? "limit"
         : "query_failed";
       return data({ ok: false, reason }, { status: reason === "query_failed" ? 500 : 400 });
     }
