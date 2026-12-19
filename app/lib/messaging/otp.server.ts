@@ -6,7 +6,7 @@ import { rasvioSecrets } from "./rasvio.server";
 /**
  * One-time phone codes (sign-up verification, checkout, password reset).
  * Only a hash is stored. Limits protect our message balance:
- *   - 3 codes per number per 10 minutes, 10 per day
+ *   - per (number, user): 60s cooldown, 3 codes per 10 minutes, 10 per day; per number ceiling 9 per 10 minutes, 30 per day
  *   - 5 wrong tries per code, 10 minutes validity
  * (IP limits are applied by the calling route.)
  */
