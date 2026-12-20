@@ -7,6 +7,8 @@ import { action as forgotAction } from "../app/routes/auth/forgot.tsx";
 import { action as loginAction } from "../app/routes/auth/login.tsx";
 import { action as registerAction } from "../app/routes/auth/register.tsx";
 import { action as verifyAction } from "../app/routes/auth/verify.tsx";
+import { createRobotChallenge } from "../app/lib/robot-check.server.ts";
+import { solveRobotChallenge } from "../app/lib/robot-check.ts";
 import { forgetRasvioSecrets } from "../app/lib/messaging/rasvio.server.ts";
 
 const ENV = {
@@ -156,11 +158,11 @@ test("L24/L25: reset-send per-account quota is soft and shared across phone/emai
     return Promise.resolve(Response.json(null));
   });
   const url = new URL("http://127.0.0.1/en/auth/forgot");
-  const send = (identifier: string) => forgotAction({
+  const send = async (identifier: string) => forgotAction({
     request: new Request(url, {
       method: "POST",
       headers: { Origin: url.origin },
-      body: new URLSearchParams({ identifier }),
+      body: new URLSearchParams({ identifier, robot: (await solveRobotChallenge(createRobotChallenge())) ?? "" }),
     }),
     url, pattern: "/:lang/auth/forgot", params: { lang: "en" }, context: {},
   } as never);

@@ -20,6 +20,8 @@ import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { checkPhoneCode, codesAvailable, sendPhoneCode } from "~/lib/messaging/otp.server";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
 import { sameOriginRequest } from "~/lib/locale-preference.server";
+import { verifyRobotCheck } from "~/lib/robot-check.server";
+import { RobotCheck } from "~/components/auth/RobotCheck";
 import { ForgotSkeleton } from "~/skeletons/auth/forgot";
 
 
@@ -173,6 +175,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   if ((!phone.ok && !looksLikeEmail(identifier)) || identifier.length > 254) {
     return data<ForgotActionData>({ ok: false, formError: "identifier_invalid" }, { status: 400, headers });
   }
+  // #85: every message costs the sender a solved one-time check, so a script
+  // cannot cheaply flood someone with codes or use up their send quota.
+  if (!verifyRobotCheck(String(form.get("robot") ?? ""))) {
+    return data<ForgotActionData>({ ok: false, formError: "robot" }, { status: 400, headers });
+  }
   const ip = clientKey(request);
   // Hard send cap keyed on the trusted client IP only (skipped when no proxy).
   if (ip && !rateLimit(`reset-ip:${ip}`, 10, RECOVERY_WINDOW_MS)) {
@@ -222,6 +229,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 const FORM_ERRORS: Record<string, string> = {
   db_not_connected: "auth.errors.generic",
   identifier_invalid: "auth.errors.identifierInvalid",
+  robot: "auth.robot.required",
   too_many: "phoneCode.err.too_many",
   code_tries: "phoneCode.err.too_many_tries",
   bad_code: "auth.forgot.invalidCode",
@@ -246,6 +254,16 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
 
   const sent = result?.ok === true;
   const [code, setCode] = useState("");
+  const [robot, setRobot] = useState("");
+  const [robotMissing, setRobotMissing] = useState(false);
+  const [robotRound, setRobotRound] = useState(0);
+  // A check works once: after a refused submit ask for a new one.
+  useEffect(() => {
+    if (result && !result.ok) {
+      setRobot("");
+      setRobotRound((n) => n + 1);
+    }
+  }, [result]);
 
   const sendForm = useForm<z.input<typeof forgotSchema>, unknown, z.output<typeof forgotSchema>>({
     resolver: zodResolver(forgotSchema),
@@ -341,6 +359,10 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
         </div>
         {ErrorBox}
         <fetcher.Form method="post" onSubmit={sendForm.handleSubmit((_values, event) => {
+            if (!robot) {
+              setRobotMissing(true);
+              return;
+            }
             if (event?.target instanceof HTMLFormElement) fetcher.submit(event.target, { method: "post" });
           })} noValidate className="flex flex-col gap-4">
           <input type="hidden" name="intent" value="send" />
@@ -350,6 +372,12 @@ export default function ForgotPage({ loaderData }: Route.ComponentProps) {
             autoComplete="username"
             error={sendForm.formState.errors.identifier ? t("auth.errors.identifierInvalid") : undefined}
             {...sendForm.register("identifier")}
+          />
+          <input type="hidden" name="robot" value={robot} />
+          <RobotCheck
+            key={robotRound}
+            onToken={(token) => { setRobot(token); setRobotMissing(false); }}
+            error={robotMissing ? t("auth.robot.required") : undefined}
           />
           <Button type="submit" size="lg" block loading={fetcher.state !== "idle"}>
             {t("auth.forgot.submit")}

@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { supabaseFetch } from "../app/lib/supabase/fetch.server";
+import { createRobotChallenge } from "../app/lib/robot-check.server.ts";
+import { solveRobotChallenge } from "../app/lib/robot-check.ts";
 import { action as recoverPassword, loader as recoveryPage } from "../app/routes/auth/forgot";
 import { forgetRasvioSecrets } from "../app/lib/messaging/rasvio.server";
 import { refreshKashierPayment } from "../app/features/checkout/payment-refresh";
@@ -218,8 +220,8 @@ test("phone recovery email fallback uses the same reply and applies its limit be
     return Promise.resolve(Response.json(null));
   });
   const url = new URL("http://127.0.0.1/en/auth/forgot");
-  const request = () => recoverPassword({
-    request: new Request(url, { method: "POST", headers: { Origin: url.origin }, body: new URLSearchParams({ identifier: "+201002222222" }) }),
+  const request = async () => recoverPassword({
+    request: new Request(url, { method: "POST", headers: { Origin: url.origin }, body: new URLSearchParams({ identifier: "+201002222222", robot: (await solveRobotChallenge(createRobotChallenge())) ?? "" }) }),
     url, pattern: "/:lang/auth/forgot", params: { lang: "en" }, context: {},
   });
   const issued = await request();

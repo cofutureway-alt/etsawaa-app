@@ -2,7 +2,7 @@ import { Skeleton } from "~/components/ui/Skeleton";
 
 /**
  * auth/forgot.tsx — the Card (max-w-md): the default "request" state copies
- * the title + subtitle + phone field + lg block submit.
+ * the title + subtitle + phone field + robot check + lg block submit.
  */
 export function ForgotSkeleton() {
   return (
@@ -16,6 +16,7 @@ export function ForgotSkeleton() {
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-[46px] w-full" />
         </span>
+        <Skeleton className="h-[50px] w-full" />
         <Skeleton className="h-[50px] w-full" />
       </div>
     </div>
