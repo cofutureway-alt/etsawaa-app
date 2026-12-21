@@ -148,7 +148,7 @@ export default function VendorLayout({ loaderData }: Route.ComponentProps) {
 
   return (
     <PanelShell
-      tone="admin"
+      tone="vendor"
       brand={loaderData.store ? <StoreCard lang={lang} store={loaderData.store} /> : undefined}
       lang={lang}
       siteName={siteName}

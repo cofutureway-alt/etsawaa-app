@@ -176,7 +176,7 @@
 
   /* Admin panel: everything a little smaller so pages fit any screen (Private 2,
      item 34). rem-based sizes all follow the root size. */
-  html:has([data-panel="admin"]) {
+  html:has([data-panel="admin"], [data-panel="vendor"]) {
     font-size: 93.75%;
   }
 

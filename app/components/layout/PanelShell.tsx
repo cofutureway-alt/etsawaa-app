@@ -17,8 +17,8 @@ export interface PanelLink {
 }
 
 export interface PanelShellProps {
-  /** Colour set for the sidebar; "admin" = the calm charcoal admin theme (tokens.css). */
-  tone?: "admin";
+  /** Colour set for the sidebar (tokens.css); "admin" also gets the large centered logo. */
+  tone?: "admin" | "vendor";
   /** Optional block under a larger logo at the top of the sidebar (the
    *  seller panel puts its store card here). */
   brand?: ReactNode;
@@ -176,6 +176,14 @@ export function PanelShell({
           </div>
           {brand}
         </div>
+      ) : tone === "admin" && !collapsed ? (
+        <div className="relative flex flex-col items-center gap-2 border-b border-side-line px-3 pb-4 pt-11">
+          <div className="absolute end-2 top-2">{collapseButton}</div>
+          <Link to={`/${lang}`} aria-label={siteName} className="block">
+            <img src="/logo-mark.webp" alt="" width={548} height={245} className="h-auto w-[176px]" />
+          </Link>
+          <span className="max-w-full truncate text-xs font-bold text-side-muted">{panelTitle}</span>
+        </div>
       ) : (
       <div
         className={`flex min-h-[72px] items-center gap-2 border-b border-side-line px-3 ${
@@ -279,9 +287,9 @@ export function PanelShell({
         onClose={() => setDrawerOpen(false)}
         title={panelTitle}
         header={
-          <div data-panel={tone} className="flex min-h-[64px] items-center gap-2.5 border-b border-side-line bg-side px-3.5">
-            <Link to={`/${lang}`} onClick={() => setDrawerOpen(false)} aria-label={siteName} className="shrink-0">
-              <img src="/logo-mark.webp" alt="" width={548} height={245} className="h-9 w-auto" />
+          <div data-panel={tone} className={`relative flex items-center gap-2.5 border-b border-side-line bg-side px-3.5 ${tone === "admin" ? "min-h-[104px]" : "min-h-[64px]"}`}>
+            <Link to={`/${lang}`} onClick={() => setDrawerOpen(false)} aria-label={siteName} className={tone === "admin" ? "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "shrink-0"}>
+              <img src="/logo-mark.webp" alt="" width={548} height={245} className={tone === "admin" ? "h-[72px] w-auto max-w-none" : "h-9 w-auto"} />
             </Link>
             <button
               type="button"

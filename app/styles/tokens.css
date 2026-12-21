@@ -125,10 +125,10 @@
   --topbar-h: 60px;
 }
 
-/* Admin panel sidebar: the brand wine (#510504, the vendor sidebar's shade), chosen
-   in the Private 2 meeting 2026-12-18 (Maykel pointed at it): white text, light-gray
-   secondary text. Set on the admin PanelShell (desktop sidebar and phone drawer). */
-[data-panel="admin"] {
+/* Panel sidebars (admin and seller): the brand wine (#510504), chosen in the Private 2 meeting 2026-12-18 (Maykel pointed at it): white text, light-gray
+   secondary text. Set on the PanelShell (desktop sidebar and phone drawer). */
+[data-panel="admin"],
+[data-panel="vendor"] {
   --color-side: #510504;
   --color-side-text: #ffffff;
   --color-side-text-strong: #ffffff;
@@ -143,4 +143,9 @@
   --color-side-badge-text: var(--color-ink);
   /* page background behind the white cards: a light warm tint, not plain white */
   --color-panel-bg: #f7f2f2;
+}
+
+/* The admin panel alone: a darker, true burgundy (owner, 2026-12-21). */
+[data-panel="admin"] {
+  --color-side: #430615;
 }
