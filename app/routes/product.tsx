@@ -9,6 +9,8 @@ import { absoluteMediaUrl, breadcrumbLd, jsonLd, publicMeta, siteUrl } from "~/l
 import { htmlToText } from "~/lib/sanitize";
 import { formatPiastres } from "~/lib/money";
 import { getProductPage, getStoreProducts } from "~/features/storefront/api";
+import { listBundles } from "~/features/bundles/api";
+import { InBundlesNote, ProductBundles } from "~/components/bundles/ProductBundles";
 import { getRelatedProductsWide } from "~/features/storefront/related";
 import { getActiveAds, getAdProductCards, pickRandom } from "~/features/ads/ads.server";
 import { ProductAdCarousel, type ProductPageBanner } from "~/components/catalog/ProductAdCarousel";
@@ -59,7 +61,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // round B: carousels, the viewer's hearts and the review prompt — one batch
   // (the review check used to be its own round after the carousels)
   const noRows = Promise.resolve({ data: null, error: null });
-  const [relatedRaw, moreFromStore, wishedRows, deliveredLines, myReviews] = await Promise.all([
+  const [relatedRaw, moreFromStore, wishedRows, deliveredLines, myReviews, bundleRows] = await Promise.all([
     // 40, not 16: the strip drops the cards already shown in "more from this store"
     getRelatedProductsWide(client, page.card.id, 40).catch(() => []),
     getStoreProducts(client, page.card.vendor_id)
@@ -76,7 +78,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     viewer
       ? client.from("reviews").select("id").eq("product_id", page.card.id).eq("customer_id", viewer.user.id).limit(1)
       : noRows,
+    listBundles(client, { product: page.card.id, limit: 20 }),
   ]);
+  const bundles = bundleRows.filter((b) => b.state === "live").sort((a, b) => (b.save ?? 0) - (a.save ?? 0)).slice(0, 4);
   const wishedIds = new Set(((wishedRows.data ?? []) as Array<{ product_id: string }>).map((r) => r.product_id));
   // "similar" must not repeat the cards already shown in "more from this store"
   const storeIds = new Set(moreFromStore.map((r) => r.id));
@@ -111,7 +115,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const pageBanners: ProductPageBanner[] = ((bannerRows ?? []) as Array<Omit<ProductPageBanner, "campaign"> & { vendor_id: string | null }>)
     .filter((b) => b.image_path)
     .map(({ vendor_id: _vendor, ...b }) => ({ ...b, campaign: bannerAds.find((a) => a.banner_id === b.id)?.id ?? null }));
-  return { lang, page, related, moreFromStore, wishedIds, requestedKey, viewerId: viewer?.user.id ?? null, slug, reviewItemId, sponsored, pageBanners };
+  return { lang, page, related, moreFromStore, wishedIds, requestedKey, viewerId: viewer?.user.id ?? null, slug, reviewItemId, sponsored, pageBanners, bundles };
 }
 
 /** The review prompt posts here (fn_submit_review checks ownership + delivery). */
@@ -349,6 +353,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           <div id="buy-box" className="scroll-mt-24">
           <BuyBox page={page} lang={lang === "en" ? "en" : "ar"} requestedKey={loaderData.requestedKey} onColorImages={onColorImages} />
           </div>
+          <InBundlesNote bundles={loaderData.bundles} lang={lang} />
 
           <button
             type="button"
@@ -401,6 +406,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           </Link>
         </div>
       </div>
+
+      <ProductBundles bundles={loaderData.bundles} productId={card.id} lang={lang} />
 
       {/* tabs: description+specs / reviews */}
       <Tabs

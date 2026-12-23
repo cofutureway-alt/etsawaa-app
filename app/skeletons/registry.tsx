@@ -6,6 +6,7 @@ import { CategorySkeleton, BrandSkeleton } from "./listing";
 import { SearchSkeleton } from "./search";
 import { ProductSkeleton } from "./product";
 import { StoreSkeleton } from "./store";
+import { BundleSkeleton, BundlesSkeleton, PanelBundleSkeleton, PanelBundlesSkeleton } from "./bundles";
 import { VendorsSkeleton } from "./vendors";
 import { BrandsSkeleton } from "./brands";
 import { SiteMapSkeleton } from "./site-map";
@@ -136,6 +137,15 @@ export const skeletonRegistry: Record<string, ComponentType> = {
   "routes/search": SearchSkeleton,
   "routes/product": ProductSkeleton,
   "routes/store": StoreSkeleton,
+  "routes/bundles": BundlesSkeleton,
+  "routes/bundle": BundleSkeleton,
+  "routes/vendor/bundles": PanelBundlesSkeleton,
+  "vendor-bundle-new": PanelBundleSkeleton,
+  "vendor-bundle-edit": PanelBundleSkeleton,
+  "routes/vendor/bundle-edit": PanelBundleSkeleton,
+  "routes/admin/bundles": PanelBundlesSkeleton,
+  "admin-bundle-review": PanelBundleSkeleton,
+  "routes/admin/bundle-review": PanelBundleSkeleton,
   "routes/vendors": VendorsSkeleton,
   "routes/brands": BrandsSkeleton,
   "routes/brand": BrandSkeleton,

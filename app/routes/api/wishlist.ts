@@ -10,7 +10,16 @@ export async function action({ request }: ActionFunctionArgs) {
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   if (!viewer) return data({ ok: false, reason: "unauthenticated" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { product_id?: string; intent?: string } | null;
+  const body = (await request.json().catch(() => null)) as { product_id?: string; bundle_id?: string; intent?: string } | null;
+
+  // the heart on a bundle card
+  if (body?.bundle_id) {
+    if (!/^[0-9a-f-]{36}$/i.test(body.bundle_id)) return data({ ok: false, reason: "bad_request" }, { status: 400 });
+    const { data: res, error } = await client.rpc("fn_bundle_wish_toggle", { p_bundle: body.bundle_id, p_add_only: body.intent === "add" });
+    if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
+    const out = res as { added?: boolean; error?: string };
+    return out.error ? data({ ok: false, reason: out.error }, { status: 400 }) : data({ ok: true, added: out.added === true });
+  }
   if (!body?.product_id) return data({ ok: false, reason: "bad_request" }, { status: 400 });
 
   // explicit removal from the account wishlist page (RLS delete grant)

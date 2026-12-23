@@ -70,6 +70,9 @@ export interface ItemRow {
   /** readable options ("أسود · M · 8 جيجا"), from the key */
   option_label_ar?: string | null;
   option_label_en?: string | null;
+  /** set when the line was bought inside a bundle */
+  bundle_name_ar?: string | null;
+  bundle_name_en?: string | null;
   sku: string | null;
   image_path: string | null;
   unit_price_piastres: number;
@@ -116,7 +119,7 @@ export async function listOwnOrders(
 }
 
 const ORDER_GROUP_COLUMNS = "id, order_id, vendor_id, status, shipping_mode, vendor_ship_status, items_subtotal_piastres, discount_piastres, commission_piastres, cancel_reason, shipped_at, delivered_at, cancelled_at, created_at";
-const ORDER_ITEM_COLUMNS = "id, order_id, group_id, vendor_id, variant_id, product_id, leaf_category_id, product_name_ar, product_name_en, option_key, option_label_ar, option_label_en, sku, image_path, unit_price_piastres, qty, line_total_piastres, coupon_discount_piastres, commission_piastres, commission_rate_bps, is_fragile, created_at";
+const ORDER_ITEM_COLUMNS = "id, order_id, group_id, vendor_id, variant_id, product_id, leaf_category_id, product_name_ar, product_name_en, option_key, option_label_ar, option_label_en, sku, image_path, unit_price_piastres, qty, line_total_piastres, coupon_discount_piastres, commission_piastres, commission_rate_bps, is_fragile, bundle_name_ar, bundle_name_en, created_at";
 
 /** Groups + items + history for one order the caller can read (RLS enforces). */
 export async function getOrderParts(client: SupabaseClient, orderId: string): Promise<{

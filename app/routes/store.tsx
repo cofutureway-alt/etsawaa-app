@@ -26,6 +26,8 @@ import { Link, data } from "react-router";
 import { getAccessibleStore } from "~/features/storefront/store-access.server";
 import { StoreAccessNotice, StoreUnavailable } from "~/features/storefront/StoreAccessNotice";
 import { StoreSkeleton } from "~/skeletons/store";
+import { listBundles, wishedBundleIds } from "~/features/bundles/api";
+import { BundleCard } from "~/components/bundles/BundleCard";
 
 
 /**
@@ -44,7 +46,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (!accessible) return data({ lang, store: null }, { status: 404, headers });
   const { store, privatePreview } = accessible;
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
-  const [products, wishedRes, badgeRes] = await Promise.all([
+  const [products, wishedRes, badgeRes, bundles, wishedBundles] = await Promise.all([
     store.status === "declined" ? Promise.resolve([] as ProductCardRow[]) : getStoreProducts(client, store.id).catch(() => [] as ProductCardRow[]),
     viewer
       ? client.from("wishlist_items").select("product_id").eq("user_id", viewer.user.id)
@@ -53,6 +55,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.from("vendor_badges")
       .select("badges(id, name_ar, name_en, description_ar, description_en, icon, color, sort, is_active)")
       .eq("vendor_id", store.id),
+    store.status === "active" && !privatePreview ? listBundles(client, { vendor: store.id }) : Promise.resolve([]),
+    wishedBundleIds(client, viewer?.user.id ?? null),
   ]);
   const badges = ((badgeRes.data ?? []) as unknown as Array<{ badges: (EarnedBadge & { sort: number; is_active: boolean }) | null }>)
     .map((r) => r.badges)
@@ -84,6 +88,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     wishedIds,
     viewerId: viewer?.user.id ?? null,
     badges,
+    bundles,
+    wishedBundles,
+    tab: bundles.length > 0 && new URL(request.url).searchParams.get("tab") === "bundles" ? "bundles" as const : "products" as const,
   }, { headers });
 }
 
@@ -200,6 +207,20 @@ function AvailableStore({ loaderData }: { loaderData: Extract<Route.ComponentPro
             {desc ? <p className="mt-1 max-w-2xl text-sm text-text-muted">{desc}</p> : null}
           </div>
         </div>
+        {loaderData.bundles.length > 0 && !suspended ? (
+          <nav aria-label={name} className="mx-4 flex gap-1 border-t border-border">
+            {([["products", basePath, t("bundles.store.products"), loaderData.storeProductCount], ["bundles", `${basePath}?tab=bundles`, t("bundles.store.tab"), loaderData.bundles.length]] as const).map(([id, to, label, count]) => {
+              const on = loaderData.tab === id;
+              return (
+                <Link key={id} to={to} preventScrollReset aria-current={on ? "page" : undefined}
+                  className={`-mb-px flex min-h-[50px] items-center gap-2 border-b-2 px-4 text-sm font-extrabold transition-colors duration-150 ${on ? "border-action text-action" : "border-transparent text-text-muted hover:text-text"}`}>
+                  {label}
+                  <span className={`num flex size-[22px] items-center justify-center rounded-full text-2xs ${on ? "bg-action text-on-action" : "bg-border text-text"}`}>{count}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
       </header>
 
       {/* suspended notice (US-08 edge): shell visible, nothing purchasable */}
@@ -219,6 +240,10 @@ function AvailableStore({ loaderData }: { loaderData: Extract<Route.ComponentPro
       {/* products */}
       {suspended ? (
         <EmptyState title={t("store.suspendedEmpty.title")} body={t("store.suspendedEmpty.body")} />
+      ) : loaderData.tab === "bundles" ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
+          {loaderData.bundles.map((b) => <li key={b.id} className="min-w-0"><BundleCard bundle={b} lang={lang} wished={loaderData.wishedBundles.includes(b.id)} /></li>)}
+        </ul>
       ) : loaderData.storeProductCount === 0 ? (
         <EmptyState title={t("store.empty.title")} body={t("store.empty.body")} />
       ) : (

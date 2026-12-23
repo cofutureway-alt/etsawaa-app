@@ -8,6 +8,7 @@ import { MinusIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { useCart, ensureGuestDetails } from "../store";
 import type { CartLine } from "../api";
 import { MediaImg } from "~/components/catalog/MediaImg";
+import { DrawerBundle } from "~/components/bundles/CartBundle";
 
 /**
  * Cart drawer (JOURNEYS §5.1): opens right after "Add to cart" with the
@@ -44,7 +45,8 @@ export function CartDrawer() {
   const loading = !cart.ready;
   const skeletonRows = (loading ? 2 : 0) + cart.pendingIds.filter((id) => !lines.some((l) => l.variant_id === id)).length;
   const shown = lines.filter((l) => l.name_ar);
-  const subtotal = shown.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0);
+  const subtotal = shown.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0)
+    + cart.bundles.reduce((sum, b) => sum + (b.ok ? (b.price ?? 0) * b.qty : 0), 0);
   const anyCapped = lines.some((l) => l.capped);
 
   // the store updates the line at once and keeps only the newest server
@@ -54,7 +56,7 @@ export function CartDrawer() {
 
   return (
     <Drawer open={cart.drawerOpen} onClose={cart.closeDrawer} title={t("cart.drawer.title")}>
-      {lines.length === 0 && skeletonRows === 0 ? (
+      {lines.length === 0 && skeletonRows === 0 && cart.bundles.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <p className="text-sm font-extrabold text-text">{t("cart.empty.title")}</p>
           <p className="text-sm text-text-muted">{t("cart.empty.body")}</p>
@@ -65,6 +67,7 @@ export function CartDrawer() {
       ) : (
         <>
           <ul className="flex flex-col gap-3" aria-busy={skeletonRows > 0 || shown.length < lines.length}>
+            {cart.bundles.map((b) => <DrawerBundle key={b.line_id} line={b} lang={lang} />)}
             {Array.from({ length: skeletonRows }, (_, i) => <CartLineSkeleton key={`s${i}`} />)}
             {lines.map((line) => {
               if (!line.name_ar) return <CartLineSkeleton key={line.variant_id} />;

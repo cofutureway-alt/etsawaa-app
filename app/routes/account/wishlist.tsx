@@ -13,6 +13,8 @@ import { AddToCartButton } from "~/features/account/AddToCartButton";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PRODUCT_CARD_COLUMNS } from "~/features/storefront/api";
 import { AccountWishlistSkeleton } from "~/skeletons/account/wishlist";
+import { BundleCard, BundleHeading } from "~/components/bundles/BundleCard";
+import type { Bundle } from "~/features/bundles/api";
 export { privateHeaders as headers } from "~/lib/auth/private-headers";
 
 
@@ -38,7 +40,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     : { data: [] };
   const byId = new Map(((cards ?? []) as unknown as ProductCard[]).map((c) => [c.id, c]));
   const items = ids.map((id) => ({ product_id: id, product: byId.get(id) ?? null }));
-  return { lang, items: JSON.parse(JSON.stringify(items)) };
+  const { data: bundles } = await client.rpc("fn_bundle_wishlist");
+  // paused and finished offers stay hidden until they are back
+  const shown = ((bundles ?? []) as Bundle[]).filter((b) => b.state === "live" || b.state === "out");
+  return { lang, items: JSON.parse(JSON.stringify(items)), bundles: shown };
 }
 
 export default function AccountWishlistPage({ loaderData }: Route.ComponentProps) {
@@ -46,7 +51,7 @@ export default function AccountWishlistPage({ loaderData }: Route.ComponentProps
   const en = i18n.language?.startsWith("en");
   const money = (p: number) => formatPiastres(p, en ? "en" : "ar");
 
-  if (loaderData.items.length === 0) {
+  if (loaderData.items.length === 0 && loaderData.bundles.length === 0) {
     return (
       <p className="text-sm text-text-muted">
         {t("wishlist.empty")}{" "}
@@ -56,6 +61,15 @@ export default function AccountWishlistPage({ loaderData }: Route.ComponentProps
   }
 
   return (
+    <div className="flex flex-col gap-6">
+    {loaderData.bundles.length > 0 ? (
+      <section className="flex flex-col gap-3">
+        <BundleHeading>{t("bundles.wishTitle")}</BundleHeading>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-4">
+          {loaderData.bundles.map((b) => <li key={b.id}><BundleCard bundle={b} lang={loaderData.lang} wished /></li>)}
+        </ul>
+      </section>
+    ) : null}
     <ul className="grid gap-3 sm:grid-cols-2">
       {loaderData.items.map((it: { product_id: string; product: ProductCard | null }) => {
         const p = it.product;
@@ -95,6 +109,7 @@ export default function AccountWishlistPage({ loaderData }: Route.ComponentProps
         );
       })}
     </ul>
+    </div>
   );
 }
 

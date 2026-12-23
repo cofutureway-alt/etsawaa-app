@@ -32,6 +32,10 @@ export function localizeLink(link: string | null | undefined, lang: "ar" | "en")
 function derivedLink(type: string, p: Record<string, unknown>): string | null {
   const product = str(p.product_id);
   if (type === "product.pending") return product ? `/admin/products/${product}` : "/admin/products";
+  const bundle = str(p.bundle_id);
+  if (type === "bundle.pending") return bundle ? `/admin/bundles/${bundle}` : "/admin/bundles";
+  if (type === "bundle.changes") return bundle ? `/vendor/bundles/${bundle}/edit` : "/vendor/bundles";
+  if (type.startsWith("bundle.")) return "/vendor/bundles";
   if (type === "brand.proposed") return "/admin/catalog/brands";
   // brand decisions lead the seller back to the product the brand belongs to
   if (type.startsWith("brand.")) return product ? `/vendor/products/${product}/edit` : "/vendor/products";

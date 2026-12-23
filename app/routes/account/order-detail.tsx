@@ -2,6 +2,7 @@ import { Link, data, useFetcher } from "react-router";
 import { useState } from "react";
 import type { Route } from "./+types/order-detail";
 import { useTranslation } from "react-i18next";
+import { InBundle } from "~/components/bundles/BundleBits";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
@@ -155,7 +156,7 @@ export default function AccountOrderDetail({ loaderData }: Route.ComponentProps)
               </div>
               <ul className="mt-2 flex flex-col divide-y divide-border">
                 {own.map((it: {
-                  id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null;
+                  id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null; bundle_name_ar?: string | null; bundle_name_en?: string | null;
                   qty: number; line_total_piastres: number; image_path: string | null;
                 }) => {
                   const remaining = it.qty - (requested[it.id] ?? 0);
@@ -165,6 +166,7 @@ export default function AccountOrderDetail({ loaderData }: Route.ComponentProps)
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-bold text-text">
                           {en ? it.product_name_en : it.product_name_ar}{(en ? it.option_label_en : it.option_label_ar) ? ` (${en ? it.option_label_en : it.option_label_ar})` : ""} × {it.qty}
+                          <InBundle item={it} lang={en ? "en" : "ar"} />
                         </span>
                         <span className="text-sm font-extrabold text-text">{money(it.line_total_piastres)}</span>
                       </div>

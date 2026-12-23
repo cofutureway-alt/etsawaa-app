@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  apiAdd, apiMergeCart, apiRemove, apiSetQty, fetchCart, peekLines,
+  apiAdd, apiAddBundle, apiMergeBundles, apiMergeCart, apiRemove, apiSetBundle, apiSetQty, fetchCart, peekBundles, peekLines,
   type CartLine, type CartLineInput,
 } from "./api";
+import type { BundleLine, BundleLineInput } from "~/features/bundles/api";
 
 /**
  * Cart state (S-09 / JOURNEYS §5):
@@ -12,6 +13,7 @@ import {
  */
 
 const GUEST_KEY = "etsawaa.cart.v1";
+const BUNDLES_KEY = "etsawaa.cart.bundles.v1";
 const RECENT_KEY = "etsawaa.recent.v1";
 const WISH_KEY = "etsawaa.wish.pending.v1";
 
@@ -35,6 +37,29 @@ function writeGuestLines(lines: CartLineInput[]): void {
   } catch { /* storage full/unavailable — cart stays in memory */ }
 }
 
+function readGuestBundles(): BundleLineInput[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BUNDLES_KEY) ?? "[]") as BundleLineInput[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((l) => typeof l?.bundle_id === "string" && Array.isArray(l.variant_ids) && typeof l.qty === "number")
+      .map((l) => ({ line_id: bundleLineId(l.bundle_id, l.variant_ids), bundle_id: l.bundle_id, variant_ids: l.variant_ids, qty: Math.min(Math.max(1, Math.round(l.qty)), 99) }));
+  } catch {
+    return [];
+  }
+}
+
+function writeGuestBundles(lines: BundleLineInput[]): void {
+  try {
+    localStorage.setItem(BUNDLES_KEY, JSON.stringify(lines.map(({ line_id, bundle_id, variant_ids, qty }) => ({ line_id, bundle_id, variant_ids, qty }))));
+  } catch { /* storage full/unavailable — cart stays in memory */ }
+}
+
+/** Guest lines have no row id: the bundle plus its choices is the identity. */
+function bundleLineId(bundleId: string, variantIds: string[]): string {
+  return [bundleId, ...[...variantIds].sort()].join(":");
+}
+
 export interface CartContextValue {
   lines: CartLine[];
   /** false until the initial source (localStorage / DB) has loaded */
@@ -51,13 +76,22 @@ export interface CartContextValue {
   /** variants just added whose line details are still on their way */
   pendingIds: string[];
   clearLocal: () => void;
+  /** bundle lines, newest first */
+  bundles: BundleLine[];
+  /** one variant per piece; `replace` = the line whose choices are being changed */
+  addBundle: (bundleId: string, variantIds: string[], qty: number, replace?: string) => Promise<{ ok: boolean; capped?: boolean; reason?: string }>;
+  /** 0 removes the line */
+  setBundleQty: (lineId: string, qty: number) => Promise<void>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export function useCart(): CartContextValue {
+export function useCart(): CartContextValue;
+/** `optional`: null outside the storefront shell (a card previewed inside a panel) */
+export function useCart(optional: boolean): CartContextValue | null;
+export function useCart(optional = false): CartContextValue | null {
   const ctx = useContext(CartContext);
-  if (!ctx) throw new Error("useCart outside CartProvider");
+  if (!ctx && !optional) throw new Error("useCart outside CartProvider");
   return ctx;
 }
 
@@ -73,6 +107,7 @@ export function CartProvider({
   onMerged?: (notices: Array<{ variant_id: string; key: string }>) => void;
 }) {
   const [lines, setLines] = useState<CartLine[]>([]);
+  const [bundles, setBundles] = useState<BundleLine[]>([]);
   const [ready, setReady] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const viewerRef = useRef<string | null>(viewerId);
@@ -80,11 +115,13 @@ export function CartProvider({
 
   const refresh = useCallback(async () => {
     if (viewerId) {
-      const dbLines = await fetchCart().catch(() => []);
-      setLines(dbLines);
+      const db = await fetchCart().catch(() => ({ lines: [], bundles: [] }));
+      setLines(db.lines);
+      setBundles(db.bundles);
     } else {
       const guest = readGuestLines();
       setLines(guest.map((g) => ({ ...g })));
+      setBundles(readGuestBundles());
     }
     setReady(true);
   }, [viewerId]);
@@ -97,13 +134,21 @@ export function CartProvider({
       if (!mergedRef.current || identityChanged) {
         mergedRef.current = true;
         const guest = readGuestLines();
+        const guestBundles = readGuestBundles();
         void (async () => {
           let notices: Awaited<ReturnType<typeof apiMergeCart>>["notices"] = [];
           if (guest.length > 0) {
             const res = await apiMergeCart(guest).catch(() => ({ lines: [] as CartLine[], notices: [] }));
             notices = res.notices;
             writeGuestLines([]);
-            setLines(res.lines);
+          }
+          if (guestBundles.length > 0) {
+            const res = await apiMergeBundles(guestBundles).catch(() => null);
+            if (res?.ok) writeGuestBundles([]);
+          }
+          // one read after the merges: it carries the lines and the bundles
+          if (guest.length > 0) {
+            await refresh();
           } else {
             await refresh();
           }
@@ -242,6 +287,59 @@ export function CartProvider({
     [viewerId, settle],
   );
 
+  const bundlesRef = useRef<BundleLine[]>(bundles);
+  bundlesRef.current = bundles;
+  const bundleSeq = useRef(0);
+
+  // a guest's bundles carry only ids: fill in live names, prices and stock
+  const missing = !viewerId && bundles.some((b) => b.ok === undefined);
+  useEffect(() => {
+    if (!missing) return;
+    let alive = true;
+    const asked = bundlesRef.current;
+    void peekBundles(asked).then((full) => {
+      if (!alive) return;
+      const byId = new Map(full.map((f) => [f.line_id, f]));
+      setBundles((cur) => cur.map((b) => { const f = byId.get(b.line_id); return f ? { ...f, qty: b.qty } : { ...b, ok: false, reason: "unavailable" }; }));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [missing, bundles.length]);
+
+  const addBundle = useCallback(async (bundleId: string, variantIds: string[], qty: number, replace?: string) => {
+    if (viewerId) {
+      const seq = ++bundleSeq.current;
+      const res = await apiAddBundle(bundleId, variantIds, qty, replace).catch(() => ({ ok: false, reason: "network", capped: undefined, bundles: undefined }));
+      if (res.bundles && seq === bundleSeq.current) setBundles(res.bundles);
+      return { ok: res.ok, capped: res.capped, reason: res.reason };
+    }
+    const id = bundleLineId(bundleId, variantIds);
+    const [detail] = await peekBundles([{ line_id: id, bundle_id: bundleId, variant_ids: variantIds, qty }]).catch(() => [] as BundleLine[]);
+    if (!detail) return { ok: false, reason: "network" };
+    if (!detail.ok) return { ok: false, reason: detail.reason ?? "unavailable" };
+    const max = Math.min(detail.available ?? 0, 99);
+    if (max < 1) return { ok: false, reason: "out_of_stock" };
+    const rest = readGuestBundles().filter((l) => l.line_id !== replace);
+    const had = rest.find((l) => l.line_id === id)?.qty ?? 0;
+    if (!had && rest.length >= 20) return { ok: false, reason: "limit" };
+    const line = { line_id: id, bundle_id: bundleId, variant_ids: variantIds, qty: Math.min(had + qty, max) };
+    writeGuestBundles([line, ...rest.filter((l) => l.line_id !== id)]);
+    setBundles((cur) => [{ ...detail, qty: line.qty }, ...cur.filter((l) => l.line_id !== id && l.line_id !== replace)]);
+    return { ok: true, capped: had + qty > max };
+  }, [viewerId]);
+
+  const setBundleQty = useCallback(async (lineId: string, qty: number) => {
+    const before = bundlesRef.current;
+    const change = (cur: BundleLine[]) => (qty < 1 ? cur.filter((l) => l.line_id !== lineId) : cur.map((l) => (l.line_id === lineId ? { ...l, qty: Math.min(qty, 99) } : l)));
+    setBundles(change);
+    if (viewerId) {
+      const seq = ++bundleSeq.current;
+      const res = await apiSetBundle(lineId, qty).catch(() => ({ ok: false, bundles: undefined }));
+      if (seq === bundleSeq.current) setBundles(res.bundles ?? before);
+      return;
+    }
+    writeGuestBundles(change(before));
+  }, [viewerId]);
+
   /** quantity of a variant in the cart, counting adds still on their way */
   const qtyOf = useCallback(
     (variantId: string) => lines.find((l) => l.variant_id === variantId)?.qty ?? pending[variantId] ?? 0,
@@ -250,13 +348,15 @@ export function CartProvider({
 
   const clearLocal = useCallback(() => {
     writeGuestLines([]);
+    writeGuestBundles([]);
     setLines([]);
+    setBundles([]);
   }, []);
 
   const pendingIds = useMemo(() => Object.keys(pending), [pending]);
   const count = useMemo(
-    () => lines.reduce((sum, l) => sum + l.qty, 0) + Object.values(pending).reduce((a, b) => a + b, 0),
-    [lines, pending],
+    () => lines.reduce((sum, l) => sum + l.qty, 0) + bundles.reduce((sum, b) => sum + b.qty, 0) + Object.values(pending).reduce((a, b) => a + b, 0),
+    [lines, bundles, pending],
   );
 
   const value = useMemo<CartContextValue>(
@@ -273,8 +373,11 @@ export function CartProvider({
       qtyOf,
       pendingIds,
       clearLocal,
+      bundles,
+      addBundle,
+      setBundleQty,
     }),
-    [lines, ready, count, drawerOpen, add, setQty, remove, qtyOf, pendingIds, clearLocal],
+    [lines, ready, count, drawerOpen, add, setQty, remove, qtyOf, pendingIds, clearLocal, bundles, addBundle, setBundleQty],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

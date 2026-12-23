@@ -14,7 +14,7 @@ import type { PanelLink } from "~/components/layout/PanelShell";
 import { MobileBottomNav } from "~/components/layout/MobileBottomNav";
 import type { SidebarGroup } from "~/components/layout/SidebarNav";
 import { LanguageSwitch } from "~/components/layout/LanguageSwitch";
-import { AlertIcon, CameraIcon, ShieldIcon, ChartIcon, CreditCardIcon, ListIcon, MegaphoneIcon, PackageIcon, PlusIcon, ReceiptIcon, StarIcon, StoreIcon, TagIcon, UploadIcon, UserIcon, FileIcon } from "~/components/ui/icons";
+import { AlertIcon, CameraIcon, ShieldIcon, ChartIcon, CreditCardIcon, LayersIcon, ListIcon, MegaphoneIcon, PackageIcon, PlusIcon, ReceiptIcon, StarIcon, StoreIcon, TagIcon, UploadIcon, UserIcon, FileIcon } from "~/components/ui/icons";
 import { RoutePending } from "~/components/layout/RoutePending";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -100,6 +100,7 @@ export default function VendorLayout({ loaderData }: Route.ComponentProps) {
         { to: `/${lang}/vendor`, label: t("vendor.dashboard"), end: true, icon: <ChartIcon /> },
         { to: `/${lang}/vendor/orders`, label: t("vendorNav.orders"), icon: <ReceiptIcon />, badge: loaderData.pendingOrders },
         { to: `/${lang}/vendor/products`, label: t("vendor.products.title"), icon: <PackageIcon />, end: true },
+        { to: `/${lang}/vendor/bundles`, label: t("vbundles.title"), icon: <LayersIcon />, tag: t("vbundles.newTag") },
         // a store under review cannot list products yet
         loaderData.vendorStatus === "pending"
           ? { to: `/${lang}/vendor/products/new`, label: t("vendor.products.new"), icon: <PlusIcon />, disabled: true, phase: t("vendorStates.underReviewShort") }

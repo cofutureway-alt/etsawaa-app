@@ -1,5 +1,6 @@
 import { useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
+import { InBundle } from "~/components/bundles/BundleBits";
 import type { GroupRow, ItemRow } from "~/features/orders/api";
 import { Badge } from "~/components/ui/Badge";
 import { PackageIcon, StoreIcon } from "~/components/ui/icons";
@@ -91,6 +92,7 @@ export function VendorGroupCards({
                       <p className="text-xs text-text-muted font-mono mt-0.5">
                         × {it.qty}
                       </p>
+                      <InBundle item={it} lang={en ? "en" : "ar"} />
                     </div>
                   </div>
 

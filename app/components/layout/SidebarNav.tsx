@@ -11,6 +11,8 @@ export interface SidebarItem {
   /** Upcoming-phase item: rendered as non-interactive with its phase number. */
   disabled?: boolean;
   phase?: string;
+  /** Small amber word beside the label ("New"). */
+  tag?: string;
   /** Small amber dot (something waits on this page, e.g. verification). */
   dot?: boolean;
 }
@@ -123,6 +125,9 @@ function NavGroup({ group, collapsed, onNavigate }: { group: SidebarGroup; colla
                   ) : null}
                 </span>
                 <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
+                {item.tag && !(item.badge && item.badge > 0) ? (
+                  <span className={`ms-auto rounded-full bg-featured px-2 py-0.5 text-2xs font-extrabold leading-none text-ink ${collapsed ? "hidden" : ""}`}>{item.tag}</span>
+                ) : null}
                 {item.dot && !(item.badge && item.badge > 0) ? (
                   <span aria-hidden="true" className={`ms-auto size-2 rounded-full bg-featured ${collapsed ? "hidden" : ""}`} />
                 ) : null}

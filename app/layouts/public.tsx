@@ -70,6 +70,7 @@ export default function PublicLayout({ loaderData }: Route.ComponentProps) {
   const navItems = [
     { to: `/${lang}`, label: t("nav.home"), end: true },
     { to: `/${lang}/products`, label: t("nav.allProducts"), end: false },
+    { to: `/${lang}/bundles`, label: t("nav.bundles"), end: false },
     { to: `/${lang}/vendors`, label: t("nav.vendors"), end: false },
     { to: `/${lang}/brands`, label: t("nav.brands"), end: false },
     { to: `/${lang}/blog`, label: t("nav.blog"), end: false },

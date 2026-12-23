@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "~/components/ui/Button";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { formatMoney } from "~/components/checkout/money";
+import type { BundleLine } from "~/features/bundles/api";
+import { CartBundleMini } from "~/components/bundles/CartBundle";
 import type { CheckoutLine, QuoteTotals } from "~/features/checkout/pricing.server";
 
 /**
@@ -17,6 +19,7 @@ export type VendorGroup = [vendorId: string, lines: CheckoutLine[]];
 export function OrderSummary({
   lang,
   groups,
+  bundles = [],
   totals,
   couponInput,
   onCouponInput,
@@ -27,6 +30,7 @@ export function OrderSummary({
 }: {
   lang: string;
   groups: VendorGroup[];
+  bundles?: BundleLine[];
   totals: QuoteTotals | null;
   couponInput: string;
   onCouponInput: (value: string) => void;
@@ -44,7 +48,12 @@ export function OrderSummary({
     <aside className="lg:sticky lg:top-24">
       <div className="rounded-md border border-border bg-surface p-4">
         <h2 className="text-sm font-extrabold text-text">{t("checkout.summaryTitle")}</h2>
-        {groups.length === 0 ? (
+        {bundles.length > 0 ? (
+          <ul className="mt-3 flex flex-col gap-2.5">
+            {bundles.map((b) => <CartBundleMini key={b.line_id} line={b} lang={lang} />)}
+          </ul>
+        ) : null}
+        {groups.length === 0 && bundles.length > 0 ? null : groups.length === 0 ? (
           <p className="mt-3 text-sm text-text-muted">{t("cart.empty")}</p>
         ) : (
           groups.map(([vendorId, lines]) => (
@@ -116,8 +125,14 @@ export function OrderSummary({
         <dl className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-sm">
           <div className="flex justify-between">
             <dt className="text-text-muted">{t("cart.subtotal")}</dt>
-            <dd className="font-bold text-text">{money(totals?.subtotal_piastres ?? 0)}</dd>
+            <dd className="font-bold text-text">{money((totals?.subtotal_piastres ?? 0) + (totals?.bundle_saving_piastres ?? 0))}</dd>
           </div>
+          {(totals?.bundle_saving_piastres ?? 0) > 0 ? (
+            <div className="flex justify-between font-bold text-success-strong">
+              <dt>{t("bundles.cart.saving")}</dt>
+              <dd>−{money(totals!.bundle_saving_piastres!)}</dd>
+            </div>
+          ) : null}
           {(totals?.discount_piastres ?? 0) > 0 ? (
             <div className="flex justify-between">
               <dt className="text-text-muted">{t("cart.discount")}</dt>

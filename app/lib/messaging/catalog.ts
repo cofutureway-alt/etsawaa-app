@@ -66,6 +66,9 @@ export const MESSAGE_EVENTS: MessageEvent[] = [
   ev("refund_settled_vendor", "vendor", "orders", "تسوية استرجاع", "Refund settlement"),
   ev("product.approved", "vendor", "products", "قبول المنتج", "Product approved"),
   ev("product.rejected", "vendor", "products", "رفض المنتج أو طلب تعديله", "Product rejected or returned"),
+  ev("bundle.approved", "vendor", "products", "قبول الباندل", "Bundle approved"),
+  ev("bundle.changes", "vendor", "products", "طلب تعديل الباندل", "Bundle returned for changes"),
+  ev("bundle.rejected", "vendor", "products", "رفض الباندل", "Bundle rejected"),
   ev("product.admin_edited", "vendor", "products", "الإدارة عدّلت منتجًا", "Product edited by the team"),
   ev("brand.approved", "vendor", "products", "قبول البراند المقترح", "Proposed brand accepted"),
   ev("brand.rejected", "vendor", "products", "رفض البراند المقترح", "Proposed brand declined"),
@@ -98,6 +101,7 @@ export const MESSAGE_EVENTS: MessageEvent[] = [
   ev("ad_order_paid", "vendor", "ads", "تأكيد دفع الإعلان", "Ad payment confirmed"),
 
   // ── team alerts (admins always; staff by permission, from the staff tab)
+  ev("bundle.pending", "admin", "review", "باندل ينتظر المراجعة", "Bundle awaiting review", { staffPermission: "products.review" }),
   ev("product.pending", "admin", "review", "منتج ينتظر المراجعة", "Product awaiting review", { staffPermission: "products.review" }),
   ev("brand.proposed", "admin", "review", "براند مقترح جديد", "New brand proposal", { staffPermission: "catalog.brands" }),
   ev("vendor.submitted", "admin", "review", "طلب متجر جديد", "New store application", { staffPermission: "vendors.review", defaults: { email: true } }),

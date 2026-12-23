@@ -3,6 +3,7 @@ import { data, useFetcher, useSearchParams, redirect } from "react-router";
 import { clientSwitch } from "~/lib/supabase/request-scope";
 import type { Route } from "./+types/orders";
 import { useTranslation } from "react-i18next";
+import { InBundle } from "~/components/bundles/BundleBits";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { requirePanelAccess } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
@@ -46,7 +47,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.rpc("fn_vendor_order_counts"),
   ]);
   if (error) throw new Error(error.message);
-  type ItemLine = { id: string; group_id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null; qty: number; line_total_piastres: number; coupon_discount_piastres: number };
+  type ItemLine = { id: string; group_id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null; bundle_name_ar?: string | null; bundle_name_en?: string | null; qty: number; line_total_piastres: number; coupon_discount_piastres: number };
   type DocRow = { id: string; order_id: string; doc_type: string; copies: number; created_at: string };
   const out = res as { ok: boolean; total?: number; groups?: VendorGroup[]; items?: ItemLine[]; docs?: DocRow[] } | null;
   if (!out?.ok) throw new Response("Forbidden", { status: 403 });
@@ -230,7 +231,7 @@ export default function VendorOrdersPage({ loaderData }: Route.ComponentProps) {
   );
 }
 
-type ItemLine = { id: string; group_id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null; qty: number; line_total_piastres: number; coupon_discount_piastres: number };
+type ItemLine = { id: string; group_id: string; product_name_ar: string; product_name_en: string; option_key: string; option_label_ar?: string | null; option_label_en?: string | null; bundle_name_ar?: string | null; bundle_name_en?: string | null; qty: number; line_total_piastres: number; coupon_discount_piastres: number };
 type DocLine = { order_id: string; doc_type: string; copies: number; created_at: string };
 
 const ALWAYS_TABS: readonly string[] = ["pending", "preparing", "handed_to_carrier", "delivered"];
@@ -339,6 +340,7 @@ function OrderRow({ group: g, items, docs }: { group: VendorGroup; items: ItemLi
                   {en ? it.product_name_en : it.product_name_ar}
                   {(en ? it.option_label_en : it.option_label_ar) ? <span className="font-normal text-text-muted"> ({en ? it.option_label_en : it.option_label_ar})</span> : null}
                   <span className="ms-1 text-action">× {it.qty}</span>
+                  <InBundle item={it} lang={en ? "en" : "ar"} />
                 </span>
                 <span className="num font-bold text-text-muted">
                   {money(it.line_total_piastres)}

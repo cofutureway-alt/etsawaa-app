@@ -186,6 +186,16 @@ export const CopyIcon = (p: IconProps) => (
 export const VideoIcon = (p: IconProps) => (
   <Icon {...p}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></Icon>
 );
+/** stacked layers: a bundle */
+export const LayersIcon = (p: IconProps) => (
+  <Icon {...p}><path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" /></Icon>
+);
+export const PauseIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M8 5v14M16 5v14" /></Icon>
+);
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M7 4.5v15l12-7.5-12-7.5Z" /></Icon>
+);
 export const PlusIcon = (p: IconProps) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
 /** Map pin (H-23 saved-location badge on address cards). */
 export const PinIcon = (p: IconProps) => (

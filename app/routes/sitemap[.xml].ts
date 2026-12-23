@@ -1,6 +1,7 @@
 import type { Route } from "./+types/sitemap[.xml]";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { siteUrl } from "~/lib/seo";
+import { listBundles } from "~/features/bundles/api";
 import { fetchAll } from "~/lib/supabase/fetch-all";
 
 
@@ -17,7 +18,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const entries: Entry[] = [];
 
   if (client) {
-    const [pages, cats, products, stores, brands, posts] = await Promise.all([
+    const [pages, cats, products, stores, brands, posts, bundles] = await Promise.all([
       client.from("static_pages").select("slug_ar, slug_en, updated_at").eq("is_active", true),
       // paged: ~1,600 categories (with the level-4 product types) and the
       // product catalogue both outgrow PostgREST's 1000-row response cap
@@ -31,6 +32,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       fetchAll((from, to) => client.from("v_storefront_brands").select("slug_ar, slug_en, product_count").gt("product_count", 0).order("slug_ar").range(from, to))
         .then((data) => ({ data })),
       client.from("blog_posts").select("slug_ar, slug_en, published_at").eq("status", "published").limit(1000),
+      listBundles(client),
     ]);
     for (const row of pages.data ?? []) {
       const r = row as { slug_ar: string; slug_en: string | null; updated_at: string | null };
@@ -57,6 +59,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     for (const row of (brands.data ?? []) as Array<{ slug_ar: string; slug_en: string | null }>) {
       entries.push({ path: `/brand/${enc(row.slug_ar)}`, alt: `/brand/${enc(row.slug_en || row.slug_ar)}` });
     }
+    for (const b of bundles) entries.push({ path: `/bundle/${enc(b.slug)}`, lastmod: b.updated_at });
     for (const row of (posts.data ?? []) as Array<{ slug_ar: string; slug_en: string | null; published_at: string | null }>) {
       entries.push({ path: `/blog/${enc(row.slug_ar)}`, alt: `/blog/${enc(row.slug_en || row.slug_ar)}`, lastmod: row.published_at ?? undefined });
     }
@@ -66,6 +69,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const fixed: Entry[] = [
     { path: "" },
     { path: "/products" },
+    { path: "/bundles" },
     { path: "/vendors" },
     { path: "/brands" },
     { path: "/site-map" },

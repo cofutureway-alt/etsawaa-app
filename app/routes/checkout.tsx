@@ -112,6 +112,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
 
   // block placement until the cart actually reached checkout
   const sellable = quote?.lines.filter((l) => l.listable) ?? [];
+  const bundles = quote?.bundles.filter((b) => b.ok) ?? [];
   const totals = quote?.totals ?? null;
   const codState = quote?.cod ?? { allowed: false, reason: null as null, cap_piastres: loaderData.codCap };
   // wallet: the applied part is always the capped request; the rest is paid by card/cash
@@ -139,7 +140,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
   // the wallet covers everything: no method to choose
   useEffect(() => { if (walletPaysAll) setPaymentMethod(null); }, [walletPaysAll]);
   const canPlace =
-    !placed && sellable.length > 0 && (paymentMethod !== null || walletPaysAll) && terms &&
+    !placed && sellable.length + bundles.length > 0 && (paymentMethod !== null || walletPaysAll) && terms &&
     (addr.addressMode === "saved" ? addr.selectedAddressId !== "" : true);
 
   const groups = useMemo(() => {
@@ -343,6 +344,7 @@ export default function CheckoutPage({ loaderData }: Route.ComponentProps) {
           couponInput={couponInput}
           onCouponInput={setCouponInput}
           onApplyCoupon={() => setCouponCode(couponInput.trim())}
+          bundles={bundles}
           quotePending={quotePending}
           walletPart={walletPart}
           walletRemainder={cardRemainder}

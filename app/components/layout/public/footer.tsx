@@ -39,6 +39,7 @@ export function PublicFooter({
       title: t("nav.categories"),
       links: [
         { to: `/${lang}/products`, label: t("nav.allProducts") },
+        { to: `/${lang}/bundles`, label: t("nav.bundles") },
         { to: `/${lang}/vendors`, label: t("nav.vendors") },
         { to: `/${lang}/brands`, label: t("nav.brands") },
         { to: `/${lang}/blog`, label: t("nav.blog") },

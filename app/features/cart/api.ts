@@ -4,6 +4,8 @@
  * `peek` intent resolves live display data without persisting anything.
  */
 
+import type { BundleLine, BundleLineInput } from "~/features/bundles/api";
+
 export interface CartLine {
   variant_id: string;
   product_id: string;
@@ -35,7 +37,7 @@ export interface CartLineInput {
   qty: number;
 }
 
-async function post(body: Record<string, unknown>): Promise<{ ok: boolean; lines?: CartLine[]; reason?: string; notices?: Array<{ variant_id: string; key: string }>; added?: boolean; qty?: number; stock?: number; capped?: boolean; removed?: boolean }> {
+async function post(body: Record<string, unknown>): Promise<{ ok: boolean; lines?: CartLine[]; bundles?: BundleLine[]; reason?: string; notices?: Array<{ variant_id: string; key: string }>; added?: boolean; qty?: number; stock?: number; capped?: boolean; removed?: boolean }> {
   const res = await fetch("/api/cart", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,10 +52,23 @@ export async function peekLines(lines: CartLineInput[]): Promise<{ lines: CartLi
   return { lines: res.lines ?? [], unavailable: res.notices?.map((n) => n.variant_id) ?? [] };
 }
 
-export async function fetchCart(): Promise<CartLine[]> {
+export async function fetchCart(): Promise<{ lines: CartLine[]; bundles: BundleLine[] }> {
   const res = await post({ intent: "get" });
-  return res.lines ?? [];
+  return { lines: res.lines ?? [], bundles: res.bundles ?? [] };
 }
+
+interface BundleReply { ok: boolean; reason?: string; capped?: boolean; bundles?: BundleLine[] }
+
+/** Live details for a guest's bundle lines, in the same order. */
+export const peekBundles = async (bundles: BundleLineInput[]): Promise<BundleLine[]> => {
+  const res: BundleReply = await post({ intent: "bundle_peek", bundles });
+  if (!res.ok) throw new Error(res.reason);
+  return res.bundles ?? [];
+};
+export const apiAddBundle = (bundleId: string, variantIds: string[], qty: number, replace?: string): Promise<BundleReply> =>
+  post({ intent: "bundle_add", bundle_id: bundleId, variant_ids: variantIds, qty, replace });
+export const apiSetBundle = (lineId: string, qty: number): Promise<BundleReply> => post({ intent: "bundle_set", line_id: lineId, qty });
+export const apiMergeBundles = (bundles: BundleLineInput[]): Promise<BundleReply> => post({ intent: "bundle_merge", bundles });
 
 export async function apiAdd(variantId: string, productId: string, qty: number): Promise<{ ok: boolean; reason?: string; qty?: number; stock?: number; capped?: boolean; lines?: CartLine[] }> {
   const res = await post({ intent: "add", variant_id: variantId, product_id: productId, qty });
@@ -83,7 +98,7 @@ export interface CouponResult {
   free_shipping?: boolean;
 }
 
-export async function applyCoupon(code: string, lines: CartLine[]): Promise<CouponResult> {
+export async function applyCoupon(code: string, lines: CartLine[], bundles: BundleLineInput[] = []): Promise<CouponResult> {
   // The endpoint only accepts identifiers + qty — the server recomputes
   // every price (see /api/coupon). Anything else is ignored.
   const payload = lines.map((line) => ({
@@ -94,7 +109,7 @@ export async function applyCoupon(code: string, lines: CartLine[]): Promise<Coup
   const res = await fetch("/api/coupon", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, lines: payload }),
+    body: JSON.stringify({ code, lines: payload, bundles: bundles.map(({ bundle_id, variant_ids, qty }) => ({ bundle_id, variant_ids, qty })) }),
   });
   return (await res.json()) as CouponResult;
 }

@@ -8,7 +8,7 @@ import { canAny, type Role } from "~/lib/permissions";
 export type AdminNavIcon =
   | "chart" | "list" | "rotate" | "truck" | "package" | "store" | "wallet" | "alert"
   | "tag" | "star" | "users" | "shield" | "megaphone" | "grid" | "scale" | "file"
-  | "upload" | "settings" | "user" | "mail" | "map" | "camera";
+  | "upload" | "settings" | "user" | "mail" | "map" | "camera" | "layers";
 
 export interface AdminNavItem {
   /** path below /:lang/admin ("" = dashboard) */
@@ -46,6 +46,7 @@ export const ADMIN_NAV: readonly AdminNavGroup[] = [
   ] },
   { label: "adminNav.group.products", items: [
     { path: "products", label: "adminProducts.title", icon: "tag", perms: ["products.view"] },
+    { path: "bundles", label: "abundles.title", icon: "layers", perms: ["products.view", "products.review"] },
     { path: "reviews", label: "rv.title", icon: "star", perms: ["reviews.moderate"] },
   ] },
   { label: "adminNav.group.users", items: [

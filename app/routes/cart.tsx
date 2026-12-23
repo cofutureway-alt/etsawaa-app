@@ -17,6 +17,7 @@ import { useToast } from "~/components/ui/Toast";
 import { MinusIcon, PlusIcon, TrashIcon } from "~/components/ui/icons";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { CartSkeleton } from "~/skeletons/cart";
+import { CartBundle } from "~/components/bundles/CartBundle";
 
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -76,9 +77,12 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
     return () => { alive = false; };
   }, [cart.ready, cart.lines]);
 
-  const subtotal = lines.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0);
+  // products at their separate prices, then what the bundles take off
+  const liveBundles = cart.bundles.filter((b) => b.ok);
+  const bundleSaving = liveBundles.reduce((sum, b) => sum + ((b.total ?? 0) - (b.price ?? 0)) * b.qty, 0);
+  const subtotal = lines.reduce((sum, l) => sum + (l.price_piastres ?? 0) * l.qty, 0) + liveBundles.reduce((sum, b) => sum + (b.total ?? 0) * b.qty, 0);
   const discount = coupon?.discount_piastres ?? 0;
-  const total = Math.max(0, subtotal - discount);
+  const total = Math.max(0, subtotal - bundleSaving - discount);
   const grouped = useMemo(() => {
     const map = new Map<string, CartLine[]>();
     for (const line of lines) {
@@ -95,10 +99,10 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
 
   const applyCouponCode = async () => {
     const code = couponInput.trim();
-    if (!code || lines.length === 0) return;
+    if (!code || lines.length + liveBundles.length === 0) return;
     setCheckingCoupon(true);
     setCouponError(null);
-    const res = await applyCoupon(code, lines);
+    const res = await applyCoupon(code, lines, liveBundles);
     setCheckingCoupon(false);
     if (res.ok && res.discount_piastres != null) {
       setCoupon({ code, discount_piastres: res.discount_piastres, free_shipping: res.free_shipping === true });
@@ -116,7 +120,7 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
     return <CartSkeleton />;
   }
 
-  if (lines.length === 0) {
+  if (lines.length === 0 && cart.bundles.length === 0) {
     return (
       /* H-24: reserve the same height the line-groups skeleton reserves so
          switching skeleton→empty never moves the footer (CLS 0) */
@@ -146,6 +150,7 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* lines grouped per vendor (JOURNEYS §5.2) */}
         <div className="flex min-w-0 flex-col gap-4">
+          {cart.bundles.map((b) => <CartBundle key={b.line_id} line={b} lang={lang} />)}
           {grouped.map(([vendorId, vendorLines]) => {
             const storeName = lang === "ar"
               ? vendorLines[0]?.store_name_ar || vendorLines[0]?.store_name_en
@@ -249,6 +254,12 @@ export default function CartPage({ loaderData }: Route.ComponentProps) {
             <span className="text-text-muted">{t("cart.subtotal")}</span>
             <span className="num font-extrabold text-text">{formatPiastres(subtotal, lang === "en" ? "en" : "ar")}</span>
           </div>
+          {bundleSaving > 0 ? (
+            <div className="flex items-center justify-between text-sm font-extrabold text-success-strong">
+              <span>{t("bundles.cart.saving")}</span>
+              <span className="num">− {formatPiastres(bundleSaving, lang === "en" ? "en" : "ar")}</span>
+            </div>
+          ) : null}
           {coupon ? (
             <div className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-1.5 text-success-strong">

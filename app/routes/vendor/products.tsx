@@ -14,7 +14,9 @@ import {
   CopyIcon,
   TrashIcon,
 } from "~/components/ui";
-import { AlertIcon, PackageIcon, StarIcon } from "~/components/ui/icons";
+import { AlertIcon, LayersIcon, PackageIcon, StarIcon } from "~/components/ui/icons";
+import { MediaImg } from "~/components/catalog/MediaImg";
+import type { Bundle } from "~/features/bundles/api";
 import { Rating } from "~/components/ui/Rating";
 import { formatPiastres } from "~/lib/money";
 import { requireLang } from "~/lib/lang.server";
@@ -55,6 +57,8 @@ export interface ProductListRow {
   category: string;
   /** pinned to the home page with a level reward slot */
   featured: boolean;
+  /** how many of the store's bundles hold it */
+  bundles: number;
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -85,7 +89,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     .limit(200);
   void allowed;
 
-  const [{ data: products }, { data: slots }, { data: soldRows }, { data: reviewRows }] = await Promise.all([
+  const [{ data: products }, { data: slots }, { data: soldRows }, { data: reviewRows }, { data: bundles }] = await Promise.all([
     query,
     // home-featured allowance from the store's current level (0 = no reward)
     client.rpc("fn_vendor_my_featured_slots", { p_vendor: vendor.id }),
@@ -93,7 +97,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.from("order_items").select("product_id, qty, line_total_piastres, orders!inner(status)")
       .eq("vendor_id", vendor.id).neq("orders.status", "cancelled").limit(5000),
     client.from("reviews").select("product_id, rating").eq("vendor_id", vendor.id).eq("status", "published").limit(5000),
+    client.rpc("fn_vendor_bundles"),
   ]);
+  const inBundles = new Map<string, number>();
+  for (const b of (bundles ?? []) as Bundle[]) for (const i of b.items) inBundles.set(i.product_id, (inBundles.get(i.product_id) ?? 0) + 1);
   const sold = new Map<string, { qty: number; revenue: number }>();
   for (const r of (soldRows ?? []) as Array<{ product_id: string; qty: number; line_total_piastres: number }>) {
     const cur = sold.get(r.product_id) ?? { qty: 0, revenue: 0 };
@@ -139,6 +146,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       rating_count: rs.length,
       category: cat ? (lang === "ar" ? cat.name_ar : cat.name_en) : "",
       featured: Boolean(row.featured_by_vendor),
+      bundles: inBundles.get(row.id as string) ?? 0,
     };
   });
   // count across ALL products, not just the filtered tab
@@ -226,6 +234,16 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
     { key: "low", status: "", stock: "low", label: t("vendor.products.kpi.low") },
   ].map((tab) => ({ ...tab, n: all.filter((r) => inTab(r, tab.status, tab.stock)).length }))
     .filter((tab) => tab.key === "all" || tab.n > 0 || (tab.status && tab.status === status) || (tab.stock && tab.stock === stockFilter));
+  // products picked for a new bundle, in the order they were picked
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedRows = picked.flatMap((id) => all.filter((r) => r.id === id && r.status === "approved"));
+  const canPick = (row: ProductListRow) => row.status === "approved" && row.price_now != null && !loaderData.underReview;
+  const label = (row: ProductListRow) => (lang === "ar" ? row.name_ar || row.name_en : row.name_en || row.name_ar) || t("vendor.products.untitled");
+  const pickBox = (row: ProductListRow) => (
+    <input type="checkbox" checked={picked.includes(row.id)} disabled={!canPick(row) || (picked.length >= 12 && !picked.includes(row.id))} aria-label={t("vproducts.selectOne", { name: label(row) })}
+      onChange={() => setPicked((cur) => (cur.includes(row.id) ? cur.filter((x) => x !== row.id) : [...cur, row.id]))}
+      className="size-5 shrink-0 cursor-pointer accent-action disabled:cursor-not-allowed disabled:opacity-40" />
+  );
   const currentTab = stockFilter ? stockFilter : status || "all";
   const money = (p: number) => formatPiastres(p, lang === "en" ? "en" : "ar");
   const addButton = loaderData.underReview ? (
@@ -242,12 +260,55 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
   const tone = (s: ProductListRow["status"]) =>
     s === "approved" ? "success" : s === "pending" ? "warning" : s === "rejected" ? "danger" : "neutral";
 
+  const rowActions = (row: ProductListRow) => (
+    <div className="flex items-center justify-end gap-1.5">
+      {row.status !== "rejected" || !row.rejected_final ? (
+        <Link
+          to={`/${lang}/vendor/products/${row.id}/edit`}
+          className={`flex h-9 items-center rounded-lg px-3 text-xs font-extrabold whitespace-nowrap ${row.status === "rejected" ? "bg-action text-on-action hover:bg-action-hover" : "border border-border text-text hover:bg-surface-alt"}`}
+        >
+          {row.status === "rejected" ? t("vendor.products.fixNow") : t("common.edit")}
+        </Link>
+      ) : null}
+      <details className="relative">
+        <summary aria-label={t("vendor.products.more")} title={t("vendor.products.more")}
+          className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-alt hover:text-text [&::-webkit-details-marker]:hidden">
+          <DotsIcon />
+        </summary>
+        <div className="absolute end-0 top-10 z-20 flex w-48 flex-col rounded-xl border border-border bg-surface p-1.5 shadow-[0_12px_32px_rgba(38,33,31,0.16)]">
+          {row.status === "approved" && (row.featured || loaderData.featuredSlots > 0) ? (
+            <fetcher.Form method="post">
+              <input type="hidden" name="intent" value="feature" />
+              <input type="hidden" name="productId" value={row.id} />
+              <input type="hidden" name="on" value={row.featured ? "0" : "1"} />
+              <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
+                <StarIcon aria-hidden="true" className={`size-4 ${row.featured ? "fill-current text-featured" : ""}`} />
+                {row.featured ? t("vendor.products.unfeature") : t("vendor.products.feature")}
+              </button>
+            </fetcher.Form>
+          ) : null}
+          <fetcher.Form method="post">
+            <input type="hidden" name="intent" value="clone" />
+            <input type="hidden" name="productId" value={row.id} />
+            <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
+              <CopyIcon aria-hidden="true" className="size-4" />{t("vendor.products.clone")}
+            </button>
+          </fetcher.Form>
+          <button type="button" onClick={() => setConfirmArchive(row)}
+            className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg border-t border-border px-2.5 py-2 text-start text-sm font-bold text-danger hover:bg-danger-soft">
+            <TrashIcon aria-hidden="true" className="size-4" />{t("vendor.products.archive")}
+          </button>
+        </div>
+      </details>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-black text-text">{t("vendor.products.title")}</h1>
-          <p className="mt-1 text-xs text-text-muted">{t("vendor.products.subtitle")}</p>
+          <p className="mt-1 text-xs text-text-muted">{t(loaderData.underReview ? "vendor.products.subtitle" : "vproducts.selectHint")}</p>
         </div>
         {loaderData.featuredSlots > 0 ? (
           <span title={t("vendor.products.featuredHint")} className="flex h-9 items-center gap-1.5 rounded-full border border-featured/50 bg-warning-soft px-3 text-xs font-extrabold text-warning-strong">
@@ -304,13 +365,34 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
           emptyTitle={t("vendor.products.emptySearch")}
           emptyBody={t("vendor.products.emptySearchBody")}
           cardTitle={(row) => (lang === "ar" ? row.name_ar : row.name_en)}
+          rowClassName={(row) => (picked.includes(row.id) ? "bg-surface-tint" : "")}
+          renderCard={(row) => (
+            <div className={`rounded-lg border bg-surface p-3 shadow-1 ${picked.includes(row.id) ? "border-action !bg-surface-tint" : "border-border"}`}>
+              <label className="flex cursor-pointer items-center gap-3">
+                {pickBox(row)}
+                <MediaImg path={row.media_path ?? ""} alt="" width={58} height={58} className="size-[58px] shrink-0 rounded-md border border-border" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-sm font-extrabold leading-snug text-text">{label(row)}</span>
+                  <span className="num mt-0.5 block text-xs text-text-muted">{t("vendor.products.col.stock")} {row.stock}</span>
+                </span>
+                <strong className="num shrink-0 text-sm font-extrabold text-text">{row.price_now == null ? "—" : money(row.price_now)}</strong>
+              </label>
+              {row.status === "rejected" && row.rejection_reason ? <p className="mt-2 text-xs font-bold text-danger"><bdi>{row.rejection_reason}</bdi></p> : null}
+              <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+                <Badge tone={tone(row.status)}>{t(`vendorStates.status.${row.status}`)}</Badge>
+                {row.bundles > 0 ? <span className="num text-2xs font-bold text-ink">{t("vbundles.inBundles", { count: row.bundles })}</span> : null}
+                <span className="ms-auto">{rowActions(row)}</span>
+              </div>
+            </div>
+          )}
           columns={[
+            { key: "pick", header: t("vproducts.select"), text: () => "", render: pickBox },
             {
               key: "name",
               header: t("vendor.products.col.name"),
               text: (row) => (row.name_ar + " " + row.name_en),
               render: (row) => (
-                <div className="flex items-center gap-2.5">
+                <div className="flex w-[clamp(200px,24vw,400px)] items-center gap-2.5">
                   <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-tint text-text-faint">
                     {row.media_path ? (
                       <img
@@ -325,7 +407,7 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
                     ) : <PackageIcon aria-hidden="true" className="size-5" />}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-text">
+                    <p className="line-clamp-2 text-sm font-bold leading-snug text-text">
                       {(lang === "ar" ? row.name_ar || row.name_en : row.name_en || row.name_ar) || t("vendor.products.untitled")}
                     </p>
                     {row.category ? <p className="truncate text-2xs text-text-muted">{row.category}</p> : null}
@@ -393,55 +475,38 @@ export default function VendorProducts({ loaderData }: Route.ComponentProps) {
               ),
             },
             {
+              key: "bundles",
+              header: t("vproducts.bundles"),
+              text: () => "",
+              render: (row) => <span className="num whitespace-nowrap text-xs font-bold text-ink">{row.status !== "approved" ? t("vproducts.afterApproval") : row.bundles > 0 ? t("vbundles.inBundles", { count: row.bundles }) : "—"}</span>,
+            },
+            {
               key: "actions",
               header: t("vendor.products.col.actions"),
               text: () => "",
-              render: (row) => (
-                <div className="flex items-center justify-end gap-1.5">
-                  {row.status !== "rejected" || !row.rejected_final ? (
-                    <Link
-                      to={`/${lang}/vendor/products/${row.id}/edit`}
-                      className={`flex h-9 items-center rounded-lg px-3 text-xs font-extrabold whitespace-nowrap ${row.status === "rejected" ? "bg-action text-on-action hover:bg-action-hover" : "border border-border text-text hover:bg-surface-alt"}`}
-                    >
-                      {row.status === "rejected" ? t("vendor.products.fixNow") : t("common.edit")}
-                    </Link>
-                  ) : null}
-                  <details className="relative">
-                    <summary aria-label={t("vendor.products.more")} title={t("vendor.products.more")}
-                      className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-alt hover:text-text [&::-webkit-details-marker]:hidden">
-                      <DotsIcon />
-                    </summary>
-                    <div className="absolute end-0 top-10 z-20 flex w-48 flex-col rounded-xl border border-border bg-surface p-1.5 shadow-[0_12px_32px_rgba(38,33,31,0.16)]">
-                      {row.status === "approved" && (row.featured || loaderData.featuredSlots > 0) ? (
-                        <fetcher.Form method="post">
-                          <input type="hidden" name="intent" value="feature" />
-                          <input type="hidden" name="productId" value={row.id} />
-                          <input type="hidden" name="on" value={row.featured ? "0" : "1"} />
-                          <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
-                            <StarIcon aria-hidden="true" className={`size-4 ${row.featured ? "fill-current text-featured" : ""}`} />
-                            {row.featured ? t("vendor.products.unfeature") : t("vendor.products.feature")}
-                          </button>
-                        </fetcher.Form>
-                      ) : null}
-                      <fetcher.Form method="post">
-                        <input type="hidden" name="intent" value="clone" />
-                        <input type="hidden" name="productId" value={row.id} />
-                        <button type="submit" className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start text-sm font-bold text-text hover:bg-surface-alt">
-                          <CopyIcon aria-hidden="true" className="size-4" />{t("vendor.products.clone")}
-                        </button>
-                      </fetcher.Form>
-                      <button type="button" onClick={() => setConfirmArchive(row)}
-                        className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg border-t border-border px-2.5 py-2 text-start text-sm font-bold text-danger hover:bg-danger-soft">
-                        <TrashIcon aria-hidden="true" className="size-4" />{t("vendor.products.archive")}
-                      </button>
-                    </div>
-                  </details>
-                </div>
-              ),
+              render: rowActions,
             },
           ]}
         />
       )}
+
+      {pickedRows.length > 0 ? (
+        <div className="sticky bottom-[calc(var(--bottom-nav-h,0px)+var(--bottom-nav-clear,0px)+10px)] z-20 flex flex-wrap items-center gap-3 rounded-lg bg-ink p-3 text-white shadow-[0_8px_28px_rgb(0_0_0/0.25)] sm:gap-4 sm:p-[18px] md:bottom-4">
+          <span className="hidden gap-1.5 sm:flex">
+            {pickedRows.slice(0, 5).map((r) => <MediaImg key={r.id} path={r.media_path ?? ""} alt="" width={44} height={44} className="size-11 rounded-md" />)}
+          </span>
+          <span className="min-w-0 flex-1" aria-live="polite">
+            <strong className="num block text-sm font-black sm:text-base">{t("vproducts.selected", { count: pickedRows.length })}</strong>
+            <span className="num text-xs text-white/85">{pickedRows.length < 2 ? t("vproducts.selectMore") : t("vproducts.selectedTotal", { amount: money(pickedRows.reduce((sum, r) => sum + (r.price_now ?? 0), 0)) })}</span>
+          </span>
+          <button type="button" onClick={() => setPicked([])} className="min-h-11 cursor-pointer rounded-md border border-white/50 px-3 text-xs font-extrabold transition-colors duration-150 hover:bg-white/10 sm:px-[18px] sm:text-sm">{t("vproducts.clear")}</button>
+          {pickedRows.length > 1 ? (
+            <Link to={`/${lang}/vendor/bundles/new?products=${pickedRows.map((r) => r.id).join(",")}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-featured px-4 text-sm font-extrabold text-ink transition-opacity duration-150 hover:opacity-90 max-sm:w-full sm:px-[18px]">
+              <LayersIcon className="size-4.5" />{t("vproducts.create")}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
 
       <Dialog
         open={confirmArchive !== null}

@@ -28,10 +28,12 @@ import { VendorCard } from "~/components/catalog/VendorCard";
 import { RecentStrip } from "~/components/catalog/RecentStrip";
 import { MediaImg } from "~/components/catalog/MediaImg";
 import { getViewer } from "~/lib/auth/guards";
+import { BundleCard } from "~/components/bundles/BundleCard";
+import { listBundles, wishedBundleIds, type Bundle } from "~/features/bundles/api";
 import { HomeSkeleton } from "~/skeletons/home";
 
 import {
-  ChevronLeftIcon, ChevronRightIcon, ReceiptIcon,
+  ChevronLeftIcon, ChevronRightIcon, LayersIcon, ReceiptIcon,
   RotateIcon, ShieldIcon, TagIcon, TruckIcon,
 } from "~/components/ui/icons";
 
@@ -54,6 +56,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     productAds: {} as Record<string, Record<string, import("~/features/ads/ad-tracking").AdTracking>>,
     storeAds: {} as Record<string, AdTracking>,
     bannerAds: {} as Record<string, AdTracking>,
+    bundles: [] as Bundle[],
+    wishedBundles: [] as string[],
   };
   if (!client) return empty;
   // A DB failure must surface as an error page, not an empty-looking storefront
@@ -61,7 +65,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // one parallel round for every section AND the session (the session check
   // used to run after all of them); the category tree is shared with the
   // public layout loader of this same request (getCategories is request-scoped)
-  const [banners, categories, bestRaw, brands, storesRaw, recentRaw, bestSellingRaw, topRatedRaw, discountsRaw, viewerRes, homeAds, megaRes, picksRes] = await Promise.all([
+  const [banners, categories, bestRaw, brands, storesRaw, recentRaw, bestSellingRaw, topRatedRaw, discountsRaw, viewerRes, homeAds, megaRes, picksRes, bundleRows] = await Promise.all([
     getBanners(client),
     getCategories(client, { maxDepth: 3 }),
     // A wider pool then a server-side shuffle: different order per visit,
@@ -82,6 +86,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     client.from("mega_menu_art").select("category_id, image_path, mode, link_url").eq("is_active", true),
     // sections the admin placed products in while reviewing them (no ad package)
     client.from("v_active_home_picks").select("product_id, section").order("created_at", { ascending: false }),
+    listBundles(client),
   ]);
   const picks = (picksRes.data ?? []) as Array<{ product_id: string; section: string }>;
   const pickIds = (section: string) => picks.filter((x) => x.section === section).map((x) => x.product_id);
@@ -145,6 +150,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     viewerId: viewer?.user.id ?? null,
     bannerAds: Object.fromEntries(homeAds.filter((ad) => ad.banner_id).map((ad) => [ad.banner_id!, tracking(ad.id)])),
     productAds, storeAds: storeTracking as Record<string, import("~/features/ads/ad-tracking").AdTracking>,
+    // a different handful each visit
+    bundles: shuffled(bundleRows.filter((b) => b.state === "live")).slice(0, 8),
+    wishedBundles: await wishedBundleIds(client, viewer?.user.id ?? null),
     megaArts: (megaRes.data ?? []) as MegaArt[],
   };
 }
@@ -499,6 +507,27 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               <ProductCard key={card.id} card={card} lang={lang} ad={loaderData.productAds.best?.[card.id]} eager={index < 2} />
             ))}
           </Carousel>
+        </section>
+      ) : null}
+
+      {loaderData.bundles.length > 0 ? (
+        <section aria-labelledby="home-bundles" className="flex flex-col gap-5 rounded-2xl bg-ink p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="home-bundles" className="text-xl font-black text-white sm:text-2xl">{t("bundles.home.title")}</h2>
+              <p className="mt-0.5 text-sm text-white/85">{t("bundles.home.body")}</p>
+            </div>
+            <Link to={`/${lang}/bundles`} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-featured px-5 text-sm font-extrabold text-ink transition-opacity duration-150 hover:opacity-90">
+              <LayersIcon className="size-4.5" />{t("bundles.home.all")}
+            </Link>
+          </div>
+          <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+            {loaderData.bundles.map((b) => (
+              <li key={b.id} className="w-[270px] shrink-0 snap-start lg:w-[calc((100%-2.25rem)/4)]">
+                <BundleCard bundle={b} lang={lang} wished={loaderData.wishedBundles.includes(b.id)} imageClass="h-[170px]" />
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 

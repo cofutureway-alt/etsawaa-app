@@ -12,7 +12,7 @@ import type { PanelLink } from "~/components/layout/PanelShell";
 import type { SidebarGroup } from "~/components/layout/SidebarNav";
 import { RoutePending } from "~/components/layout/RoutePending";
 import {
-  AlertIcon, ChartIcon, CreditCardIcon, FileIcon, GlobeIcon, GridIcon, ListIcon, MailIcon, MegaphoneIcon, PackageIcon,
+  AlertIcon, ChartIcon, CreditCardIcon, FileIcon, GlobeIcon, GridIcon, LayersIcon, ListIcon, MailIcon, MegaphoneIcon, PackageIcon,
   RotateIcon, ScaleIcon, SettingsIcon, ShieldIcon, StarIcon, StoreIcon, TagIcon, TruckIcon, UploadIcon, UserIcon, UsersIcon, CameraIcon } from "~/components/ui/icons";
 import { visibleAdminNav, type AdminNavIcon } from "~/features/admin/nav";
 import { MobileBottomNav } from "~/components/layout/MobileBottomNav";
@@ -22,7 +22,7 @@ const NAV_ICONS: Record<AdminNavIcon, typeof ChartIcon> = {
   chart: ChartIcon, list: ListIcon, rotate: RotateIcon, truck: TruckIcon, package: PackageIcon, store: StoreIcon,
   wallet: CreditCardIcon, alert: AlertIcon, tag: TagIcon, star: StarIcon, users: UsersIcon, shield: ShieldIcon,
   megaphone: MegaphoneIcon, grid: GridIcon, scale: ScaleIcon, file: FileIcon, upload: UploadIcon,
-  settings: SettingsIcon, user: UserIcon, mail: MailIcon, map: GlobeIcon, camera: CameraIcon,
+  settings: SettingsIcon, user: UserIcon, mail: MailIcon, map: GlobeIcon, camera: CameraIcon, layers: LayersIcon,
 };
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -33,10 +33,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
   // guard + sidebar counters in ONE parallel round (the RPC checks permissions
   // itself; its result is simply dropped if the guard redirects)
-  const [viewer, { data: navCounts }, { ctx }] = await Promise.all([
+  const [viewer, { data: navCounts }, { ctx }, { data: pendingBundles }] = await Promise.all([
     requirePanelAccess(client, lang, "admin", request),
     client.rpc("fn_admin_nav_counts"),
     getViewerContext(client),
+    client.rpc("fn_admin_bundles_pending"),
   ]);
   // real unread count (the old count only looked at the latest 20 rows)
   const unread = ctx?.unread ?? 0;
@@ -46,7 +47,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     ...(ctx?.vendor ? [{ to: `/${lang}/vendor`, labelKey: "vendor.title" }] : []),
     { to: `/${lang}/account`, labelKey: "account.title" },
   ];
-  return { lang, viewer, unread, panels, permissions: viewer.permissions ?? [], navCounts: (navCounts ?? {}) as Record<string, number> };
+  return { lang, viewer, unread, panels, permissions: viewer.permissions ?? [], navCounts: { ...((navCounts ?? {}) as Record<string, number>), bundles: Number(pendingBundles ?? 0) } as Record<string, number> };
 }
 
 /** Re-run on every in-panel navigation so the permission gate (requirePanelAccess) sees each page. */

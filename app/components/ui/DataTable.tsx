@@ -26,6 +26,8 @@ export interface DataTableProps<Row> {
   cardTitle: (row: Row) => ReactNode;
   /** A page's own phone card; replaces the generic label/value card */
   renderCard?: (row: Row) => ReactNode;
+  /** Extra classes for one row (e.g. selected) */
+  rowClassName?: (row: Row) => string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function DataTable<Row>({
   caption,
   cardTitle,
   renderCard,
+  rowClassName,
 }: DataTableProps<Row>) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -84,7 +87,7 @@ export function DataTable<Row>({
           <div className="hidden overflow-x-auto md:block">
             <Table columns={columns.map((c) => (typeof c.header === "string" ? c.header : String(c.key)))} caption={caption}>
               {visibleRows.map((row) => (
-                <TRow key={rowKey(row)}>
+                <TRow key={rowKey(row)} className={rowClassName?.(row)}>
                   {columns.map((column) => (
                     <TCell key={column.key}>{column.render(row)}</TCell>
                   ))}

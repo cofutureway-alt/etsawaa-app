@@ -111,6 +111,12 @@ function money(piastres: number, lang: "ar" | "en"): string {
 const esc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** "Part of bundle: …" line under a product bought inside a bundle. */
+function inBundle(i: ItemRow, ar: boolean): string {
+  const name = ar ? i.bundle_name_ar || i.bundle_name_en : i.bundle_name_en || i.bundle_name_ar;
+  return name ? `<br><span class="muted">${ar ? "ضمن باندل" : "Bundle"}: ${esc(name)}</span>` : "";
+}
+
 function head(lang: "ar" | "en", settings?: DocSettings): string {
   const custom = lang === "ar" ? settings?.header_ar : settings?.header_en;
   const logo = settings?.logo_path
@@ -254,7 +260,7 @@ export function renderAdminInvoice(input: DocInput): string {
     const own = items.filter((i) => i.group_id === g.id);
     const rows = own.map((i) => `
       <tr>
-        <td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}</td>
+        <td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}${inBundle(i, ar)}</td>
         <td class="num">${i.qty}</td>
         <td class="num">${money(i.unit_price_piastres, lang)}</td>
         <td class="num">${money(i.line_total_piastres, lang)}</td>
@@ -429,7 +435,7 @@ export function renderVendorLabel(input: DocInput, group: GroupRow): string {
       <table style="flex:1;min-width:0;">
         <thead><tr><th>${L.item}</th><th style="width:22mm;">${L.qty}</th></tr></thead>
         <tbody>
-          ${own.map((i) => `<tr><td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}</td><td class="num">${i.qty}</td></tr>`).join("")}
+          ${own.map((i) => `<tr><td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}${inBundle(i, ar)}</td><td class="num">${i.qty}</td></tr>`).join("")}
         </tbody>
       </table>
       <table class="totals" style="width:56mm;flex-shrink:0;margin-top:0;">
@@ -484,7 +490,7 @@ export function renderVendorInvoice(input: DocInput, group: GroupRow): string {
       <thead><tr><th>${L.item}</th><th>${L.qty}</th><th>${L.unit}</th><th>${L.total}</th><th>${L.discount}</th></tr></thead>
       <tbody>
         ${own.map((i) => `<tr>
-          <td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}</td>
+          <td>${esc(ar ? i.product_name_ar : i.product_name_en)}${(ar ? i.option_label_ar : i.option_label_en) ? ` <span class="muted">(${esc((ar ? i.option_label_ar : i.option_label_en) ?? "")})</span>` : ""}${inBundle(i, ar)}</td>
           <td class="num">${i.qty}</td>
           <td class="num">${money(i.unit_price_piastres, lang)}</td>
           <td class="num">${money(i.line_total_piastres, lang)}</td>

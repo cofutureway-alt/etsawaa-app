@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/order";
 import { useTranslation } from "react-i18next";
+import { InBundle } from "~/components/bundles/BundleBits";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
 import { requireLang } from "~/lib/lang.server";
@@ -396,6 +397,7 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                     <span className="text-xs text-text-muted">
                       {(en ? it.option_label_en : it.option_label_ar) ? `${en ? it.option_label_en : it.option_label_ar} · ` : ""}{t("cart.qty")} {it.qty}
                     </span>
+                    <InBundle item={it} lang={lang} />
                   </span>
                   <span className="text-sm font-extrabold text-text">{money(it.line_total_piastres)}</span>
                 </li>

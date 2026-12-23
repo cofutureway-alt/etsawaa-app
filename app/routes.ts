@@ -40,6 +40,8 @@ export default [
       route("products", "routes/products.tsx"),
       route("search", "routes/search.tsx"),
       route("product/:slug", "routes/product.tsx"),
+      route("bundles", "routes/bundles.tsx"),
+      route("bundle/:slug", "routes/bundle.tsx"),
       route("store/:slug", "routes/store.tsx"),
       route("vendors", "routes/vendors.tsx"),
       route("brands", "routes/brands.tsx"),
@@ -102,6 +104,9 @@ export default [
       route("products", "routes/vendor/products.tsx"),
       route("products/new", "routes/vendor/product-wizard.tsx", { id: "vendor-product-new" }),
       route("products/:id/edit", "routes/vendor/product-wizard.tsx", { id: "vendor-product-edit" }),
+      route("bundles", "routes/vendor/bundles.tsx"),
+      route("bundles/new", "routes/vendor/bundle-edit.tsx", { id: "vendor-bundle-new" }),
+      route("bundles/:id/edit", "routes/vendor/bundle-edit.tsx", { id: "vendor-bundle-edit" }),
       route("store", "routes/vendor/store.tsx"),
       // phase 05 — vendor's own order groups + their documents
       route("orders", "routes/vendor/orders.tsx"),
@@ -147,6 +152,8 @@ export default [
       route("products", "routes/admin/products.tsx"),
       route("products/:id", "routes/admin/product-review.tsx", { id: "admin-product-review" }),
       route("products/:id/edit", "routes/admin/product-edit.tsx", { id: "admin-product-edit" }),
+      route("bundles", "routes/admin/bundles.tsx"),
+      route("bundles/:id", "routes/admin/bundle-review.tsx", { id: "admin-bundle-review" }),
       route("vendors", "routes/admin/vendors.tsx"),
       route("store-changes", "routes/admin/store-changes.tsx"),
       // H-25 — vendor detail page (read-first full profile) BEFORE the edit route

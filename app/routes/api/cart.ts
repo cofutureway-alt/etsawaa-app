@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getViewer } from "~/lib/auth/guards";
 import type { CartLine } from "~/features/cart/api";
+import type { BundleLine, BundleLineInput } from "~/features/bundles/api";
 
 /**
  * POST /:lang/api/cart — the single cart resource (JOURNEYS §5).
@@ -53,15 +54,42 @@ async function withOptionLabels(client: SupabaseClient, lines: CartLine[]): Prom
   });
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Guest bundle lines from the request: well-formed ones only, at most 20. */
+function cleanBundles(raw: unknown): BundleLineInput[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as BundleLineInput[])
+    .filter((l) => UUID.test(l?.bundle_id ?? "") && Array.isArray(l.variant_ids) && l.variant_ids.length <= 12 && l.variant_ids.every((v) => UUID.test(v)))
+    .slice(0, 20)
+    .map((l) => ({ line_id: String(l.line_id ?? "").slice(0, 700), bundle_id: l.bundle_id, variant_ids: l.variant_ids, qty: Math.min(99, Math.max(1, Math.round(Number(l.qty) || 1))) }));
+}
+
+async function cartBundles(client: SupabaseClient): Promise<BundleLine[]> {
+  const { data, error } = await client.rpc("fn_cart_bundles_get");
+  if (error) throw new Error(error.message);
+  return (data ?? []) as BundleLine[];
+}
+
 export async function action({ request }: ActionFunctionArgs) {
   const { client } = createSupabaseServerClient(request);
   if (!client) return data({ ok: false, reason: "db_not_connected" }, { status: 503 });
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
 
   const body = (await request.json().catch(() => null)) as
-    | { intent?: string; variant_id?: string; product_id?: string; qty?: number; lines?: Array<{ variant_id: string; product_id?: string; qty?: number }> }
+    | { intent?: string; variant_id?: string; product_id?: string; qty?: number; lines?: Array<{ variant_id: string; product_id?: string; qty?: number }>;
+        bundles?: unknown; bundle_id?: string; variant_ids?: string[]; line_id?: string; replace?: string }
     | null;
   if (!body?.intent) return data({ ok: false, reason: "bad_request" }, { status: 400 });
+
+  // live details of a guest's saved bundles, nothing stored
+  if (body.intent === "bundle_peek") {
+    const input = cleanBundles(body.bundles);
+    if (input.length === 0) return data({ ok: true, bundles: [] });
+    const { data: bundles, error } = await client.rpc("fn_bundle_peek", { p_lines: input });
+    if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
+    return data({ ok: true, bundles });
+  }
 
   if (body.intent === "peek") {
     const ids = (body.lines ?? [])
@@ -146,9 +174,9 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!viewer) return data({ ok: false, reason: "unauthenticated" }, { status: 401 });
 
   if (body.intent === "get") {
-    const { data: lines, error } = await client.rpc("fn_cart_get");
-    if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
-    return data({ ok: true, lines: await withOptionLabels(client, (lines ?? []) as CartLine[]) });
+    const [{ data: lines, error }, bundles] = await Promise.all([client.rpc("fn_cart_get"), cartBundles(client).catch(() => null)]);
+    if (error || !bundles) return data({ ok: false, reason: "query_failed" }, { status: 500 });
+    return data({ ok: true, lines: await withOptionLabels(client, (lines ?? []) as CartLine[]), bundles });
   }
 
   if (body.intent === "add") {
@@ -183,6 +211,33 @@ export async function action({ request }: ActionFunctionArgs) {
     if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
     const { data: lines } = await client.rpc("fn_cart_get");
     return data({ ok: true, lines: await withOptionLabels(client, (lines ?? []) as CartLine[]) });
+  }
+
+  // bundles: `replace` swaps an existing line for the new choices
+  if (body.intent === "bundle_add") {
+    if (!UUID.test(body.bundle_id ?? "") || !Array.isArray(body.variant_ids) || !body.variant_ids.every((v) => UUID.test(v)) || (body.replace && !UUID.test(body.replace))) {
+      return data({ ok: false, reason: "bad_request" }, { status: 400 });
+    }
+    const { data: res, error } = await client.rpc("fn_cart_bundle_add", {
+      p_bundle: body.bundle_id, p_variants: body.variant_ids, p_qty: Math.min(99, Math.max(1, Math.round(body.qty ?? 1))), p_replace: body.replace ?? null,
+    });
+    if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
+    return data({ ...(res as { ok: boolean; reason?: string; capped?: boolean }), bundles: await cartBundles(client).catch(() => undefined) });
+  }
+
+  if (body.intent === "bundle_set") {
+    if (!UUID.test(body.line_id ?? "") || typeof body.qty !== "number") return data({ ok: false, reason: "bad_request" }, { status: 400 });
+    const { data: res, error } = await client.rpc("fn_cart_bundle_set", { p_line: body.line_id, p_qty: Math.min(99, Math.round(body.qty)) });
+    if (error) return data({ ok: false, reason: "query_failed" }, { status: 500 });
+    return data({ ...(res as { ok: boolean; reason?: string }), bundles: await cartBundles(client).catch(() => undefined) });
+  }
+
+  // sign-in: the guest's bundles join the account's cart (unavailable ones are dropped)
+  if (body.intent === "bundle_merge") {
+    for (const l of cleanBundles(body.bundles)) {
+      await client.rpc("fn_cart_bundle_add", { p_bundle: l.bundle_id, p_variants: l.variant_ids, p_qty: l.qty, p_replace: null });
+    }
+    return data({ ok: true, bundles: await cartBundles(client).catch(() => []) });
   }
 
   if (body.intent === "merge") {

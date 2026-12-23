@@ -7,6 +7,7 @@ export function variantSalePrice(variant: { price_piastres: number | null; sale_
 }
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { BundleLine } from "~/features/bundles/api";
 
 /**
  * Checkout pricing mirror (DISPLAY-ONLY).
@@ -62,6 +63,8 @@ export interface CheckoutLine {
 
 export interface QuoteTotals {
   subtotal_piastres: number;
+  /** saved by bundles against the separate prices (already inside subtotal) */
+  bundle_saving_piastres?: number;
   discount_piastres: number;
   shipping_piastres: number;
   total_piastres: number;
@@ -81,6 +84,8 @@ export interface CodState {
 
 export interface CheckoutQuote {
   lines: CheckoutLine[];
+  /** bundles in the cart, priced by the same database function as the order */
+  bundles: BundleLine[];
   blockedNames: string[];
   totals: QuoteTotals;
   cod: CodState;
@@ -215,8 +220,11 @@ export async function loadCheckoutQuote(
     lines.push(line);
   }
 
+  const bundles = await loadCartBundles(client, userId);
+  const liveBundles = bundles.filter((b) => b.ok);
+  for (const b of bundles) if (!b.ok) blockedNames.push(b.name_ar || b.name_en || "");
   const sellable = lines.filter((l) => l.listable);
-  const subtotal = sellable.reduce((s, l) => s + l.unit_piastres * l.qty, 0);
+  const subtotal = sellable.reduce((s, l) => s + l.unit_piastres * l.qty, 0) + liveBundles.reduce((s, b) => s + (b.price ?? 0) * b.qty, 0);
 
   for (const line of lines) {
     const store = storeById.get(line.vendor_id);
@@ -240,12 +248,12 @@ export async function loadCheckoutQuote(
   let freeShipping = false;
   let coupon: QuoteTotals["coupon"] = { code: "", ok: true };
   const code = input.couponCode?.trim() ?? "";
-  if (code && sellable.length > 0) {
-    const payload = sellable.map((l) => ({
+  if (code && (sellable.length > 0 || liveBundles.length > 0)) {
+    const payload = [...sellable.map((l) => ({
       product_id: l.product_id, vendor_id: l.vendor_id,
       leaf_category_id: l.leaf_category_id, brand_id: l.brand_id,
       unit_price_piastres: l.unit_piastres, qty: l.qty, on_sale: l.on_sale,
-    }));
+    })), ...bundleCouponLines(liveBundles)];
     const { data: res, error: cerr } = await client.rpc("fn_apply_coupon", { p_code: code, p_lines: payload });
     if (cerr) coupon = { code, ok: false, reason: "invalid" };
     else {
@@ -263,7 +271,7 @@ export async function loadCheckoutQuote(
   const codCfg = await loadCodSettings(client);
   const cap = codCfg.cap;
   const total = subtotal - discount + shipping;
-  const vendorShip = sellable.some((l) => l.shipping_mode === "vendor");
+  const vendorShip = sellable.some((l) => l.shipping_mode === "vendor") || liveBundles.some((b) => b.pieces?.some((p) => p.shipping_mode === "vendor"));
   const fee = codCfg.fee;
   const cod: CodState = !codCfg.enabled
     ? { allowed: false, reason: "disabled", cap_piastres: cap, fee_piastres: fee }
@@ -275,9 +283,11 @@ export async function loadCheckoutQuote(
 
   return {
     lines,
+    bundles,
     blockedNames,
     totals: {
       subtotal_piastres: subtotal,
+      bundle_saving_piastres: liveBundles.reduce((s, b) => s + ((b.total ?? 0) - (b.price ?? 0)) * b.qty, 0),
       discount_piastres: discount,
       shipping_piastres: shipping,
       total_piastres: total,
@@ -285,8 +295,34 @@ export async function loadCheckoutQuote(
       free_shipping: freeShipping,
     },
     cod,
-    vendorCount: new Set(sellable.map((l) => l.vendor_id)).size,
+    vendorCount: new Set([...sellable.map((l) => l.vendor_id), ...liveBundles.map((b) => b.vendor?.id)]).size,
   };
+}
+
+/** The user's bundle lines with live prices (service client: the tables are closed to browsers). */
+async function loadCartBundles(client: SupabaseClient, userId: string): Promise<BundleLine[]> {
+  const { data: rows, error } = await client.from("cart_bundles").select("id, bundle_id, variant_ids, qty").eq("user_id", userId).order("created_at", { ascending: false });
+  if (error) {
+    // no service client (local setup): the caller's own cart through its function
+    const own = await client.rpc("fn_cart_bundles_get");
+    if (own.error) throw new Error(own.error.message);
+    return (own.data ?? []) as BundleLine[];
+  }
+  if (!rows?.length) return [];
+  const { data, error: priceError } = await client.rpc("fn_bundle_lines", {
+    p_rows: rows.map((r) => ({ line_id: r.id, bundle_id: r.bundle_id, variant_ids: r.variant_ids, qty: r.qty })),
+  });
+  if (priceError) throw new Error(priceError.message);
+  return (data ?? []) as BundleLine[];
+}
+
+/** Bundle pieces as coupon lines: their share of the bundle price, always "on sale" (same as fn_create_order). */
+export function bundleCouponLines(bundles: BundleLine[]): CouponLine[] {
+  return bundles.filter((b) => b.ok && b.vendor).flatMap((b) => (b.pieces ?? []).map((p) => ({
+    variant_id: p.variant_id, product_id: p.product_id, vendor_id: b.vendor!.id,
+    leaf_category_id: p.leaf_category_id, brand_id: p.brand_id,
+    unit_price_piastres: p.unit, qty: p.cnt * b.qty, on_sale: true,
+  })));
 }
 
 // ---------------------------------------------------------------------------

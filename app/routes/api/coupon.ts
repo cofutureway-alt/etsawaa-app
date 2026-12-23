@@ -3,8 +3,9 @@ import { data } from "react-router";
 import { z } from "zod";
 import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
-import { priceCouponLines } from "~/features/checkout/pricing.server";
+import { bundleCouponLines, priceCouponLines } from "~/features/checkout/pricing.server";
 import { clientKey, rateLimit } from "~/lib/rate-limit.server";
+import type { BundleLine } from "~/features/bundles/api";
 
 /**
  * POST /:lang/api/coupon — validate a coupon against cart lines (S-09).
@@ -37,9 +38,16 @@ const couponRequestSchema = z.object({
         qty: z.number().int().min(1).max(99),
       }),
     )
-    .min(1)
     .max(60),
-});
+  bundles: z
+    .array(z.object({
+      bundle_id: z.string().regex(PG_UUID),
+      variant_ids: z.array(z.string().regex(PG_UUID)).min(2).max(12),
+      qty: z.number().int().min(1).max(99),
+    }))
+    .max(20)
+    .default([]),
+}).refine((v) => v.lines.length + v.bundles.length > 0);
 
 export async function action({ request }: ActionFunctionArgs) {
   const { client, headers } = createSupabaseServerClient(request);
@@ -70,6 +78,11 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     // Server-authoritative lines — the client never supplies prices.
     const lines = await priceCouponLines(admin, parsed.data.lines);
+    if (parsed.data.bundles.length > 0) {
+      const { data: priced, error } = await admin.rpc("fn_bundle_peek", { p_lines: parsed.data.bundles });
+      if (error) throw new Error(error.message);
+      lines.push(...bundleCouponLines((priced ?? []) as BundleLine[]));
+    }
     if (lines.length === 0) return data({ ok: false, reason: "not_eligible" }, { headers });
 
     // L46 X-28a3064434: client execute on fn_apply_coupon is revoked; this

@@ -27,8 +27,8 @@ export function Table({ columns, caption, children }: TableProps) {
   );
 }
 
-export function TRow({ children }: { children: ReactNode }) {
-  return <tr className="border-b border-border last:border-b-0 transition-colors duration-150 hover:bg-surface-tint">{children}</tr>;
+export function TRow({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <tr className={`border-b border-border last:border-b-0 transition-colors duration-150 hover:bg-surface-tint ${className}`}>{children}</tr>;
 }
 
 export function TCell({ children, className = "" }: { children: ReactNode; className?: string }) {
