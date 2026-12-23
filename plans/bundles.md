@@ -26,4 +26,4 @@ Resume times: 11:21 and 16:22 (Cairo) if the usage limit stops the work.
 - [x] Admin: list + review
 - [x] Order pages/emails/documents show the bundle name
 - [x] Tests, typecheck, lint, visual check desktop + mobile
-- [ ] Commit, push, deploy, live check, memory + app session note
+- [x] Commit, push, deploy, live check, memory (2026-12-23)
