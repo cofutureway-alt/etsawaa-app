@@ -23,7 +23,11 @@ import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ListSkeleton, useListLoading } from "~/components/ui/ListLoading";
 import { AdminProductsSkeleton } from "~/skeletons/admin/products";
-import { addedRange } from "~/lib/cairo-day";
+import { addCairoDays, addedRange, cairoToday, isDay } from "~/lib/cairo-day";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { syncStaffAttributionQuickly } from "~/lib/portal-link.server";
+import { staffKey } from "~/features/admin/vendor-stores";
+import { DayActivity, type DayActivityData } from "~/components/admin/DayActivity";
 
 /**
  * Admin › Products (was "Product approvals"): every product on the platform
@@ -41,7 +45,6 @@ type Sort = (typeof SORTS)[number];
 const PER_PAGE = 25;
 const ADDED = ["today", "yesterday", "7d", "date"] as const;
 const STOCKS = ["out", "1", "2", "3", "gt3"] as const;
-const UUID = /^[0-9a-f-]{36}$/i;
 
 interface ProductRow {
   id: string;
@@ -93,18 +96,24 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const category = /^[0-9a-f-]{36}$/i.test(sp.get("category") ?? "") ? String(sp.get("category")) : "";
   const sort: Sort = (SORTS as readonly string[]).includes(sp.get("sort") ?? "") ? (sp.get("sort") as Sort) : "newest";
   const added = (ADDED as readonly string[]).includes(sp.get("added") ?? "") ? String(sp.get("added")) : "";
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.get("day") ?? "") ? String(sp.get("day")) : "";
+  const day = isDay(sp.get("day")) ? String(sp.get("day")) : "";
   const range = added ? addedRange(added, day) : null;
   const stock = (STOCKS as readonly string[]).includes(sp.get("stock") ?? "") ? String(sp.get("stock")) : "";
-  const staff = UUID.test(sp.get("staff") ?? "") ? String(sp.get("staff")) : "";
+  const staff = staffKey(sp.get("staff"));
+  const today = cairoToday();
+  const chosenDay = added === "date" ? day : added === "yesterday" ? addCairoDays(today, -1) : added === "today" ? today : "";
+  // one chosen day lists everything added on it, drafts included, so the list matches the day's numbers (same rule as Hug)
+  const drafts = Boolean(chosenDay);
+  await syncStaffAttributionQuickly(getSupabaseAdminClient());
 
   // the employee behind each store (vendor_staff_attribution, needs vendors.view)
-  const { data: attrRows } = await client.from("vendor_staff_attribution").select("vendor_id, added_by, added_by_name").limit(5000);
-  const attribution = (attrRows ?? []) as Array<{ vendor_id: string; added_by: string | null; added_by_name: string | null }>;
+  const { data: attrRows } = await client.from("vendor_staff_attribution").select("vendor_id, added_by, added_by_name, portal_employee_id").limit(5000);
+  const attribution = (attrRows ?? []) as Array<{ vendor_id: string; added_by: string | null; added_by_name: string | null; portal_employee_id: string | null }>;
   const staffOfVendor = new Map(attribution.map((a) => [a.vendor_id, (a.added_by_name ?? "").trim()]));
-  const staffOptions = [...new Map(attribution.filter((a) => a.added_by).map((a) => [a.added_by as string, (a.added_by_name ?? "").trim() || "—"])).entries()]
+  const staffOptions = [...new Map(attribution.filter((a) => a.portal_employee_id).map((a) => [a.portal_employee_id as string, (a.added_by_name ?? "").trim() || "—"])).entries()]
     .map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  const staffVendors = staff ? attribution.filter((a) => a.added_by === staff).map((a) => a.vendor_id) : [];
+  // links saved before 2026-12-25 carry the employee's site account ID instead of the Hug one
+  const staffVendors = attribution.filter((a) => staff === "none" ? a.portal_employee_id : a.portal_employee_id === staff || a.added_by === staff).map((a) => a.vendor_id);
   const page = Math.max(1, Math.min(1000, Number(sp.get("page") ?? 1) || 1));
 
   // same filters for the page and for the per-status counts (tabs)
@@ -113,7 +122,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const applyFilters = (query: any) => {
     let next = query.is("deleted_at", null);
     if (vendor) next = next.eq("vendor_id", vendor);
-    if (staff) next = next.in("vendor_id", staffVendors.length ? staffVendors : ["00000000-0000-0000-0000-000000000000"]);
+    if (staff === "none") { if (staffVendors.length) next = next.not("vendor_id", "in", `(${staffVendors.join(",")})`); }
+    else if (staff) next = next.in("vendor_id", staffVendors.length ? staffVendors : ["00000000-0000-0000-0000-000000000000"]);
     if (range) next = next.gte("created_at", range.from).lt("created_at", range.to);
     if (category) next = next.like("categories.path", `${category}%`);
     // every word must appear (in the Arabic or the English name)
@@ -138,7 +148,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     ),
   );
   // drafts stay out of the list unless the Drafts filter is chosen
-  pageQuery = status ? pageQuery.eq("status", status) : pageQuery.neq("status", "draft");
+  if (status) pageQuery = pageQuery.eq("status", status);
+  else if (!drafts) pageQuery = pageQuery.neq("status", "draft");
   pageQuery =
     sort === "oldest" ? pageQuery.order("created_at", { ascending: true })
     : sort === "updated" ? pageQuery.order("updated_at", { ascending: false })
@@ -149,11 +160,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     let cq = applyFilters(
       source(category ? "id, categories!inner(path)" : "id", { count: "exact", head: true }),
     );
-    cq = s ? cq.eq("status", s) : cq.neq("status", "draft");
+    if (s) cq = cq.eq("status", s);
+    else if (!drafts) cq = cq.neq("status", "draft");
     return cq;
   };
 
-  const [pageRes, vendorsRes, catsRes, ...counts] = await Promise.all([
+  const [activityRes, pageRes, vendorsRes, catsRes, ...counts] = await Promise.all([
+    client.rpc("fn_admin_day_activity", { p_kind: "products", p_day: chosenDay || today }),
     pageQuery.range((page - 1) * PER_PAGE, page * PER_PAGE - 1),
     client.from("vendors").select("id, store_name_ar, store_name_en").order(lang === "en" ? "store_name_en" : "store_name_ar").limit(1000),
     client.from("categories").select("id, name_ar, name_en").eq("depth", 1).is("deleted_at", null).order("sort").limit(200),
@@ -222,6 +235,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     page,
     perPage: PER_PAGE,
     filters: { status, q, vendor, category, sort, added, day, stock, staff },
+    drafts,
+    // needs products.view; people who only reach this page through orders.view keep the list without it
+    activity: activityRes.error ? null : (activityRes.data as DayActivityData),
+    today,
     staffOptions,
     counts: {
       all: countOf(counts[0] as { count?: number | null }),
@@ -288,7 +305,7 @@ const TONE: Record<Status, "success" | "warning" | "danger" | "neutral"> = {
 export default function AdminProducts({ loaderData }: Route.ComponentProps) {
   const listLoading = useListLoading();
   const { t } = useTranslation();
-  const { lang, rows, total, page, perPage, filters, counts, vendors, categories, staffOptions } = loaderData;
+  const { lang, rows, total, page, perPage, filters, counts, vendors, categories, staffOptions, activity, today, drafts } = loaderData;
   const [addedPick, setAddedPick] = useState(filters.added);
   const en = lang === "en";
   const base = `/${lang}/admin/products`;
@@ -364,7 +381,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
   };
 
   const statusOptions = [
-    { value: "", label: `${t("adminProducts.f.allStatuses")} (${counts.all})` },
+    { value: "", label: `${t(drafts ? "adminProducts.f.allWithDrafts" : "adminProducts.f.allStatuses")} (${counts.all})` },
     ...(["pending", "approved", "rejected"] as Status[]).map((s) => ({ value: s, label: `${t(`vendorStates.status.${s}`)} (${counts[s]})` })),
     { value: "draft", label: `${t("adminProducts.f.drafts")} (${counts.draft})` },
   ];
@@ -383,6 +400,13 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
             <StoreIcon className="size-4" /> {t("adminProducts.openStore")}
           </Link>
         )} />
+
+      {activity ? (
+        <DayActivity kind="products" lang={lang} activity={activity} today={today}
+          applied={drafts} staff={filters.staff}
+          hrefFor={(d, person) => `${base}?${new URLSearchParams({ added: "date", day: d, ...(person ? { staff: person } : {}) })}`}
+          clearHref={hrefWith({ added: "", day: "", staff: "" })} />
+      ) : null}
 
       {/* filters — a GET form, so every view is a shareable URL */}
       <Form
@@ -410,7 +434,7 @@ export default function AdminProducts({ loaderData }: Route.ComponentProps) {
           </label>
         ) : null}
         <FilterSelect label={t("adminProducts.f.staff")} name="staff" value={filters.staff} onPick={pick}
-          options={[{ value: "", label: t("adminProducts.f.allStaff") }, ...staffOptions.map((o) => ({ value: o.id, label: o.name }))]} />
+          options={[{ value: "", label: t("adminProducts.f.allStaff") }, ...staffOptions.map((o) => ({ value: o.id, label: o.name })), { value: "none", label: t("dayActivity.unassigned") }]} />
         <FilterSelect label={t("adminProducts.f.stock")} name="stock" value={filters.stock} onPick={pick}
           options={[{ value: "", label: t("adminProducts.f.anyStock") }, ...STOCKS.map((k) => ({ value: k, label: t(`adminProducts.stock.${k}`) }))]} />
         <FilterSelect

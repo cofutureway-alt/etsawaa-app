@@ -10,6 +10,12 @@ export function addCairoDays(day: string, n: number): string {
   return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
 }
 
+/** A real calendar day written as YYYY-MM-DD. */
+export function isDay(value: string | null | undefined): value is string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? "") && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
 /** Minutes Cairo is ahead of UTC at a given instant. */
 function offsetMinutes(at: Date): number {
   const parts = new Intl.DateTimeFormat("en-US", {

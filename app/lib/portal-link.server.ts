@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * employee brought each store; this server calls two portal functions protected by a
  * shared secret that never reaches a browser:
  *  - site_link_redeem: an employee confirms, while signed in here, that this site account is theirs
- *  - site_staff_attribution: every joined store's identity and the employee who brought it
+ *  - site_merchant_lookup: which merchant there is each store here, and the employee who follows it
  * Settings (server .env): PORTAL_SUPABASE_URL, PORTAL_SUPABASE_KEY (the portal's public key),
  * SITE_SYNC_SECRET. Without them the feature is quietly off.
  */
@@ -72,39 +72,50 @@ export async function redeemPortalLink(
   return { ok: true, employeeName: r.employee_name };
 }
 
-interface PortalStore {
-  vendor_id?: string | null; slug: string | null; business_id: string; onboarded_on: string | null;
-  employee_id: string; employee_name: string; site_user_id: string | null;
-}
-
 /**
- * Copy the portal's "who brought this store" into vendor_staff_attribution, matched by
- * vendor ID with a slug fallback for older merchant records. Throttled (one run at a
- * time, at most every 10 minutes unless forced) and
- * never throws: the stores page works with the last synced copy if the portal is down.
+ * Look up every store in Hug (by its store link, then by mobile number) and keep the answers:
+ * vendor_hug_matches for the "found in Hug under" line, vendor_staff_attribution for the employee
+ * the store counts for. One run at a time, every 10 minutes, or at once when a store was added
+ * since the last run. Never throws: the pages work with the last saved copy if Hug is down.
  */
 let lastSync = 0;
+let retryAt = 0;
 let inflight: Promise<{ ok: boolean; matched: number }> | null = null;
 const SYNC_EVERY_MS = 10 * 60_000;
+const RETRY_AFTER_MS = 60_000;
 
-export function syncStaffAttribution(admin: SupabaseClient, force = false): Promise<{ ok: boolean; matched: number }> {
-  if (!getPortalEnv()) return Promise.resolve({ ok: false, matched: 0 });
-  if (!force && Date.now() - lastSync < SYNC_EVERY_MS) return Promise.resolve({ ok: true, matched: -1 });
+export async function syncStaffAttribution(admin: SupabaseClient, force = false): Promise<{ ok: boolean; matched: number }> {
+  if (!getPortalEnv()) return { ok: false, matched: 0 };
+  if (inflight) return inflight;
+  if (!force) {
+    if (Date.now() < retryAt) return { ok: false, matched: 0 };
+    if (Date.now() - lastSync < SYNC_EVERY_MS && !(await storeAddedSince(admin, lastSync))) return { ok: true, matched: -1 };
+  }
   inflight ??= runSync(admin).finally(() => { inflight = null; });
   return inflight;
+}
+
+async function storeAddedSince(admin: SupabaseClient, since: number): Promise<boolean> {
+  const { data } = await admin.from("vendors").select("id").gt("created_at", new Date(since).toISOString()).limit(1);
+  return Boolean(data?.length);
 }
 
 async function runSync(admin: SupabaseClient): Promise<{ ok: boolean; matched: number }> {
   const env = getPortalEnv();
   if (!env) return { ok: false, matched: 0 };
+  const startedAt = Date.now();
   try {
-    const stores = await portalRpc<PortalStore[]>(env, "site_staff_attribution", {});
-    if (!Array.isArray(stores)) throw new Error("invalid_portal_attribution");
-    const { data: matched, error } = await admin.rpc("fn_sync_portal_staff_attribution", { p_stores: stores });
+    const { data: stores, error: readError } = await admin.rpc("fn_hug_lookup_stores");
+    if (readError) throw readError;
+    const list = stores as Array<{ id: string }>;
+    const matches = await portalRpc<unknown[]>(env, "site_merchant_lookup", { p_stores: list });
+    if (!Array.isArray(matches)) throw new Error("invalid_portal_lookup");
+    const { data: matched, error } = await admin.rpc("fn_sync_hug_matches", { p_checked: list.map((s) => s.id), p_matches: matches });
     if (error) throw error;
-    lastSync = Date.now();
+    lastSync = startedAt;
     return { ok: true, matched };
   } catch (e) {
+    retryAt = Date.now() + RETRY_AFTER_MS;
     console.warn("[portal-sync] failed", e instanceof Error ? e.message : "unknown");
     return { ok: false, matched: 0 };
   }
@@ -116,7 +127,13 @@ async function runSync(admin: SupabaseClient): Promise<{ ok: boolean; matched: n
  * etsawaa.com account name, shown under it when it differs (e.g. Merna Maged / جورج ماجد).
  */
 export interface StaffBadge { id: string | null; name: string; siteName?: string | null; avatar: string | null; at: string | null; action?: string | null }
-export interface VendorStaffInfo { addedBy: StaffBadge | null; approvedBy: StaffBadge | null; lastAction: StaffBadge | null }
+/** The store's merchant record in Hug. `employee` null = looked up and not found there. */
+export interface HugMatch { employee: string | null; merchant: string | null; status: string | null; hidden: boolean; others: string[] }
+export interface VendorStaffInfo {
+  addedBy: StaffBadge | null; approvedBy: StaffBadge | null; lastAction: StaffBadge | null;
+  /** null = not looked up yet */
+  hug: HugMatch | null;
+}
 
 /**
  * Who added (portal), who approved (vendors.reviewed_by) and who last acted (audit log)
@@ -130,22 +147,27 @@ export async function loadVendorStaff(
     return await readVendorStaff(client, ids);
   } catch (e) {
     console.warn("[vendor-staff] read failed", e instanceof Error ? e.message : "unknown");
-    return Object.fromEntries(ids.map((id) => [id, { addedBy: null, approvedBy: null, lastAction: null }]));
+    return Object.fromEntries(ids.map((id) => [id, { addedBy: null, approvedBy: null, lastAction: null, hug: null }]));
   }
 }
 
 async function readVendorStaff(client: SupabaseClient, ids: string[]): Promise<Record<string, VendorStaffInfo>> {
   const out: Record<string, VendorStaffInfo> = {};
-  for (const id of ids) out[id] = { addedBy: null, approvedBy: null, lastAction: null };
+  for (const id of ids) out[id] = { addedBy: null, approvedBy: null, lastAction: null, hug: null };
   if (!ids.length) return out;
   const { data: reviewed } = await client.from("vendors").select("id, reviewed_by, reviewed_at").in("id", ids);
   const vendors = (reviewed ?? []) as Array<{ id: string; reviewed_by: string | null; reviewed_at: string | null }>;
   const reviewerIds = [...new Set(vendors.map((v) => v.reviewed_by).filter((x): x is string => !!x))];
-  const [attr, last, reviewers] = await Promise.all([
+  const [attr, last, reviewers, hug] = await Promise.all([
     client.from("vendor_staff_attribution").select("vendor_id, added_by, added_by_name, onboarded_on").in("vendor_id", ids),
     client.rpc("fn_vendor_last_staff_actions", { p_vendor_ids: ids }),
     reviewerIds.length ? client.from("profiles").select("id, full_name, avatar_url").in("id", reviewerIds) : Promise.resolve({ data: [] as Array<{ id: string; full_name: string | null; avatar_url: string | null }> }),
+    client.from("vendor_hug_matches").select("vendor_id, business_name, status, hidden, employee_name, others").in("vendor_id", ids),
   ]);
+  for (const h of hug.data ?? []) {
+    const slot = out[h.vendor_id as string];
+    if (slot) slot.hug = { employee: h.employee_name, merchant: h.business_name, status: h.status, hidden: h.hidden, others: h.others ?? [] };
+  }
   const addedIds = [...new Set((attr.data ?? []).map((a) => a.added_by as string | null).filter((x): x is string => !!x))];
   const { data: addedProfiles } = addedIds.length
     ? await client.from("profiles").select("id, full_name, avatar_url").in("id", addedIds)

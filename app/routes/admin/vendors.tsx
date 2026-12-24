@@ -18,6 +18,9 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
 import { StaffTrail } from "~/components/admin/StaffTrail";
+import { HugMatchLine } from "~/components/admin/HugMatchLine";
+import { DayActivity, type DayActivityData } from "~/components/admin/DayActivity";
+import { cairoToday } from "~/lib/cairo-day";
 import { canSwitchInto, SwitchAccountButton } from "~/components/admin/SwitchAccountButton";
 import { getI18n } from "~/lib/i18n/config";
 import { createUserFromAdmin } from "~/features/admin/create-user.server";
@@ -66,10 +69,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   const n = Number(search.get("page"));
   const page = Number.isSafeInteger(n) ? Math.max(1, Math.min(n, 2_000_000_000)) : 1;
-  const [report, { data: governorates, error }] = await Promise.all([
+  // first, so the day's numbers and the employee filter already know a store that was just added
+  await syncStaffAttributionQuickly(getSupabaseAdminClient());
+  const today = cairoToday();
+  const [report, { data: governorates, error }, activity] = await Promise.all([
     vendorDirectory(client, { p_filters: directoryFilters(search), p_page: page }),
     client.from("governorates").select("id, name_ar, name_en").order("sort"),
-    syncStaffAttributionQuickly(getSupabaseAdminClient()),
+    client.rpc("fn_admin_day_activity", { p_kind: "vendors", p_day: directoryFilters(search).day || today }),
   ]);
   const ids = report.rows.map((r) => r.id);
   const [staff, extrasRes] = await Promise.all([
@@ -81,12 +87,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   for (const e of ((extrasRes.error ? [] : extrasRes.data) ?? []) as Array<StoreExtras & { vendor_id: string }>) extras[e.vendor_id] = e;
   const listing = redactDirectory(report, access.finance);
   if (error) throw new Error(error.message);
+  if (activity.error) throw new Error(activity.error.message);
   if (page > 1 && !listing.rows.length) {
     search.delete("page");
     throw redirect(url.pathname + url.search);
   }
   return {
     lang, listing, access, staff, extras, governorates: (governorates ?? []) as Array<{ id: number; name_ar: string; name_en: string }>,
+    activity: activity.data as DayActivityData, today,
     filters: directoryFilters(search, listing.finance), page, now: Date.now(), supabaseUrl: process.env.SUPABASE_URL ?? "",
   };
 }
@@ -145,7 +153,7 @@ function PhaseTwoLine({ row, now, lang }: { row: StoreDirectoryRow; now: number;
 
 export default function AdminVendors({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
-  const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff, extras } = loaderData;
+  const { lang, listing, filters, page, governorates, now, supabaseUrl, access, staff, extras, activity, today } = loaderData;
   const navigate = useNavigate();
   // the whole card opens the store; clicks on its own controls (checkbox, buttons, links) keep their job
   const openRow = (e: MouseEvent<HTMLElement>, to: string) => {
@@ -235,6 +243,9 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
       </p>
     </div>
 
+    <DayActivity kind="vendors" lang={lang} activity={activity} today={today} applied={Boolean(filters.day)} staff={filters.staff}
+      hrefFor={(day, person) => href({ day, staff: person }, true)} clearHref={href({ day: "", staff: "" })} />
+
     <section className={`${storeCard} flex flex-col gap-3`} aria-label={t("stores.filters")}>
       <nav className="flex flex-wrap items-center gap-2" aria-label={t("stores.stageLabel")}>
         {STORE_STAGES.map((stage) => <Link key={stage} to={href({ stage })} aria-current={filters.stage === stage ? "true" : undefined}
@@ -248,6 +259,8 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
       <Form id="store-filter-fields" method="get" key={filterKey}
         className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-end gap-2 lg:flex [&>label]:min-w-[9rem] [&>label]:flex-[1_1_9rem] [&>label:first-of-type]:flex-[2_1_14rem]`}>
           <input type="hidden" name="stage" value={filters.stage} />
+          {filters.day ? <input type="hidden" name="day" value={filters.day} /> : null}
+          {filters.staff ? <input type="hidden" name="staff" value={filters.staff} /> : null}
           <label className="grid min-w-0 gap-1 text-xs font-bold text-text-muted">{t("common.search")}
             <input type="search" name="q" defaultValue={filters.q} placeholder={t("stores.search")} className={storeInput} maxLength={160} />
           </label>
@@ -324,7 +337,10 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                 <Link to={detail} className="break-words text-[1.0625rem] font-extrabold leading-snug text-text hover:text-action hover:underline">{name}</Link>
                 {geo ? <span className="text-xs text-text-muted">{geo}</span> : null}
                 <StoreFacts extras={extras[row.id]} lang={lang} />
-                <div className="mt-1"><StaffTrail staff={staff[row.id]} lang={lang} /></div>
+                <div className="mt-1 flex flex-col gap-1.5">
+                  <HugMatchLine hug={staff[row.id]?.hug} approved={row.status === "active" || row.status === "suspended"} />
+                  <StaffTrail staff={staff[row.id]} lang={lang} />
+                </div>
               </div>
             </div>
             <div className="col-span-full flex min-w-0 flex-col items-start gap-1 sm:col-span-1">
@@ -370,6 +386,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                   <dt className="text-xs text-text-muted">{label}</dt><dd className="break-all text-sm font-bold">{value}</dd>
                 </div>)}
               </dl>
+              <HugMatchLine hug={staff[row.id]?.hug} approved={row.status === "active" || row.status === "suspended"} full />
               <StaffTrail staff={staff[row.id]} lang={lang} full />
               {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(reminder === "completion" ? "stores.remindCompletion" : "stores.remindVerification")} /> : null}
               <div className="flex flex-wrap gap-2">

@@ -1,4 +1,5 @@
 import type { VendorStatus } from "~/features/vendor/config";
+import { isDay } from "~/lib/cairo-day";
 
 export const STORE_STAGES = ["", "review", "active", "draft", "rejected", "suspended", "declined"] as const;
 export const STORE_SORTS = ["new", "old", "sales", "commission", "orders", "products", "grace"] as const;
@@ -71,6 +72,11 @@ export function uuid(value: string | null | undefined): value is string {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value ?? "");
 }
 
+/** A Hug employee ID, "none" (stores without an employee) or "". */
+export function staffKey(value: string | null | undefined): string {
+  return value === "none" || uuid(value) ? value : "";
+}
+
 export function vendorSelection(values: string[]): string[] {
   const ids = [...new Set(values)];
   return ids.length <= MAX_VENDOR_SELECTION && ids.every(uuid) ? ids : [];
@@ -92,6 +98,8 @@ export function directoryFilters(search: URLSearchParams, finance = true) {
     gov: /^\d{1,5}$/.test(search.get("gov") ?? "") ? search.get("gov")! : "",
     activity: !finance && activity === "sales" ? "" : activity,
     sort: !finance && ["sales", "commission", "orders"].includes(sort) ? "new" : sort,
+    day: isDay(search.get("day")) ? search.get("day")! : "",
+    staff: staffKey(search.get("staff")),
   };
 }
 

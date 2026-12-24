@@ -14,6 +14,7 @@ import { createSupabaseServerClient } from "~/lib/supabase/server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 import { loadVendorStaff, syncStaffAttributionQuickly } from "~/lib/portal-link.server";
 import { StaffTrail } from "~/components/admin/StaffTrail";
+import { HugMatchLine } from "~/components/admin/HugMatchLine";
 import { loadStoreTab, storeTabs } from "~/features/admin/vendor-store-tabs.server";
 import { saveVendorCommission } from "~/features/admin/commission.server";
 import { StoreBadges, StoreCategories, StoreCommission, StoreFinanceTab, StoreHistory, StoreOrdersTab, StoreStatsTab, StoreTabNav, StoreWithdrawalsTab } from "~/components/admin/StoreTabs";
@@ -243,7 +244,10 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
         <StoreManagementLinks lang={lang} id={v.id} ownerId={v.owner_id} edit={access.edit} users={access.users} />
         {v.slug ? <a className={storePrimary} href={`/${lang}/store/${encodeURIComponent(v.slug)}`} target="_blank" rel="noreferrer">{t("stores.openStore")}</a> : null}
       </div>
-      <div className="basis-full"><StaffTrail staff={staff} lang={lang} full /></div>
+      <div className="flex basis-full flex-col gap-2">
+        <HugMatchLine hug={staff?.hug} approved={v.status === "active" || v.status === "suspended"} full />
+        <StaffTrail staff={staff} lang={lang} full />
+      </div>
     </header>
 
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(144px,1fr))]">

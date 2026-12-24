@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { addCairoDays, cairoToday } from "~/lib/cairo-day";
+import { syncStaffAttribution } from "~/lib/portal-link.server";
 import { rateLimit } from "~/lib/rate-limit.server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 
@@ -39,6 +40,8 @@ export async function portalDayNumbers(request: Request, name: string, fn: strin
 
   const admin = getSupabaseAdminClient();
   if (!admin) return portalReply({ error: "UNAVAILABLE" }, 503);
+  // keeps "whose store is this" fresh even when nobody opens the stores page; the answer does not wait for it
+  void syncStaffAttribution(admin).catch(() => undefined);
   const { data, error } = await admin.rpc(fn, { p_day: day }).abortSignal(AbortSignal.timeout(8_000));
   if (error || !data) return portalReply({ error: "UNAVAILABLE" }, 503);
   return portalReply(data);

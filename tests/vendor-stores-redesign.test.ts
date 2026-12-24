@@ -239,6 +239,75 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
       const selected = await run<Directory>(`fn_admin_vendor_directory('{}',1,true,array['${id(11)}'::uuid])`);
       assert.deepEqual(selected?.rows.map((row) => row.id), [id(11)]);
     });
+
+    await t.test("Hug lookup assigns the employee, and one day's numbers match the lists they open", async () => {
+      await actor(null);
+      await db.exec(`
+        alter table profiles add phone_alternate text, add avatar_url text;
+        alter table products add created_at timestamptz default now();
+        create table vendor_staff_attribution(vendor_id uuid primary key references vendors on delete cascade, added_by uuid,
+          added_by_name text not null, portal_employee_id uuid, portal_business_id uuid, onboarded_on date, synced_at timestamptz default now());
+        create table staff_portal_links(user_id uuid primary key, portal_employee_id uuid unique, portal_name text, portal_role text);
+        insert into vendors(id,owner_id,slug,phone,socials,created_at) values
+          ('${id(201)}','${id(1)}','day-a','01011110001','{"whatsapp":"+201011110009"}','2026-03-10 00:00 Africa/Cairo'),
+          ('${id(202)}',gen_random_uuid(),'day-b','not a phone',null,'2026-03-10 23:59 Africa/Cairo'),
+          ('${id(203)}',gen_random_uuid(),'day-c',null,null,'2026-03-10 12:00 Africa/Cairo'),
+          ('${id(204)}',gen_random_uuid(),'day-d',null,null,'2026-03-11 00:00 Africa/Cairo');
+        insert into products(id,vendor_id,status,deleted_at,created_at) values
+          ('${id(211)}','${id(201)}','draft',null,'2026-03-10 09:00 Africa/Cairo'), ('${id(212)}','${id(201)}','approved',null,'2026-03-10 09:00 Africa/Cairo'),
+          ('${id(213)}','${id(201)}','approved',now(),'2026-03-10 09:00 Africa/Cairo'), ('${id(214)}','${id(203)}','pending',null,'2026-03-10 09:00 Africa/Cairo');
+        insert into staff_portal_links values ('${id(3)}','${id(301)}','Employee one','employee'), ('${id(5)}','${id(302)}','Employee two','team_leader');
+      `);
+      for (const name of ["20261207000002_portal_store_search", "20261225000010_hug_lookup_day_activity"]) {
+        const text = await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
+        assert.ok(!text.includes("\r"), `${name} uses LF`);
+        await db.exec(text);
+      }
+      await db.exec("alter role service_role bypassrls; grant select on vendors, profiles, staff_portal_links to service_role; grant all on vendor_staff_attribution to service_role; set role service_role");
+      const sent = await run<Array<{ id: string; slug: string; phones: string[] }>>("fn_hug_lookup_stores()");
+      assert.deepEqual(sent?.find((s) => s.id === id(201))?.phones, ["1011110001", "1011110009"]);
+      assert.deepEqual(sent?.find((s) => s.id === id(202))?.phones, []);
+
+      const hit = (vendor: number, employee: number, extra: object = {}) => ({ vendor_id: id(vendor), match: "phone", business_id: id(vendor + 200),
+        business_name: "Merchant", status: "initial_approval", hidden: false, assigned: true, onboarded_on: null,
+        employee_id: id(employee), employee_name: `Name ${employee}`, site_user_id: null, others: [], ...extra });
+      const save = (matches: object[]) => run<number>(`fn_sync_hug_matches((select array_agg(id) from vendors), '${JSON.stringify(matches)}'::jsonb)`);
+      const pulled = { hidden: true, assigned: false };
+      assert.equal(await save([hit(201, 301), hit(202, 303, { others: ["Another"] }), hit(203, 302, pulled)]), 2);
+      const kept = () => run(`(select jsonb_object_agg(vendor_id, portal_employee_id) from vendor_staff_attribution)`);
+      assert.deepEqual(await kept(), { [id(201)]: id(301), [id(202)]: id(303) });
+      assert.equal(await run(`(select added_by from vendor_staff_attribution where vendor_id = '${id(201)}')`), id(3));
+      assert.deepEqual(await run(`(select jsonb_build_array(employee_name, hidden) from vendor_hug_matches where vendor_id = '${id(203)}')`), ["Name 302", true]);
+      assert.equal(await run(`(select business_id is null from vendor_hug_matches where vendor_id = '${id(204)}')`), true);
+      // hidden later: the store stays with the employee it was assigned to; an empty answer changes nothing
+      assert.equal(await save([hit(201, 301, pulled), hit(202, 303), hit(203, 302, pulled)]), 2);
+      assert.equal(await save([]), 0);
+      assert.deepEqual(await kept(), { [id(201)]: id(301), [id(202)]: id(303) });
+
+      type Activity = { total: number; drafts: number; unassigned: number; staff: Array<{ key: string; name: string; count: number }> };
+      await actor(1);
+      const stores = await run<Activity>("fn_admin_day_activity('vendors','2026-03-10')");
+      assert.deepEqual([stores?.total, stores?.drafts, stores?.unassigned], [3, 0, 1]);
+      assert.deepEqual(stores?.staff.map((p) => [p.key, p.name, p.count]),
+        [[id(301), "Employee one", 1], [id(303), "Name 303", 1], [id(302), "Employee two", 0]]);
+      const products = await run<Activity>("fn_admin_day_activity('products','2026-03-10')");
+      assert.deepEqual([products?.total, products?.drafts, products?.unassigned, products?.staff[0]?.count], [3, 1, 1, 2]);
+      const listed = async (filters: object) => (await run<{ rows: Array<{ slug: string }> }>(`fn_admin_vendor_directory('${JSON.stringify(filters)}')`))?.rows.map((r) => r.slug).sort();
+      assert.deepEqual(await listed({ day: "2026-03-10", staff: "" }), ["day-a", "day-b", "day-c"]);
+      assert.deepEqual(await listed({ day: "2026-03-10", staff: id(301) }), ["day-a"]);
+      assert.deepEqual(await listed({ day: "2026-03-10", staff: "none" }), ["day-c"]);
+      assert.deepEqual(await listed({ staff: id(303) }), ["day-b"]);
+
+      await actor(5);
+      assert.equal((await run<Activity>("fn_admin_day_activity('vendors','2026-03-11')"))?.total, 1);
+      await assert.rejects(run("fn_admin_day_activity('products','2026-03-10')"), /forbidden/);
+      await assert.rejects(run("fn_admin_day_activity('orders','2026-03-10')"), /bad_input/);
+      await assert.rejects(run("fn_sync_hug_matches('{}','[]')"), /permission denied/);
+      await assert.rejects(run("fn_hug_lookup_stores()"), /permission denied/);
+      await actor(7);
+      await assert.rejects(run("fn_admin_day_activity('vendors','2026-03-10')"), /forbidden/);
+      assert.equal(await run("(select count(*)::int from vendor_hug_matches)"), 0);
+    });
   } finally {
     await db.close();
   }
@@ -248,6 +317,10 @@ test("directory links, ID selection and CSV formatting match the store reporting
   assert.equal(directoryFilters(new URLSearchParams("status=pending&sort=sales&activity=sales"), false).stage, "review");
   assert.equal(directoryFilters(new URLSearchParams("sort=sales&activity=sales"), false).activity, "");
   assert.equal(storeStage({ status: "active", legacy_id: true }), "review");
+  const picked = directoryFilters(new URLSearchParams("day=2026-12-24&staff=none"));
+  assert.deepEqual([picked.day, picked.staff], ["2026-12-24", "none"]);
+  const wrong = directoryFilters(new URLSearchParams("day=2026-02-30&staff=x,y)"));
+  assert.deepEqual([wrong.day, wrong.staff], ["", ""]);
   assert.equal(graceDateTimestamp("2027-02-30"), null);
   assert.match(graceDateTimestamp("2027-02-05") ?? "", /T23:59:59\+02:00$/);
   const docs = [
