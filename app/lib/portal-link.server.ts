@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseAdminClient } from "~/lib/supabase/admin";
 
 /**
  * Bridge to the employee portal (a separate Supabase project). The portal keeps which
@@ -94,6 +95,14 @@ export async function syncStaffAttribution(admin: SupabaseClient, force = false)
   }
   inflight ??= runSync(admin).finally(() => { inflight = null; });
   return inflight;
+}
+
+/** After a store or a document was reviewed: tell Hug now, without making the reviewer wait. */
+export function announceStoreReview(): void {
+  const admin = getSupabaseAdminClient();
+  if (!admin) return;
+  // a run that started before the review may carry the old answer, so wait for it and run once more
+  void Promise.resolve(inflight).then(() => syncStaffAttribution(admin, true)).catch(() => undefined);
 }
 
 async function storeChangedSince(admin: SupabaseClient, since: number): Promise<boolean> {

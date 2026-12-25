@@ -8,6 +8,7 @@ import { ar } from "~/lib/i18n/ar";
 import { loadRouting, routeFor, sendText } from "~/lib/messaging/dispatch.server";
 import { egpToPiastres } from "~/lib/money";
 import { can } from "~/lib/permissions";
+import { announceStoreReview } from "~/lib/portal-link.server";
 import { normalizeEgyptianPhone } from "~/lib/phone";
 import { isRateLimited, rateLimit, recordHit } from "~/lib/rate-limit.server";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
@@ -217,5 +218,6 @@ export async function handleStoreAction(client: SupabaseClient, viewer: Viewer, 
   }
   if (response.error) return fail(await storeDatabaseError(response.error, request));
   if (response.data?.ok === false) return fail(response.data.reason ?? "failed");
+  if (["review", "document", "ban", "unban"].includes(intent)) announceStoreReview();
   return data<StoreActionResult>({ ok: true });
 }

@@ -26,6 +26,7 @@ import { handleUserAction } from "~/features/admin/users.server";
 import { loadUserProfile, type ProfileData } from "~/features/admin/user-profile.server";
 import { profileTabs } from "~/features/admin/user-profile.shared";
 import { getSupabaseAdminClient } from "~/lib/supabase/admin";
+import { announceStoreReview } from "~/lib/portal-link.server";
 import { looksLikeEmail, normalizeEgyptianPhone } from "~/lib/phone";
 import { uploadCustomerImage } from "~/features/account/client";
 import { AdminUserProfileSkeleton } from "~/skeletons/admin/user-profile";
@@ -115,7 +116,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     const { data: res, error } = await client.rpc(fn, args);
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
     const r = res as { ok?: boolean; reason?: string } | null;
-    return r && r.ok === false ? data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 }) : { ok: true as const };
+    if (r && r.ok === false) return data({ ok: false, reason: r.reason ?? "failed" }, { status: 400 });
+    if (["doc_review", "store_review", "suspend", "reinstate"].includes(intent)) announceStoreReview();
+    return { ok: true as const };
   };
   const text = (k: string) => String(form.get(k) ?? "").trim() || null;
   if (intent === "doc_review") {
