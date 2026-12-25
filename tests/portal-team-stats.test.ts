@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { action, loader } from "../app/routes/api/portal/team-stats";
 import { action as todayAction } from "../app/routes/api/portal/today-activity";
 
-const sql = ["20261223000040_portal_team_stats", "20261225000030_portal_real_products"]
+const sql = ["20261223000040_portal_team_stats", "20261225000030_portal_real_products", "20261225000040_portal_own_products"]
   .map((name) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 const uuid = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
@@ -56,7 +56,7 @@ test("monthly product numbers: only accepted products in active merchant stores,
   `);
   assert.deepEqual(await stats("2026-12-23"), {
     as_of: "2026-12-23",
-    totals: { products: 6, waiting: 5 },
+    totals: { products: 6, waiting: 2 },
     months: [{ month: "2026-09", products: 1 }, { month: "2026-10", products: 0 }, { month: "2026-11", products: 3 }, { month: "2026-12", products: 2 }],
     previous_same_days: { products: 2 },
     stores: [
@@ -66,11 +66,14 @@ test("monthly product numbers: only accepted products in active merchant stores,
     ],
     stores_count: 3,
     staff: [
-      { staff_key: uuid(90), products: 1, previous: 1, waiting: 1 },
-      { staff_key: uuid(91), products: 0, previous: 0, waiting: 0 },
+      { staff_key: uuid(90), products: 1, previous: 1, waiting: 1,
+        month: { published: 1, waiting: 1, rejected: 0 }, all: { published: 3, waiting: 2, rejected: 1 } },
     ],
-    // the store a staff member owns: nothing in it is real, but what waits for review is reported
-    own_stores: [{ site_user_id: uuid(15), waiting: 2 }],
+    // stores that staff and administrators own are never part of a person's merchants, even when linked to one
+    own_stores: [
+      { site_user_id: uuid(15), month: { published: 1, waiting: 2, rejected: 0 }, all: { published: 2, waiting: 3, rejected: 0 } },
+      { site_user_id: uuid(16), month: { published: 1, waiting: 0, rejected: 0 }, all: { published: 1, waiting: 0, rejected: 0 } },
+    ],
   });
   assert.equal((await stats("2028-01-31")).months instanceof Array && ((await stats("2028-01-31")).months as unknown[]).length, 12);
   await db.exec("set role authenticated");
