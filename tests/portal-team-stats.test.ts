@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { action, loader } from "../app/routes/api/portal/team-stats";
 import { action as todayAction } from "../app/routes/api/portal/today-activity";
 
-const sql = ["20261223000040_portal_team_stats", "20261225000030_portal_real_products", "20261225000040_portal_own_products"]
+const sql = ["20261223000040_portal_team_stats", "20261225000030_portal_real_products", "20261225000040_portal_own_products", "20261225000050_portal_person_months"]
   .map((name) => readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 const uuid = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
@@ -67,7 +67,8 @@ test("monthly product numbers: only accepted products in active merchant stores,
     stores_count: 3,
     staff: [
       { staff_key: uuid(90), products: 1, previous: 1, waiting: 1,
-        month: { published: 1, waiting: 1, rejected: 0 }, all: { published: 3, waiting: 2, rejected: 1 } },
+        month: { published: 1, waiting: 1, rejected: 0 }, all: { published: 3, waiting: 2, rejected: 1 },
+        months: [{ month: "2026-11", products: 2 }, { month: "2026-12", products: 1 }] },
     ],
     // stores that staff and administrators own are never part of a person's merchants, even when linked to one
     own_stores: [
