@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * shared secret that never reaches a browser:
  *  - site_link_redeem: an employee confirms, while signed in here, that this site account is theirs
  *  - site_merchant_lookup: which merchant there is each store here, and the employee who follows it
+ *  - site_store_states: which stores are accepted here, so Hug allows marking their merchants as joined
  * Settings (server .env): PORTAL_SUPABASE_URL, PORTAL_SUPABASE_KEY (the portal's public key),
  * SITE_SYNC_SECRET. Without them the feature is quietly off.
  */
@@ -76,7 +77,7 @@ export async function redeemPortalLink(
  * Look up every store in Hug (by its store link, then by mobile number) and keep the answers:
  * vendor_hug_matches for the "found in Hug under" line, vendor_staff_attribution for the employee
  * the store counts for. One run at a time, every 10 minutes, or at once when a store was added
- * since the last run. Never throws: the pages work with the last saved copy if Hug is down.
+ * or changed (accepted, for example) since the last run. Never throws: the pages work with the last saved copy if Hug is down.
  */
 let lastSync = 0;
 let retryAt = 0;
@@ -89,14 +90,14 @@ export async function syncStaffAttribution(admin: SupabaseClient, force = false)
   if (inflight) return inflight;
   if (!force) {
     if (Date.now() < retryAt) return { ok: false, matched: 0 };
-    if (Date.now() - lastSync < SYNC_EVERY_MS && !(await storeAddedSince(admin, lastSync))) return { ok: true, matched: -1 };
+    if (Date.now() - lastSync < SYNC_EVERY_MS && !(await storeChangedSince(admin, lastSync))) return { ok: true, matched: -1 };
   }
   inflight ??= runSync(admin).finally(() => { inflight = null; });
   return inflight;
 }
 
-async function storeAddedSince(admin: SupabaseClient, since: number): Promise<boolean> {
-  const { data } = await admin.from("vendors").select("id").gt("created_at", new Date(since).toISOString()).limit(1);
+async function storeChangedSince(admin: SupabaseClient, since: number): Promise<boolean> {
+  const { data } = await admin.from("vendors").select("id").gt("updated_at", new Date(since).toISOString()).limit(1);
   return Boolean(data?.length);
 }
 
@@ -107,11 +108,12 @@ async function runSync(admin: SupabaseClient): Promise<{ ok: boolean; matched: n
   try {
     const { data: stores, error: readError } = await admin.rpc("fn_hug_lookup_stores");
     if (readError) throw readError;
-    const list = stores as Array<{ id: string }>;
+    const list = stores as Array<{ id: string; slug: string; accepted: boolean }>;
     const matches = await portalRpc<unknown[]>(env, "site_merchant_lookup", { p_stores: list });
     if (!Array.isArray(matches)) throw new Error("invalid_portal_lookup");
     const { data: matched, error } = await admin.rpc("fn_sync_hug_matches", { p_checked: list.map((s) => s.id), p_matches: matches });
     if (error) throw error;
+    await portalRpc(env, "site_store_states", { p_stores: list.map(({ id, slug, accepted }) => ({ id, slug, accepted })) });
     lastSync = startedAt;
     return { ok: true, matched };
   } catch (e) {

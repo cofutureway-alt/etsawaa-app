@@ -5669,7 +5669,7 @@ export const ar = {
   "hugMatch.under": "موجود في Hug تحت اسم",
   "hugMatch.missing": "غير موجود في Hug",
   "hugMatch.hidden": "مخفي عن الموظف حاليًا",
-  "hugMatch.early": "مسجّل في Hug «تم الانضمام» قبل قبول تسجيله هنا",
+  "hugMatch.early": "مسجّل في Hug «تم الانضمام» قبل قبول تسجيله وبطاقته هنا",
   "hugMatch.merchant": "اسمه في Hug: {{name}}",
   "hugMatch.merchantLabel": "اسمه في Hug:",
   "hugMatch.others": "رقمه مسجّل أيضًا تحت:",

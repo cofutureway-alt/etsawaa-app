@@ -54,7 +54,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
   return reply({ stores: data.map((store: {
     id: string; slug: string; name_ar: string; name_en: string;
-    logo_path: string | null; phone_last_four: string | null; status: string;
+    logo_path: string | null; phone_last_four: string | null; status: string; accepted: boolean;
   }) => ({
     id: store.id,
     slug: store.slug,
@@ -63,5 +63,7 @@ export async function action({ request }: ActionFunctionArgs) {
     logo_url: store.logo_path ? publicMediaUrl(env.url, store.logo_path) : null,
     phone: store.phone_last_four ? `•••• ${store.phone_last_four}` : null,
     status: store.status,
+    // registration and ID card accepted: Hug allows "joined" only then
+    accepted: store.accepted,
   })) });
 }

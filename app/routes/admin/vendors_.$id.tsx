@@ -245,7 +245,7 @@ export default function AdminVendorDetail({ loaderData }: Route.ComponentProps) 
         {v.slug ? <a className={storePrimary} href={`/${lang}/store/${encodeURIComponent(v.slug)}`} target="_blank" rel="noreferrer">{t("stores.openStore")}</a> : null}
       </div>
       <div className="flex basis-full flex-col gap-2">
-        <HugMatchLine hug={staff?.hug} approved={v.status === "active" || v.status === "suspended"} full />
+        <HugMatchLine hug={staff?.hug} approved={(v.status === "active" || v.status === "suspended") && Boolean(stats.id_verified)} full />
         <StaffTrail staff={staff} lang={lang} full />
       </div>
     </header>

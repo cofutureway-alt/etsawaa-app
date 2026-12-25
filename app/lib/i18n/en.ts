@@ -5670,7 +5670,7 @@ export const en = {
   "hugMatch.under": "In Hug under",
   "hugMatch.missing": "Not found in Hug",
   "hugMatch.hidden": "hidden from the employee now",
-  "hugMatch.early": "Marked as joined in Hug before the registration was accepted here",
+  "hugMatch.early": "Marked as joined in Hug before the registration and ID card were accepted here",
   "hugMatch.merchant": "Name in Hug: {{name}}",
   "hugMatch.merchantLabel": "Name in Hug:",
   "hugMatch.others": "The same number is also under:",

@@ -338,7 +338,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                 {geo ? <span className="text-xs text-text-muted">{geo}</span> : null}
                 <StoreFacts extras={extras[row.id]} lang={lang} />
                 <div className="mt-1 flex flex-col gap-1.5">
-                  <HugMatchLine hug={staff[row.id]?.hug} approved={row.status === "active" || row.status === "suspended"} />
+                  <HugMatchLine hug={staff[row.id]?.hug} approved={(row.status === "active" || row.status === "suspended") && row.id_status === "verified"} />
                   <StaffTrail staff={staff[row.id]} lang={lang} />
                 </div>
               </div>
@@ -386,7 +386,7 @@ export default function AdminVendors({ loaderData }: Route.ComponentProps) {
                   <dt className="text-xs text-text-muted">{label}</dt><dd className="break-all text-sm font-bold">{value}</dd>
                 </div>)}
               </dl>
-              <HugMatchLine hug={staff[row.id]?.hug} approved={row.status === "active" || row.status === "suspended"} full />
+              <HugMatchLine hug={staff[row.id]?.hug} approved={(row.status === "active" || row.status === "suspended") && row.id_status === "verified"} full />
               <StaffTrail staff={staff[row.id]} lang={lang} full />
               {canRemind ? <ReminderButtons vendorIds={[row.id]} title={t(reminder === "completion" ? "stores.remindCompletion" : "stores.remindVerification")} /> : null}
               <div className="flex flex-wrap gap-2">

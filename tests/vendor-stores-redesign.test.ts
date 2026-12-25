@@ -256,15 +256,22 @@ test("store review and reporting migrations enforce the two phases in PostgreSQL
         insert into products(id,vendor_id,status,deleted_at,created_at) values
           ('${id(211)}','${id(201)}','draft',null,'2026-03-10 09:00 Africa/Cairo'), ('${id(212)}','${id(201)}','approved',null,'2026-03-10 09:00 Africa/Cairo'),
           ('${id(213)}','${id(201)}','approved',now(),'2026-03-10 09:00 Africa/Cairo'), ('${id(214)}','${id(203)}','pending',null,'2026-03-10 09:00 Africa/Cairo');
+        insert into vendor_documents(vendor_id,type,position,status) values ('${id(201)}','national_id',0,'verified'), ('${id(201)}','national_id',1,'verified'), ('${id(202)}','national_id',0,'verified'), ('${id(203)}','national_id',0,'verified');
+        update vendors set status = 'active' where id in ('${id(201)}','${id(202)}');
+        update vendor_documents set status = 'pending' where vendor_id = '${id(202)}';
         insert into staff_portal_links values ('${id(3)}','${id(301)}','Employee one','employee'), ('${id(5)}','${id(302)}','Employee two','team_leader');
       `);
-      for (const name of ["20261207000002_portal_store_search", "20261225000010_hug_lookup_day_activity"]) {
+      for (const name of ["20261207000002_portal_store_search", "20261225000010_hug_lookup_day_activity", "20261225000020_portal_store_accepted"]) {
         const text = await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
         assert.ok(!text.includes("\r"), `${name} uses LF`);
         await db.exec(text);
       }
-      await db.exec("alter role service_role bypassrls; grant select on vendors, profiles, staff_portal_links to service_role; grant all on vendor_staff_attribution to service_role; set role service_role");
-      const sent = await run<Array<{ id: string; slug: string; phones: string[] }>>("fn_hug_lookup_stores()");
+      await db.exec("alter role service_role bypassrls; grant select on vendors, vendor_documents, profiles, staff_portal_links to service_role; grant all on vendor_staff_attribution to service_role; set role service_role");
+      const sent = await run<Array<{ id: string; slug: string; phones: string[]; accepted: boolean }>>("fn_hug_lookup_stores()");
+      // accepted = active with an accepted ID card; an older active store without one is not
+      const accepted = async (slug: string) => run<boolean>(`(select accepted from fn_portal_store_search(null, null, null, '${slug}'))`);
+      assert.deepEqual([await accepted("day-a"), await accepted("day-b"), await accepted("day-c")], [true, false, false]);
+      assert.deepEqual(sent?.filter((s) => s.accepted && s.slug.startsWith("day-")).map((s) => s.slug), ["day-a"]);
       assert.deepEqual(sent?.find((s) => s.id === id(201))?.phones, ["1011110001", "1011110009"]);
       assert.deepEqual(sent?.find((s) => s.id === id(202))?.phones, []);
 

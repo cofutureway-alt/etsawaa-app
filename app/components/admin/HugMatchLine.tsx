@@ -7,7 +7,7 @@ const STATUSES = ["lead", "awaiting_response", "initial_approval", "onboarded", 
 
 /**
  * Where this store stands in Hug: under which employee, its status there, or not found.
- * `approved` = the store's registration was accepted here; staff may mark a merchant as joined only after that.
+ * `approved` = the store's registration and ID card were accepted here; Hug allows "joined" only after that.
  */
 export function HugMatchLine({ hug, approved, full = false }: { hug: HugMatchView | null | undefined; approved: boolean; full?: boolean }) {
   const { t } = useTranslation();
