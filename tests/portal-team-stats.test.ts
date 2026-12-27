@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { action, loader } from "../app/routes/api/portal/team-stats";
+import { action as salesAction } from "../app/routes/api/portal/sales";
 import { action as todayAction } from "../app/routes/api/portal/today-activity";
 
 const sql = ["20261223000040_portal_team_stats", "20261225000030_portal_real_products", "20261225000040_portal_own_products", "20261225000050_portal_person_months"]
@@ -84,6 +85,73 @@ test("monthly product numbers: only accepted products in active merchant stores,
   await db.close();
 });
 
+test("sales: merchants' orders only, split into completed, in progress and paid", async () => {
+  const db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table public.profiles(id uuid primary key, role text);
+    create table public.vendors(id uuid primary key, owner_id uuid, status text);
+    create table public.orders(id uuid primary key, status text, payment_status text, payment_mode text default 'live', total_piastres integer, created_at timestamptz);
+    create table public.order_vendor_groups(order_id uuid, vendor_id uuid, status text, items_subtotal_piastres integer, discount_piastres integer default 0, commission_piastres integer);
+  `);
+  await db.exec(readFileSync(new URL("../supabase/migrations/20261227000010_portal_sales.sql", import.meta.url), "utf8"));
+  const sales = async (day: string) =>
+    (await db.query<{ r: { as_of: string; sales: Record<string, Record<string, number>> } }>("select public.fn_portal_sales($1::date) as r", [day])).rows[0]!.r;
+  const none = {
+    orders: 0, total_piastres: 0, completed_orders: 0, completed_piastres: 0, in_progress_orders: 0, in_progress_piastres: 0,
+    shipping_orders: 0, shipping_piastres: 0, paid_orders: 0, paid_piastres: 0, merchants_piastres: 0, commission_piastres: 0, fees_piastres: 0,
+  };
+  assert.deepEqual(await sales("2026-12-27"), { as_of: "2026-12-27", sales: { all: none, month: none } });
+  await db.exec(`
+    insert into public.profiles values ('${uuid(11)}', 'vendor'), ('${uuid(12)}', 'staff'), ('${uuid(13)}', 'admin');
+    insert into public.vendors values ('${uuid(1)}', '${uuid(11)}', 'active'), ('${uuid(2)}', '${uuid(12)}', 'active'), ('${uuid(3)}', '${uuid(13)}', 'active'), ('${uuid(4)}', '${uuid(11)}', 'suspended');
+    insert into public.orders(id, status, payment_status, payment_mode, total_piastres, created_at) values
+      ('${uuid(20)}', 'completed',       'cod_collected',      'live', 101000, '2026-11-30 23:59 Africa/Cairo'),
+      ('${uuid(21)}', 'completed',       'paid',               'live',  60000, '2026-12-01 00:00 Africa/Cairo'),
+      ('${uuid(22)}', 'processing',      'cod_pending',        'live',  30000, '2026-12-10 12:00 Africa/Cairo'),
+      ('${uuid(23)}', 'on_hold',         'paid',               'live',  21000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(24)}', 'cancelled',       'unpaid',             'live',  70000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(25)}', 'pending_payment', 'unpaid',             'live',  70000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(26)}', 'completed',       'paid',               'test',  70000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(27)}', 'completed',       'refunded',           'live',  70000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(28)}', 'completed',       'paid',               'live',  70000, '2026-12-11 12:00 Africa/Cairo'),
+      ('${uuid(29)}', 'processing',      'paid',               'live',  95000, '2026-12-12 12:00 Africa/Cairo'),
+      ('${uuid(30)}', 'processing',      'cod_pending',        'live',  50000, '2026-12-28 00:00 Africa/Cairo');
+    insert into public.order_vendor_groups values
+      ('${uuid(20)}', '${uuid(1)}', 'delivered',         100000, 10000, 9000),
+      ('${uuid(21)}', '${uuid(4)}', 'delivered',          50000,     0, 5000),
+      ('${uuid(22)}', '${uuid(1)}', 'preparing',          20000,     0, 2000),
+      ('${uuid(23)}', '${uuid(1)}', 'out_for_delivery',   20000,  9000, 1000),
+      ('${uuid(24)}', '${uuid(1)}', 'cancelled',          60000,     0, 6000),
+      ('${uuid(25)}', '${uuid(1)}', 'pending',            60000,     0, 6000),
+      ('${uuid(26)}', '${uuid(1)}', 'delivered',          60000,     0, 6000),
+      ('${uuid(27)}', '${uuid(1)}', 'delivered',          60000,     0, 6000),
+      ('${uuid(28)}', '${uuid(3)}', 'delivered',          60000,     0, 6000),
+      ('${uuid(29)}', '${uuid(1)}', 'preparing',          30000,     0, 3000),
+      ('${uuid(29)}', '${uuid(2)}', 'handed_to_carrier',  40000,     0, 4000),
+      ('${uuid(29)}', '${uuid(4)}', 'cancelled',          15000,     0, 1500),
+      ('${uuid(30)}', '${uuid(1)}', 'pending',            40000,     0, 4000);
+  `);
+  const { sales: numbers } = await sales("2026-12-27");
+  // order 29 keeps 30,000 of goods and 10,000 of fees: the staff store's goods and the cancelled part are left out
+  const month = {
+    orders: 4, total_piastres: 151000, completed_orders: 1, completed_piastres: 60000, in_progress_orders: 3, in_progress_piastres: 91000,
+    shipping_orders: 1, shipping_piastres: 21000, paid_orders: 3, paid_piastres: 121000, merchants_piastres: 82000, commission_piastres: 9000, fees_piastres: 30000,
+  };
+  assert.deepEqual(numbers.month, month);
+  assert.deepEqual(numbers.all, {
+    ...month, orders: 5, total_piastres: 252000, completed_orders: 2, completed_piastres: 161000,
+    paid_orders: 4, paid_piastres: 222000, merchants_piastres: 163000, commission_piastres: 18000, fees_piastres: 41000,
+  });
+  for (const n of Object.values(numbers)) {
+    assert.equal(n.total_piastres, n.completed_piastres! + n.in_progress_piastres!);
+    assert.equal(n.paid_piastres, n.merchants_piastres! + n.commission_piastres! + n.fees_piastres!);
+  }
+  await db.exec("set role authenticated");
+  await assert.rejects(sales("2026-12-27"), /permission denied/);
+  await db.close();
+});
+
 test("the portal number routes accept only the portal's secret and a real day", async () => {
   const before = process.env.SITE_SYNC_SECRET;
   const secret = "test-only-".repeat(4);
@@ -91,7 +159,7 @@ test("the portal number routes accept only the portal's secret and a real day", 
     run({ request: new Request("https://store.test/api/portal/x", { method: "POST", headers, body }) } as Parameters<typeof action>[0]);
   try {
     assert.equal(loader().status, 405);
-    for (const run of [action, todayAction]) {
+    for (const run of [action, todayAction, salesAction]) {
       delete process.env.SITE_SYNC_SECRET;
       assert.equal((await ask(run, { "x-site-sync-secret": secret })).status, 503);
       process.env.SITE_SYNC_SECRET = secret;

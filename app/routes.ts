@@ -238,6 +238,7 @@ export default [
   route("api/portal/store-search", "routes/api/portal/store-search.ts"),
   route("api/portal/today-activity", "routes/api/portal/today-activity.ts"),
   route("api/portal/team-stats", "routes/api/portal/team-stats.ts"),
+  route("api/portal/sales", "routes/api/portal/sales.ts"),
   // private `documents` bucket (refund evidence, KYC) via signed URL
   route("api/document", "routes/api/document.ts"),
   route("api/wishlist", "routes/api/wishlist.ts"),
