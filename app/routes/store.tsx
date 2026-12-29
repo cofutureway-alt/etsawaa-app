@@ -43,7 +43,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (!client) return data({ lang, store: null }, { status: 404, headers });
   const slug = decodeURIComponent(params.slug ?? "");
   const accessible = await getAccessibleStore(client, slug);
-  if (!accessible) return data({ lang, store: null }, { status: 404, headers });
+  if (!accessible) {
+    // a store link changed by the administration leads to the current one
+    const { data: moved } = await client.from("slug_redirects").select("new_slug_ar")
+      .eq("kind", "store").eq("is_active", true).eq("old_slug_ar", slug).limit(1);
+    const target = moved?.[0]?.new_slug_ar;
+    if (target && target !== slug) {
+      headers.set("Location", `/${lang}/store/${encodeURIComponent(target)}${new URL(request.url).search}`);
+      throw new Response(null, { status: 302, headers });
+    }
+    return data({ lang, store: null }, { status: 404, headers });
+  }
   const { store, privatePreview } = accessible;
   const { viewer } = (await getViewer(client)) ?? { viewer: null };
   const [products, wishedRes, badgeRes, bundles, wishedBundles] = await Promise.all([

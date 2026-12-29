@@ -18,24 +18,28 @@ import { Badge } from "~/components/ui/Badge";
 import { RouteErrorBoundary } from "~/components/layout/RouteErrorBoundary";
 import { AdminVendorEditSkeleton } from "~/skeletons/admin/vendor-edit";
 import { idSideOf } from "~/features/vendor/id-sides";
+import { StoreFormFields, type StoreFormVendor } from "~/features/vendor/components/StoreFormFields";
+import { readStoreForm, storeSlug, type AreaRow, type CatRow, type GovRow } from "~/features/vendor/store-form";
+import { parseMediaSettings } from "~/lib/media.shared";
+import { normalizeEgyptianPhone } from "~/lib/phone";
+import { Input } from "~/components/ui";
 
 
 /**
- * A-05/A-06/A-07 — Vendor edit · three independent tabs:
+ * A-05/A-06/A-07 — Vendor edit · independent tabs, for administrators and
+ * the sales manager (vendors.edit; the built-in staff role does not have it):
+ *   Store (every store detail and the store link, applied at once),
  *   General (featured, store data read-out),
  *   Commissions (store-specific category rates and applied rates),
- *   Social + verification + penalties + wallet + ads history.
+ *   Verification + penalties + wallet + ads history.
  * Each tab saves independently (form-per-tab → its own fetcher call).
  */
 
-type TabKey = "general" | "commissions" | "details";
+type TabKey = "store" | "general" | "commissions" | "details";
 
-interface EditorVendor {
+interface EditorVendor extends StoreFormVendor {
   id: string; slug: string;
-  store_name_ar: string; store_name_en: string;
   status: string; verification_status: string;
-  logo_path: string | null;
-  socials: Record<string, string>;
   featured_permanent: boolean; featured_until: string | null;
   level_name: string | null;
   area_name: string | null;
@@ -48,7 +52,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const viewerForTabs = await requirePanelAccess(client, lang, "admin", request);
   const id = String(params.id ?? "");
   const { data: v, error } = await client.from("vendors").select(
-    `id, slug, store_name_ar, store_name_en, status, verification_status, logo_path, socials,
+    `id, slug, store_name_ar, store_name_en, status, verification_status, logo_path, banner_path, socials,
+     short_desc_ar, short_desc_en, category_ids, first_name, last_name, phone, governorate_id, address1, address2, postal_code,
      featured_permanent, featured_until, level_id, area_id,
      vendor_levels(name_ar, name_en), areas(name_ar, name_en)`
   ).eq("id", id).maybeSingle();
@@ -70,6 +75,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const docs = await client.from("vendor_documents")
     .select("id, type, path, status, review_note, created_at, position").eq("vendor_id", id);
 
+  const [govs, areaRows, cats, mediaRow, waiting] = await Promise.all([
+    client.from("governorates").select("id, name_ar, name_en").eq("is_active", true).order("sort"),
+    client.from("areas").select("id, governorate_id, name_ar, name_en").eq("is_active", true).order("sort"),
+    client.from("categories").select("id, parent_id, name_ar, name_en").eq("is_active", true).is("deleted_at", null).lte("depth", 2).order("sort"),
+    client.from("settings").select("value").eq("key", "media").maybeSingle(),
+    client.from("vendor_change_requests").select("id").eq("vendor_id", id).eq("status", "pending").limit(1),
+  ]);
+
   const row = v as unknown as Record<string, unknown>;
   const lvl = row.vendor_levels as { name_ar: string; name_en: string } | null;
   const area = row.areas as { name_ar: string; name_en: string } | null;
@@ -77,8 +90,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     id: row.id as string, slug: row.slug as string,
     store_name_ar: row.store_name_ar as string, store_name_en: row.store_name_en as string,
     status: row.status as string, verification_status: row.verification_status as string,
-    logo_path: (row.logo_path as string | null) ?? null,
-    socials: (row.socials ?? {}) as Record<string, string>,
+    ...(Object.fromEntries(["short_desc_ar", "short_desc_en", "logo_path", "banner_path", "category_ids", "first_name", "last_name",
+      "phone", "governorate_id", "area_id", "address1", "address2", "postal_code", "socials"].map((key) => [key, row[key]])) as unknown as
+      Omit<StoreFormVendor, "store_name_ar" | "store_name_en">),
     featured_permanent: (row.featured_permanent as boolean) ?? false,
     featured_until: (row.featured_until as string | null) ?? null,
     level_name: lvl ? (lang === "en" ? lvl.name_en : lvl.name_ar) : null,
@@ -87,6 +101,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     canCommission, canFinance,
     lang, vendor,
+    uid: viewerForTabs.user.id,
+    governorates: (govs.data ?? []) as GovRow[], areas: (areaRows.data ?? []) as AreaRow[], categories: (cats.data ?? []) as CatRow[],
+    media: parseMediaSettings(mediaRow.data?.value), supabaseUrl: process.env.SUPABASE_URL ?? "",
+    changeWaiting: Boolean(waiting.data?.length),
     commissions,
     penalties: JSON.parse(JSON.stringify(pen.data ?? [])) as Array<{ id: string; amount_piastres: number; reason: string; status: string; created_at: string }>,
     ...(wallet ? { wallet: wallet.data as { available_piastres: number; pending_piastres: number } | null } : {}),
@@ -130,22 +148,26 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data(result, { status: result.ok ? 200 : 400 });
   }
 
-  if (intent === "social") {
-    const socials = {
-      facebook: String(form.get("facebook") ?? ""),
-      instagram: String(form.get("instagram") ?? ""),
-      x: String(form.get("x") ?? ""),
-      tiktok: String(form.get("tiktok") ?? ""),
-      whatsapp: String(form.get("whatsapp") ?? ""),
-    };
-    const { data: result, error } = await client.rpc("fn_admin_edit_vendor", { p_id: vendorId, p_patch: { socials } });
-    if (!error && !result?.ok) return data({ ok: false, reason: result?.reason ?? "not_found" }, { status: 400 });
+  if (intent === "store") {
+    const update = readStoreForm(form);
+    const { data: now, error: readError } = await client.from("vendors").select("slug, phone, category_ids").eq("id", vendorId).maybeSingle();
+    if (readError) return data({ ok: false, reason: await databaseError(readError, { request, status: 400 }) }, { status: 400 });
+    if (!now) return data({ ok: false, reason: "not_found" }, { status: 404 });
+    if (update.phone !== now.phone && update.phone) {
+      const phone = normalizeEgyptianPhone(update.phone);
+      if (!phone.ok) return data({ ok: false, reason: "bad_phone" }, { status: 400 });
+      update.phone = phone.e164;
+    }
+    const typedSlug = String(form.get("slug") ?? "").trim();
+    // categories the picker does not show (deeper or switched off) stay as they are
+    const shown = new Set(form.getAll("shownCategoryIds").map(String));
+    const kept = ((now.category_ids ?? []) as string[]).filter((id) => !shown.has(id));
+    const { data: result, error } = await client.rpc("fn_admin_edit_vendor", { p_id: vendorId, p_patch: {
+      ...update, category_ids: [...new Set([...update.category_ids, ...kept])], slug: typedSlug === now.slug ? now.slug : storeSlug(typedSlug),
+    } });
     if (error) return data({ ok: false, reason: await databaseError(error, { request, status: 400 }) }, { status: 400 });
-    await recordAppAudit(viewer.user.id, {
-      action: "vendor.social.updated", entity: "vendors", entity_id: vendorId,
-      before: null, after: socials,
-    });
-    return { ok: true as const };
+    if (!result?.ok) return data({ ok: false, reason: String(result?.reason ?? "not_found") }, { status: 400 });
+    return { ok: true as const }; // every changed column is in the audit log (trg_audit_vendors)
   }
 
   if (intent === "adjust") {
@@ -181,12 +203,13 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
   const en = i18n.language?.startsWith("en");
   const v = loaderData.vendor;
   const [search] = useSearchParams();
-  const [tab, setTab] = useState<TabKey>(search.get("tab") === "commissions" && loaderData.canCommission ? "commissions" : "general");
+  const [tab, setTab] = useState<TabKey>(search.get("tab") === "commissions" && loaderData.canCommission ? "commissions" : "store");
   const genFetcher = useFetcher<typeof action>();
-  const socFetcher = useFetcher<typeof action>();
+  const storeFetcher = useFetcher<typeof action>();
   const adjFetcher = useFetcher<typeof action>();
 
   const tabs: Array<{ key: TabKey; label: string }> = [
+    { key: "store", label: t("ve.tabStore") },
     { key: "general", label: t("ve.tabGeneral") },
     ...(loaderData.canCommission ? [{ key: "commissions" as TabKey, label: t("ve.tabCommissions") }] : []),
     { key: "details", label: t("ve.tabDetails") },
@@ -223,6 +246,34 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
         ))}
       </div>
 
+      {/* ── STORE DETAILS ──────────────────────────────────────────────── */}
+      {tab === "store" ? (
+        <storeFetcher.Form method="post" className="mt-3 flex max-w-4xl flex-col gap-3">
+          <input type="hidden" name="intent" value="store" />
+          {loaderData.categories.map((c) => <input key={c.id} type="hidden" name="shownCategoryIds" value={c.id} />)}
+          {loaderData.changeWaiting ? (
+            <p role="status" className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-text">
+              {t("ve.changeWaiting")}{" "}
+              <Link to={`/${lang}/admin/store-changes?vendor=${v.id}`} className="font-bold text-primary hover:underline">{t("storeChange.adminTitle")}</Link>
+            </p>
+          ) : null}
+          <StoreFormFields vendor={v} categories={loaderData.categories} governorates={loaderData.governorates} areas={loaderData.areas}
+            media={loaderData.media} uid={loaderData.uid} supabaseUrl={loaderData.supabaseUrl} lang={lang}
+            frontExtra={<div className="flex flex-col gap-1.5">
+              <Input id="slug" name="slug" label={t("ve.storeLink")} defaultValue={v.slug} dir="ltr" required inputClassName="text-start" />
+              <p className="text-xs text-text-muted">{t("ve.storeLinkHint")} <bdi dir="ltr" className="break-all">{`etsawaa.com/${lang}/store/${v.slug}`}</bdi></p>
+            </div>} />
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-text-muted">{t("ve.storeNow")}</p>
+            {storeFetcher.state === "idle" && storeFetcher.data?.ok ? <span role="status" className="text-sm font-bold text-success-strong">{t("ve.saved")}</span> : null}
+            {storeFetcher.state === "idle" && storeFetcher.data && !storeFetcher.data.ok ? (
+              <p role="alert" className="text-sm font-bold text-danger">{t(`ve.err.${storeFetcher.data.reason}`, { defaultValue: errorText(storeFetcher.data.reason, t) })}</p>
+            ) : null}
+            <Button type="submit" loading={storeFetcher.state !== "idle"}>{t("vendorStore.save")}</Button>
+          </div>
+        </storeFetcher.Form>
+      ) : null}
+
       {/* ── TAB 1: GENERAL ─────────────────────────────────────────────── */}
       {tab === "general" ? (
         <Card className="mt-3">
@@ -258,31 +309,9 @@ export default function AdminVendorEdit({ loaderData }: Route.ComponentProps) {
       {/* ── TAB 2: COMMISSIONS ─────────────────────────────────────────── */}
       {tab === "commissions" && loaderData.commissions ? <div className="mt-3 min-w-0"><VendorCommissionEditor data={loaderData.commissions} canEdit={loaderData.canCommission} /></div> : null}
 
-      {/* ── TAB 3: DETAILS (social + wallet + penalties + ads + docs) ──── */}
+      {/* ── TAB 3: DETAILS (wallet + penalties + ads + docs) ──── */}
       {tab === "details" ? (
         <div className="mt-3 flex flex-col gap-3">
-          <Card>
-            <CardHeader title={t("ve.social")} />
-            <CardBody>
-              <socFetcher.Form method="post" className="grid gap-3 sm:grid-cols-2">
-                <input type="hidden" name="intent" value="social" />
-                {[["facebook", "Facebook"], ["instagram", "Instagram"], ["x", "X"], ["tiktok", "TikTok"], ["whatsapp", "WhatsApp"]].map(([field, label]) => (
-                  <label key={field as string} htmlFor={`soc-${field}`} className="flex flex-col gap-1.5 text-sm font-bold text-text">
-                    {label}
-                    <input id={`soc-${field}`} name={field} type="url" dir="ltr" defaultValue={v.socials[field as string] ?? ""}
-                      className="rounded-md border border-border bg-surface p-2.5 text-sm text-text" />
-                  </label>
-                ))}
-                <div className="flex items-center gap-3 sm:col-span-2">
-                  <Button type="submit" disabled={socFetcher.state !== "idle"}>{t("ve.save")}</Button>
-                  {socFetcher.state === "idle" && socFetcher.data?.ok ? (
-                    <span className="text-sm font-bold text-success">{t("ve.saved")}</span>
-                  ) : null}
-                </div>
-              </socFetcher.Form>
-            </CardBody>
-          </Card>
-
           {/* A-29 — manual wallet adjustment (credit + / debit −; reason mandatory) */}
           <Card>
             <CardHeader title={t("ve.adjust")} />

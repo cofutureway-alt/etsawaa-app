@@ -23,12 +23,14 @@ test("staff is limited to their list (exact + wildcard)", () => {
 
 test("staff defaults: orders, sellers and users — add, edit, approve/reject", () => {
   for (const p of ["orders.view", "orders.create", "orders.edit", "orders.approve",
-    "vendors.view", "vendors.create", "vendors.edit", "vendors.review",
+    "vendors.view", "vendors.create", "vendors.review",
     "users.view", "users.create", "users.edit", "users.block"]) {
     assert.ok((DEFAULT_STAFF_PERMISSIONS as readonly string[]).includes(p), p);
   }
   for (const p of DEFAULT_STAFF_PERMISSIONS) assert.ok(isPermission(p), p);
   assert.ok(!(DEFAULT_STAFF_PERMISSIONS as readonly string[]).includes("staff.manage"));
+  // owner 2026-12-29: store details are edited by administrators and the sales manager only
+  assert.ok(!(DEFAULT_STAFF_PERMISSIONS as readonly string[]).includes("vendors.edit"));
 });
 
 test("vendor and customer never pass permission checks", () => {

@@ -67,12 +67,13 @@ export function permKey(perm: string): string {
  * The staff role defaults: orders, sellers and users — view, add, edit,
  * approve/reject — products (add/edit/delete/review), brands, categories and
  * tags (commission stays admin-only) and the contact inbox.
- * Mirrors migration 20261107000015 — keep both in sync.
+ * Editing store details is for administrators and the sales manager only.
+ * Mirrors migrations 20261107000015 and 20261229000010 — keep both in sync.
  */
 export const DEFAULT_STAFF_PERMISSIONS = [
   "dashboard.view",
   "orders.view", "orders.create", "orders.edit", "orders.approve",
-  "vendors.view", "vendors.create", "vendors.edit", "vendors.review", "vendors.verify", "vendors.suspend", "store_changes.review",
+  "vendors.view", "vendors.create", "vendors.review", "vendors.verify", "vendors.suspend", "store_changes.review",
   "users.view", "users.create", "users.edit", "users.block",
   "products.view", "products.create", "products.edit", "products.delete", "products.review",
   "catalog.categories", "catalog.mega_menu", "catalog.brands", "catalog.tags", "catalog.attributes", "catalog.size_types", "contact.manage",
