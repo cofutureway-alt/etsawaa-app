@@ -11,7 +11,10 @@ export interface ChildSize {
   /** "" when the product type has no size axis (one plain stock row) */
   size_option_id: string;
   stock: string;
+  /** the saved stock this page last saw for the row (the server refuses to overwrite a stock it has not seen) */
   original_stock?: number;
+  /** the colour + size + RAM that original_stock belongs to: another colour is another saved row */
+  saved_for?: string;
   sku: string | null;
   /** the seller typed this SKU: send it (empty = back to the generated one); untouched rows keep theirs */
   skuEdited?: boolean;
@@ -113,6 +116,80 @@ export function packSizesForForm(
   return sizes;
 }
 
+/** One saved child as fn_save_children returns it (same order as it was sent). */
+export interface SavedChild {
+  id: string;
+  sizes: Array<{ size_option_id: string | null; ram_option_id?: string | null; sku: string | null; stock: number }>;
+}
+
+/** Saved stock by colour + shade + size + RAM: what this page knows of the live rows. */
+export type StockBook = Map<string, number>;
+
+type RowOwner = Pick<ChildDraft, "id" | "color_option_id" | "shade">;
+type RowOptions = Pick<ChildSize, "size_option_id" | "ram_option_id">;
+
+/** The names one row can be found by. A saved shade keeps its row when its number changes, a new one is matched by number. */
+function rowKeys(c: RowOwner, s: RowOptions): string[] {
+  const shades = c.shade ? [...(c.id ? [`g:${c.id}`] : []), `s:${c.shade.code.trim().toLowerCase()}`] : [""];
+  return shades.map((shade) => [c.color_option_id, shade, s.size_option_id, s.ram_option_id ?? ""].join("|"));
+}
+
+/** The saved stocks of a list that came from the server. */
+export function stockBook(children: ChildDraft[]): StockBook {
+  const book: StockBook = new Map();
+  for (const c of children) for (const s of c.sizes) {
+    if (s.original_stock !== undefined) for (const key of rowKeys(c, s)) book.set(key, s.original_stock);
+  }
+  return book;
+}
+
+/** The stock the seller's number replaces — undefined when the page knows no live row for these options. */
+function seenStock(c: ChildDraft, s: ChildSize, book?: StockBook): number | undefined {
+  const keys = rowKeys(c, s);
+  if (s.original_stock !== undefined && (s.saved_for === undefined || s.saved_for === keys[0])) return s.original_stock;
+  for (const key of keys) if (book?.has(key)) return book.get(key);
+  return undefined;
+}
+
+/**
+ * After a save: give the children on screen their ids, SKUs and saved stocks.
+ * `sent` is the list that was sent — the seller may have added, removed or
+ * changed children while it was on its way, so they are matched by key.
+ */
+export function adoptSaved(current: ChildDraft[], sent: ChildDraft[], saved: SavedChild[]): { children: ChildDraft[]; book: StockBook } {
+  const rowOf = (group: SavedChild, s: RowOptions) => group.sizes.find((r) => (r.size_option_id ?? "") === s.size_option_id
+    && (r.ram_option_id ?? "") === (s.ram_option_id ?? ""));
+  const book: StockBook = new Map();
+  const bySent = new Map<string, { draft: ChildDraft; group: SavedChild }>();
+  sent.forEach((c, i) => {
+    const group = saved[i];
+    if (!group) return;
+    const draft = { ...c, id: group.id };
+    bySent.set(c.key, { draft, group });
+    for (const s of c.sizes) {
+      const row = rowOf(group, s);
+      if (row) for (const key of rowKeys(draft, s)) book.set(key, row.stock);
+    }
+  });
+  const children = current.map((child) => {
+    const match = bySent.get(child.key);
+    if (!match) return child;
+    return {
+      ...child,
+      id: match.group.id,
+      sizes: child.sizes.map((size) => {
+        const row = rowOf(match.group, size);
+        if (!row) return size;
+        const before = match.draft.sizes.find((s) => s.size_option_id === size.size_option_id && (s.ram_option_id ?? "") === (size.ram_option_id ?? ""));
+        // an SKU typed while the save was on its way stays
+        const typedSince = size.skuEdited && (size.sku ?? "") !== (before?.sku ?? "");
+        return { ...size, original_stock: row.stock, saved_for: rowKeys(match.draft, size)[0], sku: typedSince ? size.sku : row.sku ?? size.sku };
+      }),
+    };
+  });
+  return { children, book };
+}
+
 let seq = 0;
 export const newKey = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -134,6 +211,12 @@ export function emptyChild(_hasSize: boolean, colorId = ""): ChildDraft {
   };
 }
 
+function shadeFromLoader(c: LoaderChild): ShadeDraft | null {
+  return c.shade
+    ? { code: c.shade.code ?? "", name_ar: c.shade.name_ar ?? "", name_en: c.shade.name_en ?? "", hex: c.shade.hex ?? "#000000" }
+    : null;
+}
+
 export function childrenFromLoader(children: LoaderChild[], _hasSize: boolean): ChildDraft[] {
   return children.map((c) => ({
     key: newKey(),
@@ -146,6 +229,8 @@ export function childrenFromLoader(children: LoaderChild[], _hasSize: boolean): 
           const ownSale = own || (s.price_piastres != null && (s.sale_price_piastres ?? null) !== (c.sale_price_piastres ?? null));
           return {
             size_option_id: s.size_option_id ?? "", stock: String(s.stock), original_stock: s.stock, sku: s.sku,
+            saved_for: rowKeys({ id: c.id, color_option_id: c.color_option_id ?? "", shade: shadeFromLoader(c) },
+              { size_option_id: s.size_option_id ?? "", ram_option_id: s.ram_option_id ?? "" })[0],
             ram_option_id: s.ram_option_id ?? "",
             price: own ? piastresToEgp(s.price_piastres ?? null) : "",
             sale_price: ownSale ? piastresToEgp(s.sale_price_piastres ?? null) : "",
@@ -157,9 +242,7 @@ export function childrenFromLoader(children: LoaderChild[], _hasSize: boolean): 
     sale_starts_at: toLocalInput(c.sale_starts_at),
     sale_ends_at: toLocalInput(c.sale_ends_at),
     images: c.images,
-    shade: c.shade
-      ? { code: c.shade.code ?? "", name_ar: c.shade.name_ar ?? "", name_en: c.shade.name_en ?? "", hex: c.shade.hex ?? "#000000" }
-      : null,
+    shade: shadeFromLoader(c),
   }));
 }
 
@@ -179,7 +262,7 @@ export function allRowsPriced(c: ChildDraft): boolean {
   return c.sizes.length > 0 && c.sizes.every((s) => Boolean(s.price?.trim()));
 }
 
-export function childrenPayload(children: ChildDraft[]) {
+export function childrenPayload(children: ChildDraft[], book?: StockBook) {
   return children.map((c) => ({
     id: c.id,
     color_option_id: c.color_option_id || null,
@@ -191,11 +274,11 @@ export function childrenPayload(children: ChildDraft[]) {
     sale_ends_at: c.sale_ends_at ? new Date(c.sale_ends_at).toISOString() : null,
     images: c.images,
     ...(c.shade ? { shade: { code: c.shade.code.trim(), name_ar: c.shade.name_ar.trim(), name_en: c.shade.name_en.trim(), hex: c.shade.hex.trim().toUpperCase() } } : {}),
-    sizes: c.sizes.map((s) => ({
+    sizes: c.sizes.map((s) => ({ s, seen: seenStock(c, s, book) })).map(({ s, seen }) => ({
       size_option_id: s.size_option_id || null,
       ram_option_id: s.ram_option_id || null,
       stock: Math.max(0, Math.trunc(Number(s.stock)) || 0),
-      ...(s.original_stock !== undefined ? { original_stock: s.original_stock } : {}),
+      ...(seen !== undefined ? { original_stock: seen } : {}),
       ...(s.skuEdited ? { sku: (s.sku ?? "").trim() } : {}),
       // only rows priced on their own send a price: their own price (or the
       // variant's, when only their discount is their own) and their own discount

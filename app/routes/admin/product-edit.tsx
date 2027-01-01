@@ -122,10 +122,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { data: logged, error: logErr } = await client.rpc("fn_admin_log_product_edit", { p_product_id: productId, p_reason: reason });
   if (logErr) {
     console.error("[admin-product-edit:log]", logErr.message);
-    return data<SaveActionData>({ intent, ok: false, error: logErr.message }, { status: 400 });
+    return data<SaveActionData>({ intent, ok: false, error: logErr.message, children: saved.children }, { status: 400 });
   }
   const r = logged as { ok: boolean; reason?: string };
-  if (!r?.ok) return data<SaveActionData>({ intent, ok: false, error: r?.reason ?? "failed" }, { status: 400 });
+  if (!r?.ok) return data<SaveActionData>({ intent, ok: false, error: r?.reason ?? "failed", children: saved.children }, { status: 400 });
 
   return data<SaveActionData>({ intent, ok: true, redirectTo: `/${lang}/admin/products/${productId}?edited=1` });
 }

@@ -12,7 +12,7 @@ import { choiceIds, formFromProduct } from "./wizard/helpers";
 import { AttributesStep } from "./wizard/attributes-step";
 import { BasicInfoStep } from "./wizard/basic-info-step";
 import { ChildrenStep } from "./wizard/children-step";
-import { childrenFromLoader, childrenPayload, packSizesForForm, sizeAxisKind, type ChildDraft, type SizeOption } from "./wizard/children";
+import { adoptSaved, childrenFromLoader, childrenPayload, packSizesForForm, stockBook, sizeAxisKind, type ChildDraft, type SavedChild, type SizeOption, type StockBook } from "./wizard/children";
 import { ClassificationStep } from "./wizard/classification-step";
 import { ErrorSummary } from "./wizard/error-summary";
 import { ShippingStep } from "./wizard/shipping-step";
@@ -174,7 +174,19 @@ export function ProductWizard({
   const [childrenDirty, setChildrenDirty] = useState(Boolean(restored?.children?.length));
   // a template re-fetched only to restore a snapshot must not reset the children
   const keepChildrenRef = useRef(false);
-  const setChildList = (next: ChildDraft[]) => { setChildListRaw(next); setChildrenDirty(true); };
+  // the newest list, also readable from an effect that runs before the next render
+  const childListRef = useRef(childList);
+  const putChildren = (next: ChildDraft[]) => { childListRef.current = next; setChildListRaw(next); };
+  const setChildList = (next: ChildDraft[]) => { putChildren(next); setChildrenDirty(true); };
+  // saved stocks this page knows: a size removed and added again before the
+  // autosave is still the same saved row
+  const bookRef = useRef<StockBook | null>(null);
+  bookRef.current ??= stockBook(childrenFromLoader(childrenData, true));
+  const adopt = (sent: ChildDraft[], saved: SavedChild[]) => {
+    const next = adoptSaved(childListRef.current, sent, saved);
+    bookRef.current = next.book;
+    putChildren(next.children);
+  };
   useEffect(() => {
     if (tplFetch.state === "idle" && tplFetch.data?.intent === "template" && tplFetch.data.template) {
       const next = tplFetch.data.template;
@@ -190,7 +202,7 @@ export function ProductWizard({
       if (keepChildrenRef.current) {
         keepChildrenRef.current = false;
       } else {
-        setChildListRaw([]);
+        putChildren([]);
         setChildrenDirty(true);
       }
     }
@@ -293,51 +305,68 @@ export function ProductWizard({
 
   /* child products autosave too (debounced) once the draft exists */
   const autoChildSave = useRef(false);
+  /*
+   * One children save at a time. A second submit would cancel the first one's
+   * answer while the database keeps its rows: the page would never learn their
+   * stocks and every later save would be refused (stock_conflict) until a
+   * reload. So a save, "next" or "submit" pressed meanwhile waits for it.
+   */
+  const childBusyRef = useRef(false);
+  const sentRef = useRef<ChildDraft[]>([]);
+  const queuedRef = useRef<"save" | "submit" | null>(null);
+  const [submitQueued, setSubmitQueued] = useState(false);
+  // the list the server refused: autosave waits for an edit instead of repeating it for ever
+  const failedRef = useRef<ChildDraft[] | null>(null);
+  /** the list sent with "submit" or the admin save */
+  const submitSentRef = useRef<ChildDraft[]>([]);
+  function sendChildren(silent: boolean) {
+    if (!productIdRef.current) return;
+    if (childBusyRef.current) { queuedRef.current ??= "save"; return; }
+    if (childTimer.current) window.clearTimeout(childTimer.current);
+    childBusyRef.current = true;
+    autoChildSave.current = silent;
+    sentRef.current = childListRef.current;
+    childSave.submit(
+      { intent: "save_children", productId: productIdRef.current, children: JSON.stringify(childrenPayload(childListRef.current, bookRef.current ?? undefined)) },
+      { method: "post" },
+    );
+  }
   const childTimer = useRef<number | null>(null);
   useEffect(() => {
     if (admin || !childrenDirty || !editable || !productId || childSave.state !== "idle" || submitter.state !== "idle") return;
+    if (failedRef.current === childList) return;
     if (childTimer.current) window.clearTimeout(childTimer.current);
     childTimer.current = window.setTimeout(() => {
-      autoChildSave.current = true;
-      childSave.submit(
-        { intent: "save_children", productId, children: JSON.stringify(childrenPayload(childList)) },
-        { method: "post" },
-      );
+      // this effect runs before the refused answer is handled: check again here
+      if (failedRef.current !== childListRef.current) sendChildren(true);
     }, 2500);
     return () => { if (childTimer.current) window.clearTimeout(childTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [childList, childrenDirty, editable, productId, childSave.state === "idle", submitter.state === "idle"]);
 
   useEffect(() => {
-    if (childSave.state !== "idle" || !childSave.data) return;
+    if (childSave.state !== "idle" || !childSave.data || !childBusyRef.current) return;
+    childBusyRef.current = false;
     const silent = autoChildSave.current;
     autoChildSave.current = false;
-    if (childSave.data.intent === "save_children") {
-      if (childSave.data.ok) {
-        if (childSave.data.updatedAt) baseUpdatedRef.current = childSave.data.updatedAt;
-        // adopt the ids and generated SKUs (lists come back in the same order)
-        const saved = childSave.data.children ?? [];
-        setChildListRaw((current) => current.map((child, i) => {
-          const row = saved[i];
-          if (!row) return child;
-          return {
-            ...child,
-            id: row.id,
-            sizes: child.sizes.map((size) => ({
-              ...size,
-              original_stock: row.sizes.find((r) => (r.size_option_id ?? "") === size.size_option_id
-                && (r.ram_option_id ?? "") === (size.ram_option_id ?? ""))?.stock ?? size.original_stock,
-              sku: row.sizes.find((r) => (r.size_option_id ?? "") === size.size_option_id
-                && (r.ram_option_id ?? "") === (size.ram_option_id ?? ""))?.sku ?? size.sku,
-            })),
-          };
-        }));
-        setChildrenDirty(false);
-        if (!silent) toast.showToast("success", t("children.saved"));
-      } else if (!silent || /stock_conflict/.test(childSave.data.error ?? "")) {
+    const queued = queuedRef.current;
+    queuedRef.current = null;
+    // edited while the save was on its way: those edits still need saving
+    const changedSince = childListRef.current !== sentRef.current;
+    if (childSave.data.ok) {
+      if (childSave.data.updatedAt) baseUpdatedRef.current = childSave.data.updatedAt;
+      adopt(sentRef.current, childSave.data.children ?? []);
+      setChildrenDirty(changedSince);
+      if (queued === "save" && changedSince) { sendChildren(false); return; }
+      if (!silent || queued === "save") toast.showToast("success", t("children.saved"));
+    } else {
+      failedRef.current = sentRef.current;
+      if (queued === "save" && changedSince) { sendChildren(false); return; }
+      if (!silent || queued === "save" || /stock_conflict/.test(childSave.data.error ?? "")) {
         toast.showToast("error", explainError(childSave.data.error, t("children.err.server")));
       }
     }
+    if (queued === "submit") { setSubmitQueued(false); sendSubmit(); }
   }, [childSave.state, childSave.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -367,6 +396,15 @@ export function ProductWizard({
       setChildrenDirty(false);
       navigate(submitter.data.redirectTo, { replace: true });
     } else if (!submitter.data.ok) {
+      // the children may be saved although the product was not sent
+      if (submitter.data.children) {
+        const changedSince = childListRef.current !== submitSentRef.current;
+        adopt(submitSentRef.current, submitter.data.children);
+        setChildrenDirty(changedSince);
+      } else if (/stock_conflict/.test(submitter.data.error ?? "")) {
+        failedRef.current = submitSentRef.current;
+      }
+      if (submitter.data.updatedAt) baseUpdatedRef.current = submitter.data.updatedAt;
       toast.showToast("error", explainError(submitter.data.error, t("productWizard.errors.submitBlocked")));
     }
   }, [submitter.state, submitter.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -379,6 +417,7 @@ export function ProductWizard({
       setChildrenDirty(false);
       navigate(adminSave.data.redirectTo, { replace: true });
     } else if (!adminSave.data.ok) {
+      if (adminSave.data.children) adopt(submitSentRef.current, adminSave.data.children);
       toast.showToast("error", explainError(adminSave.data.error, t("errors.generic")));
     }
   }, [adminSave.state, adminSave.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -454,14 +493,13 @@ export function ProductWizard({
       setDirty(false);
     }
     if (needsChildren && productIdRef.current) {
-      autoChildSave.current = true;
-      childSave.submit({ intent: "save_children", productId: productIdRef.current, children: JSON.stringify(childrenPayload(childList)) }, { method: "post" });
+      sendChildren(true);
     }
   }
   // leave only after the flush was actually sent and came back
   useEffect(() => {
     if (!leaving || blocker.state !== "blocked") return;
-    if (save.state !== "idle" || childSave.state !== "idle") { flushSeen.current = true; return; }
+    if (save.state !== "idle" || childSave.state !== "idle" || childBusyRef.current) { flushSeen.current = true; return; }
     if (!flushSeen.current) return;
     // a failed flush keeps the user here (the error toast is already shown) instead of dropping their edits
     const saveFailed = flushSent.current.save && save.data?.ok === false;
@@ -541,10 +579,7 @@ export function ProductWizard({
       toast.showToast("error", t("productWizard.errors.saveFirst"));
       return;
     }
-    childSave.submit(
-      { intent: "save_children", productId, children: JSON.stringify(childrenPayload(childList)) },
-      { method: "post" },
-    );
+    sendChildren(false);
   }
 
   function goNext() {
@@ -572,17 +607,30 @@ export function ProductWizard({
       toast.showToast("error", t("productWizard.errors.saveFirst"));
       return;
     }
+    // children still on their way: send the product as soon as their answer is in
+    if (childBusyRef.current) {
+      queuedRef.current = "submit";
+      setSubmitQueued(true);
+      return;
+    }
+    sendSubmit();
+  }
+
+  function sendSubmit() {
+    if (!productIdRef.current) return;
     // a pending autosave would otherwise race the submit (and then fail on the
     // now-locked product): cancel it and send the latest fields with the submit
     if (timer.current) window.clearTimeout(timer.current);
+    if (childTimer.current) window.clearTimeout(childTimer.current);
     setDirty(false);
+    submitSentRef.current = childListRef.current;
     // the action saves the product + children first, then submits for review
     submitter.submit(
       {
         intent: "submit",
         productId: productIdRef.current,
         payload: JSON.stringify(payloadOf(form)),
-        children: JSON.stringify(childrenPayload(childList)),
+        children: JSON.stringify(childrenPayload(childListRef.current, bookRef.current ?? undefined)),
       },
       { method: "post" },
     );
@@ -614,12 +662,13 @@ export function ProductWizard({
     }
     if (!productIdRef.current) return;
     setStepErrors([]);
+    submitSentRef.current = childListRef.current;
     adminSave.submit(
       {
         intent: "admin_save",
         productId: productIdRef.current,
         payload: JSON.stringify(payloadOf(form)),
-        children: JSON.stringify(childrenPayload(childList)),
+        children: JSON.stringify(childrenPayload(childListRef.current, bookRef.current ?? undefined)),
         reason: trimmed,
       },
       { method: "post" },
@@ -732,7 +781,7 @@ export function ProductWizard({
               isAr={isAr}
               childList={childList}
               editable={editable}
-              saving={submitter.state !== "idle"}
+              saving={submitter.state !== "idle" || submitQueued}
               onMarkDirty={() => setDirty(true)}
               onSubmit={submitProduct}
               shippingBlocked={shippingBlocked}

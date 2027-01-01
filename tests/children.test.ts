@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addVariant, childProblems, childrenFromLoader, childrenPayload, emptyChild, isBaseOffer, isPlainChild, nextConfigRow, nextVariant, packSizesForForm, type SizeOption } from "../app/features/products/components/wizard/children.ts";
+import { addVariant, adoptSaved, childProblems, childrenFromLoader, childrenPayload, emptyChild, isBaseOffer, isPlainChild, nextConfigRow, nextVariant, packSizesForForm, stockBook, type SizeOption } from "../app/features/products/components/wizard/children.ts";
 
 test("a new product has no variant and counts as the base offer (price + stock only)", () => {
   assert.equal(isBaseOffer([]), true);
@@ -210,4 +210,67 @@ test("shades: the payload carries the shade (trimmed, upper-case hex); other cat
   const x = { ...emptyChild(false, "red"), price: "10", sizes: [{ size_option_id: "", stock: "1", sku: null }] };
   const y = { ...emptyChild(false, "red"), price: "10", sizes: [{ size_option_id: "", stock: "1", sku: null }] };
   assert.ok(childProblems(x, [x, y], true, false).includes("children.err.colorTaken"));
+});
+
+/* ---- saved stocks (original_stock) across saves ---- */
+const sizeRow = (size_option_id: string, stock: string) => ({ size_option_id, stock, sku: null });
+const savedOf = (id: string, ...rows: Array<[string, number]>) => ({ id, sizes: rows.map(([size_option_id, stock]) => ({ size_option_id, ram_option_id: null, sku: `SKU-${size_option_id}`, stock })) });
+const seen = (list: ReturnType<typeof childrenPayload>) => list.map((c) => c.sizes.map((s) => (s as { original_stock?: number }).original_stock));
+
+test("the second save knows the stocks of the first one", () => {
+  const black = { ...emptyChild(true, "black"), price: "100", sizes: [sizeRow("41", "2"), sizeRow("42", "3")] };
+  assert.deepEqual(seen(childrenPayload([black])), [[undefined, undefined]]);
+  const { children, book } = adoptSaved([black], [black], [savedOf("g1", ["41", 2], ["42", 3])]);
+  assert.equal(children[0]!.id, "g1");
+  assert.equal(children[0]!.sizes[0]!.sku, "SKU-41");
+  assert.deepEqual(seen(childrenPayload(children, book)), [[2, 3]]);
+});
+
+test("edits made while a save is on its way are matched by child, not by position", () => {
+  const a = { ...emptyChild(true, "black"), sizes: [sizeRow("41", "2")] };
+  const b = { ...emptyChild(true, "navy"), sizes: [sizeRow("41", "5")] };
+  const c = { ...emptyChild(true, "red"), sizes: [sizeRow("41", "1")] };
+  // black was removed and red was added meanwhile
+  const { children, book } = adoptSaved([{ ...b, price: "90" }, c], [a, b], [savedOf("ga", ["41", 2]), savedOf("gb", ["41", 5])]);
+  assert.deepEqual(children.map((x) => [x.id, x.price]), [["gb", "90"], [null, ""]]);
+  assert.deepEqual(seen(childrenPayload(children, book)), [[5], [undefined]]);
+  // black added again before the next save: still the live row with 2 pieces
+  const again = { ...emptyChild(true, "black"), sizes: [sizeRow("41", "4")] };
+  assert.deepEqual(seen(childrenPayload([...children, again], book)), [[5], [undefined], [2]]);
+});
+
+test("another colour is another saved row: its stock is not the old colour's", () => {
+  const black = { ...emptyChild(true, "black"), sizes: [sizeRow("41", "2")] };
+  const first = adoptSaved([black], [black], [savedOf("g1", ["41", 2])]);
+  const navy = [{ ...first.children[0]!, color_option_id: "navy" }];
+  assert.deepEqual(seen(childrenPayload(navy, first.book)), [[undefined]]);
+  // saved as navy, then back to black: black's row was removed by that save
+  const second = adoptSaved(navy, navy, [savedOf("g1", ["41", 2])]);
+  assert.deepEqual(seen(childrenPayload(second.children, second.book)), [[2]]);
+  assert.deepEqual(seen(childrenPayload([{ ...second.children[0]!, color_option_id: "black" }], second.book)), [[undefined]]);
+});
+
+test("a size removed and picked again before the autosave keeps its saved stock", () => {
+  const [loaded] = childrenFromLoader([{
+    id: "g1", color_option_id: "black", price_piastres: 100, sale_price_piastres: null, sale_starts_at: null, sale_ends_at: null, images: [],
+    sizes: [{ size_option_id: "41", stock: 7, sku: "A" }, { size_option_id: "42", stock: 3, sku: "B" }],
+  }], true);
+  const book = stockBook([loaded!]);
+  assert.deepEqual(seen(childrenPayload([loaded!], book)), [[7, 3]]);
+  const repicked = { ...loaded!, sizes: [loaded!.sizes[0]!, sizeRow("42", "0")] };
+  assert.deepEqual(seen(childrenPayload([repicked], book)), [[7, 3]]);
+});
+
+test("a saved shade keeps its stock when its number changes", () => {
+  const shade = { code: "05", name_ar: "وردي", name_en: "Pink", hex: "#AA3344" };
+  const child = { ...emptyChild(true, "pink"), shade, sizes: [sizeRow("", "4")] };
+  const { children, book } = adoptSaved([child], [child], [{ id: "g1", sizes: [{ size_option_id: null, sku: "S", stock: 4 }] }]);
+  const renamed = [{ ...children[0]!, shade: { ...shade, code: "06" } }];
+  assert.deepEqual(seen(childrenPayload(renamed, book)), [[4]]);
+});
+
+test("an SKU typed while a save is on its way is kept", () => {
+  const child = { ...emptyChild(true, "black"), sizes: [sizeRow("41", "2")] };
+  const typed = { ...child, sizes: [{ ...child.sizes[0]!, sku: "MINE", skuEdited: true }] };
+  assert.equal(adoptSaved([typed], [child], [savedOf("g1", ["41", 2])]).children[0]!.sizes[0]!.sku, "MINE");
 });

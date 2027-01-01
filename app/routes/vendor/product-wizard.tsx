@@ -238,7 +238,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     const saved = await saveChildrenRpc(client, productId, String(form.get("children") ?? "[]"));
     if (!saved.ok) return data<SaveActionData>({ intent, ok: false, error: saved.error }, { status: 400 });
     const { error } = await client.rpc("fn_submit_product", { p_product_id: productId });
-    if (error) return data<SaveActionData>({ intent, ok: false, error: error.message }, { status: 400 });
+    // the children ARE saved although the product was not sent: the page needs their ids and stocks for its next save
+    if (error) {
+      return data<SaveActionData>({ intent, ok: false, error: error.message, children: saved.children,
+        updatedAt: await productUpdatedAt(client, productId) }, { status: 400 });
+    }
     return data<SaveActionData>({ intent, ok: true, redirectTo: `/${lang}/vendor/products` });
   }
 

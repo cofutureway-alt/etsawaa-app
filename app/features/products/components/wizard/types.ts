@@ -184,6 +184,7 @@ export interface SaveActionData {
   existing?: boolean;
   /** only for intent === "add_color": the created (or reused) colour */
   color?: TemplateOption;
-  /** only for intent === "save_children": saved ids + generated SKUs */
+  /** saved ids, generated SKUs and stocks. Also sent with a failed submit / admin_save
+   *  whose children were already saved, so the page keeps up with the database */
   children?: Array<{ id: string; sizes: Array<{ variant_id: string; size_option_id: string | null; ram_option_id?: string | null; sku: string | null; stock: number }> }>;
 }

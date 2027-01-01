@@ -14,8 +14,14 @@ const migrationSql = readFileSync(
 );
 const uuid = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
+// the newest fn_save_children (only its stock conflict rule changed)
+const childrenSql = readFileSync(
+  new URL("../supabase/migrations/20270101000010_readd_removed_size.sql", import.meta.url),
+  "utf8",
+);
+
 function fnSql(name: string): string {
-  const match = migrationSql.match(
+  const match = (name === "fn_save_children" ? childrenSql : migrationSql).match(
     new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$\\s*;`),
   );
   if (!match) throw new Error(`missing function ${name} in migration`);
@@ -297,6 +303,56 @@ test("fn_save_children caps groups/variants and validates variant image paths", 
       size_option_id: uuid(300 + i), stock: 1,
     })));
     await assert.rejects(() => saveChildren([tooManySizes]), /too many variants \(max 200\)/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("fn_save_children: a removed size can come back, a stock the page has not seen is never overwritten", async () => {
+  const db = new PGlite();
+  const owner = uuid(1);
+  const product = uuid(20);
+  const [s41, s45] = [uuid(41), uuid(45)];
+  try {
+    await db.exec(STUBS);
+    await db.exec(fnSql("fn_save_children"));
+    await db.exec(`
+      insert into vendors(id, owner_id, status) values ('${uuid(10)}', '${owner}', 'active');
+      insert into products(id, vendor_id, status, name_ar) values ('${product}', '${uuid(10)}', 'draft', 'p');
+    `);
+    await setActor(db, owner);
+    type Size = { size_option_id: string; stock: number; original_stock?: number };
+    const save = async (...sizes: Size[]) => {
+      const res = await db.query<{ r: { children: Array<{ id: string }> } }>(
+        "select public.fn_save_children($1::uuid, $2::jsonb) as r",
+        [product, JSON.stringify([{ price_piastres: 1000, images: [], sizes }])],
+      );
+      return res.rows[0]!.r.children;
+    };
+    const live = async () => (await db.query<{ size: string; stock: number }>(
+      `select size_option_id as size, stock from variants where product_id = '${product}' and deleted_at is null order by size_option_id`,
+    )).rows.map((r) => [r.size, r.stock]);
+
+    // autosave caught size 45 alone, then the seller's real choice: 45 is removed
+    await save({ size_option_id: s45, stock: 0 });
+    await save({ size_option_id: s41, stock: 2 });
+    // adding 45 back with a stock is accepted
+    await save({ size_option_id: s41, stock: 2, original_stock: 2 }, { size_option_id: s45, stock: 2 });
+    assert.deepEqual(await live(), [[s41, 2], [s45, 2]]);
+
+    // the same save sent twice (its answer was lost) is not a conflict
+    await save({ size_option_id: s41, stock: 2 }, { size_option_id: s45, stock: 2 });
+    assert.deepEqual(await live(), [[s41, 2], [s45, 2]]);
+
+    // a sale changed the stock: an older page must not put it back
+    await db.exec(`update variants set stock = 1 where size_option_id = '${s41}' and deleted_at is null`);
+    await assert.rejects(() => save({ size_option_id: s41, stock: 5, original_stock: 2 }, { size_option_id: s45, stock: 2, original_stock: 2 }), /stock_conflict/);
+    await assert.rejects(() => save({ size_option_id: s41, stock: 5 }, { size_option_id: s45, stock: 2, original_stock: 2 }), /stock_conflict/);
+    assert.deepEqual(await live(), [[s41, 1], [s45, 2]]);
+
+    // removed elsewhere while this page still shows it with another stock: refused too
+    await save({ size_option_id: s41, stock: 1, original_stock: 1 });
+    await assert.rejects(() => save({ size_option_id: s41, stock: 1, original_stock: 1 }, { size_option_id: s45, stock: 7, original_stock: 9 }), /stock_conflict/);
   } finally {
     await db.close();
   }
