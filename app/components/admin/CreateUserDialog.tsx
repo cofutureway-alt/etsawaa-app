@@ -1,5 +1,5 @@
 import { PhoneInput } from "~/components/phone/PhoneInput";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button, Dialog, Input } from "~/components/ui";
@@ -72,6 +72,21 @@ export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staf
   const grants = ALL_PERMISSIONS.filter((p) => perms.has(p) && !baseline.has(p));
   const revokes = ALL_PERMISSIONS.filter((p) => !perms.has(p) && baseline.has(p));
 
+  // the form is taller than the dialog: bring the first wrong field into view
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!busy && result && !result.ok) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [busy, result]);
+
+  const phoneHolder = result && !result.ok ? result.phoneHolder : null;
+  const phoneError = fe.phone !== "phone_taken" ? (fe.phone ? t("cu.err_phone") : undefined)
+    : phoneHolder ? (
+      <span>
+        {t("cu.err_phoneTakenBy", { name: phoneHolder.name })}{" "}
+        <Link to={`/${lang}/admin/users/${phoneHolder.id}`} target="_blank" rel="noreferrer" className="underline">{t("cu.openHolder")}</Link>
+      </span>
+    ) : t("cu.err_phoneTaken");
+
   function startOver() {
     setPassword(""); setCustomise(false); setPerms(new Set(roleDefaults)); setFormKey((k) => k + 1);
     setDismissed(fetcher.data ?? null);
@@ -97,7 +112,7 @@ export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staf
           </div>
         </div>
       ) : (
-        <fetcher.Form key={formKey} method="post" action={actionUrl ?? `/${lang}/admin/users`} className="flex flex-col gap-5" noValidate>
+        <fetcher.Form key={formKey} ref={formRef} method="post" action={actionUrl ?? `/${lang}/admin/users`} className="flex flex-col gap-5" noValidate>
           <input type="hidden" name="intent" value="create" />
           <input type="hidden" name="role" value={customRole ? customRole.slug : role} />
           <input type="hidden" name="method" value={method} />
@@ -142,7 +157,7 @@ export function CreateUserDialog({ open, onClose, lang, roles, defaultRole, staf
             <Input name="full_name" label={t("cu.name")} autoComplete="off" required error={fe.full_name ? t("cu.err_name") : undefined} />
             <Input name="email" type="email" label={t("cu.email")} dir="ltr" autoComplete="off" required
               error={fe.email === "email_exists" ? t("cu.err_emailExists") : fe.email ? t("cu.err_email") : undefined} />
-            <PhoneInput name="phone" label={t("cu.phone")} hint={t("cu.optional")} error={fe.phone ? t("cu.err_phone") : undefined} />
+            <PhoneInput name="phone" label={t("cu.phone")} hint={t("cu.optional")} error={phoneError} />
             <PhoneInput name="phone_alternate" label={t("checkout.alternatePhone")}
               error={fe.phone_alternate === "phones_equal" ? t("checkout.errPhonesEqual") : fe.phone_alternate ? t("cu.err_phone") : undefined} />
             {/* emails and the account default to the panel's current language */}

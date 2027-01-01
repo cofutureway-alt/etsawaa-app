@@ -231,12 +231,14 @@ test("SQL: ad order placement rejects extra placements and approval only activat
       attempt_key: uuid(99), package_id: uuid(20), method: "card",
       assignments,
     });
+    // order numbers start with the two-digit year of the database clock
+    const year = (await db.query<{ yy: string }>("select to_char(now(), 'YY') as yy")).rows[0]!.yy;
     const place = async (assignments: unknown[]) => (await db.query<{ result: { ok: boolean; reason?: string } }>("select public.fn_vendor_place_ad_order($1::jsonb) as result", [payload(assignments)])).rows[0]!.result;
     assert.deepEqual(await place([{ placement: "home_section" }, { placement: "store_spotlight", image_path: "u/x/a.png" }]),
       { ok: false, reason: "placement_not_in_package" });
     assert.deepEqual(await place([{ placement: "home_section" }, { placement: "home_section" }]),
       { ok: false, reason: "slots_incomplete", placement: "home_section" });
-    assert.deepEqual(await place([{ placement: "home_section", section: "best" }]), { ok: true, number: "AD-26000001", status: "pending_payment", amount_piastres: 50000, method: "card" });
+    assert.deepEqual(await place([{ placement: "home_section", section: "best" }]), { ok: true, number: `AD-${year}000001`, status: "pending_payment", amount_piastres: 50000, method: "card" });
     // a legacy/malicious order with an extra assignment activates only the package item
     await db.query(`insert into public.ad_orders(id, number, vendor_id, package_id, package_snapshot, assignments, amount_piastres, payment_method, status, payment_status)
       values ($1, 'AD-26-000002', $2, $3, $4::jsonb, $5::jsonb, 50000, 'card', 'in_review', 'paid')`, [

@@ -7,7 +7,8 @@ import { sendEmail } from "~/lib/email/server";
 import { getI18n } from "~/lib/i18n/config";
 import { passwordSchema } from "~/features/auth/schemas";
 import { normalizeEgyptianPhone } from "~/lib/phone";
-import { baseRole, creatableRoles, isPermission } from "~/lib/permissions";
+import { baseRole, can, creatableRoles, isPermission } from "~/lib/permissions";
+import { findPhoneHolder, isPhoneConflict, type PhoneHolder } from "~/features/admin/phone-holder.server";
 import type { Viewer } from "~/lib/auth/guards";
 
 /**
@@ -39,10 +40,10 @@ const createSchema = z.object({
 
 export type CreateUserResult =
   | { ok: true; intent: "create"; userId: string; email: string; emailed: boolean; emailError?: string }
-  | { ok: false; intent: "create"; reason: string; fieldErrors?: Record<string, string> };
+  | { ok: false; intent: "create"; reason: string; fieldErrors?: Record<string, string>; phoneHolder?: PhoneHolder | null };
 
-function fail(reason: string, fieldErrors?: Record<string, string>, status = 400) {
-  return data<CreateUserResult>({ ok: false, intent: "create", reason, fieldErrors }, { status });
+function fail(reason: string, fieldErrors?: Record<string, string>, status = 400, phoneHolder?: PhoneHolder | null) {
+  return data<CreateUserResult>({ ok: false, intent: "create", reason, fieldErrors, phoneHolder }, { status });
 }
 
 export async function createUserFromAdmin(
@@ -104,6 +105,15 @@ export async function createUserFromAdmin(
   const admin = getSupabaseAdminClient();
   if (!admin) return fail("not_configured", undefined, 503);
 
+  // one account per main number: say so before creating anything, and name the
+  // holder only to people who may open user accounts
+  const phoneTaken = (holder: PhoneHolder | null) =>
+    fail("phone_taken", { phone: "phone_taken" }, 400, can(viewer.profile.role, viewer.permissions ?? [], "users.view") ? holder : null);
+  if (phone) {
+    const { taken, holder } = await findPhoneHolder(admin, phone);
+    if (taken) return phoneTaken(holder);
+  }
+
   const metadata = { full_name: input.full_name, phone_e164: phone ?? "", locale: input.locale, created_by_admin: viewer.user.id };
   let userId: string;
   let inviteLink: string | null = null;
@@ -130,6 +140,8 @@ export async function createUserFromAdmin(
   const finOk = !fin.error && (fin.data as { ok?: boolean } | null)?.ok === true;
   if (!finOk) {
     await admin.auth.admin.deleteUser(userId).catch(() => undefined);
+    if (isPhoneConflict(fin.error)) return phoneTaken(null);
+    if (fin.error) console.error("create user: finalize failed", fin.error.code, fin.error.message);
     return fail((fin.data as { reason?: string } | null)?.reason ?? "failed", undefined, 400);
   }
 

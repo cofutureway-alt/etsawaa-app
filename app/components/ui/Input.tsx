@@ -36,12 +36,16 @@ export function Input({
   optional,
   ...rest
 }: InputProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = idOverride ?? useId();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const [visible, setVisible] = useState(false);
   const actualType = showPasswordToggle ? (visible ? "text" : "password") : type;
+
+  // the eye button sits at the page's end side; the text may run the other way
+  // (dir="ltr" passwords on Arabic pages), so its space is kept by physical side
+  const sidePadding = !showPasswordToggle ? "px-3.5" : i18n.dir() === "rtl" ? "pl-11 pr-3.5" : "pl-3.5 pr-11";
 
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
@@ -56,9 +60,9 @@ export function Input({
           dir={actualType === "text" || actualType === "search" ? "auto" : undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : hint ? hintId : undefined}
-          className={`w-full rounded-md border bg-surface px-3.5 py-2.5 text-sm text-text transition-colors duration-150 outline-none placeholder:text-text-faint focus:shadow-focus ${
+          className={`w-full rounded-md border bg-surface ${sidePadding} py-2.5 text-sm text-text transition-colors duration-150 outline-none placeholder:text-text-faint focus:shadow-focus ${
             error ? "border-danger" : "border-border focus:border-primary"
-          } ${showPasswordToggle ? "pe-10" : ""} ${inputClassName}`}
+          } ${inputClassName}`}
           {...rest}
         />
         {showPasswordToggle ? (
